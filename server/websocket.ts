@@ -1,0 +1,91 @@
+import { Server as HTTPServer } from "http";
+import { WebSocketServer, WebSocket } from "ws";
+
+interface ConnectedClient {
+  ws: WebSocket;
+  userId: string;
+}
+
+class WebSocketService {
+  private wss: WebSocketServer | null = null;
+  private clients: Map<string, ConnectedClient> = new Map();
+
+  initialize(server: HTTPServer) {
+    this.wss = new WebSocketServer({ server });
+
+    this.wss.on("connection", (ws: WebSocket) => {
+      let clientId: string | null = null;
+
+      ws.on("message", (data: string) => {
+        try {
+          const message = JSON.parse(data.toString());
+
+          if (message.type === "auth" && message.userId) {
+            clientId = message.userId;
+            this.clients.set(clientId, { ws, userId: message.userId });
+            
+            this.broadcast({
+              type: "user_online",
+              userId: message.userId,
+            }, message.userId);
+          } else if (message.type === "typing" && clientId) {
+            this.sendToUser(message.recipientId, {
+              type: "user_typing",
+              userId: clientId,
+              conversationId: message.conversationId,
+            });
+          } else if (message.type === "stop_typing" && clientId) {
+            this.sendToUser(message.recipientId, {
+              type: "user_stop_typing",
+              userId: clientId,
+              conversationId: message.conversationId,
+            });
+          }
+        } catch (error) {
+          console.error("WebSocket message error:", error);
+        }
+      });
+
+      ws.on("close", () => {
+        if (clientId) {
+          this.clients.delete(clientId);
+          
+          this.broadcast({
+            type: "user_offline",
+            userId: clientId,
+          }, clientId);
+        }
+      });
+
+      ws.on("error", (error) => {
+        console.error("WebSocket error:", error);
+      });
+    });
+  }
+
+  sendToUser(userId: string, message: any) {
+    const client = this.clients.get(userId);
+    if (client && client.ws.readyState === WebSocket.OPEN) {
+      client.ws.send(JSON.stringify(message));
+    }
+  }
+
+  broadcast(message: any, excludeUserId?: string) {
+    this.clients.forEach((client, userId) => {
+      if (userId !== excludeUserId && client.ws.readyState === WebSocket.OPEN) {
+        client.ws.send(JSON.stringify(message));
+      }
+    });
+  }
+
+  notifyNewMessage(conversationId: string, senderId: string, recipientId: string, message: any) {
+    this.sendToUser(recipientId, {
+      type: "new_message",
+      conversationId,
+      senderId,
+      message,
+    });
+  }
+}
+
+export const wsService = new WebSocketService();
