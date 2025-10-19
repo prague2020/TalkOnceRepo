@@ -3,25 +3,28 @@ import { useQuery } from "@tanstack/react-query";
 import { ConversationList } from "@/components/ConversationList";
 import { ChatArea } from "@/components/ChatArea";
 import { UserProfilePanel } from "@/components/UserProfilePanel";
-import { NewConversationModal } from "@/components/NewConversationModal";
+import { FriendsPanel } from "@/components/FriendsPanel";
 import { AuthModal } from "@/components/AuthModal";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
-import { Menu, Settings, Plus, User as UserIcon, LogOut } from "lucide-react";
+import { Menu, Settings, Plus, User as UserIcon, LogOut, Video, Phone } from "lucide-react";
 import { getOrCreateAnonymousUser, getCurrentUserId } from "@/lib/anonymousUser";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ConversationWithUser, MessageWithSender, User } from "@shared/schema";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Home() {
   const [currentUser, setCurrentUser] = useState<{ id: string; displayName: string; avatarColor: string; isAnonymous?: boolean; email?: string | null } | null>(null);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [selectedUserProfile, setSelectedUserProfile] = useState<User | null>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
-  const [isNewConversationModalOpen, setIsNewConversationModalOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [showFriends, setShowFriends] = useState(true);
+  const { toast } = useToast();
 
   useEffect(() => {
     const authUserStr = localStorage.getItem("authUser");
@@ -107,7 +110,20 @@ export default function Home() {
 
   const handleSelectConversation = (conversationId: string) => {
     setSelectedConversationId(conversationId);
+    setShowFriends(false);
     setIsMobileSidebarOpen(false);
+  };
+
+  const handleSelectFriend = async (friendId: string) => {
+    try {
+      const conversation = await apiRequest("POST", "/api/conversations", { otherUserId: friendId });
+      setSelectedConversationId(conversation.id);
+      setShowFriends(false);
+      setIsMobileSidebarOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+    } catch (error: any) {
+      console.error("Error creating conversation:", error);
+    }
   };
 
   if (!currentUser) {
@@ -156,24 +172,24 @@ export default function Home() {
         </div>
       </div>
 
-      <div className="p-3 border-b">
-        <Button
-          onClick={() => setIsNewConversationModalOpen(true)}
-          className="w-full"
-          data-testid="button-new-conversation"
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          New Chat
-        </Button>
-      </div>
+      <Tabs value={showFriends ? "friends" : "chats"} onValueChange={(v) => setShowFriends(v === "friends")} className="flex-1 flex flex-col overflow-hidden">
+        <TabsList className="grid w-full grid-cols-2 mx-4 mt-2">
+          <TabsTrigger value="friends" data-testid="tab-sidebar-friends">Friends</TabsTrigger>
+          <TabsTrigger value="chats" data-testid="tab-sidebar-chats">Chats</TabsTrigger>
+        </TabsList>
 
-      <div className="flex-1 overflow-y-auto">
-        <ConversationList
-          conversations={conversations}
-          selectedConversationId={selectedConversationId || undefined}
-          onSelectConversation={handleSelectConversation}
-        />
-      </div>
+        <TabsContent value="friends" className="flex-1 mt-0 overflow-hidden">
+          <FriendsPanel currentUserId={currentUser.id} onSelectFriend={handleSelectFriend} />
+        </TabsContent>
+
+        <TabsContent value="chats" className="flex-1 mt-0 overflow-y-auto">
+          <ConversationList
+            conversations={conversations}
+            selectedConversationId={selectedConversationId || undefined}
+            onSelectConversation={handleSelectConversation}
+          />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 
@@ -217,6 +233,25 @@ export default function Home() {
                     </p>
                   </div>
                 </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => toast({ title: "Voice call", description: "Voice calling coming soon!" })}
+                  data-testid="button-voice-call"
+                >
+                  <Phone className="h-5 w-5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => toast({ title: "Video call", description: "Video calling coming soon!" })}
+                  data-testid="button-video-call"
+                >
+                  <Video className="h-5 w-5" />
+                </Button>
               </div>
             </div>
 
@@ -262,13 +297,6 @@ export default function Home() {
           />
         </div>
       )}
-
-      <NewConversationModal
-        open={isNewConversationModalOpen}
-        onOpenChange={setIsNewConversationModalOpen}
-        currentUserId={currentUser.id}
-        onConversationCreated={handleSelectConversation}
-      />
 
       <AuthModal
         open={isAuthModalOpen}
