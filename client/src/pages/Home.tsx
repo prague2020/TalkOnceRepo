@@ -3,10 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { ConversationList } from "@/components/ConversationList";
 import { ChatArea } from "@/components/ChatArea";
 import { UserProfilePanel } from "@/components/UserProfilePanel";
+import { NewConversationModal } from "@/components/NewConversationModal";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
-import { Menu, Settings } from "lucide-react";
+import { Menu, Settings, Plus } from "lucide-react";
 import { getOrCreateAnonymousUser, getCurrentUserId } from "@/lib/anonymousUser";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ConversationWithUser, MessageWithSender, User } from "@shared/schema";
@@ -17,6 +18,7 @@ export default function Home() {
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [selectedUserProfile, setSelectedUserProfile] = useState<User | null>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isNewConversationModalOpen, setIsNewConversationModalOpen] = useState(false);
 
   useEffect(() => {
     const user = getOrCreateAnonymousUser();
@@ -31,11 +33,13 @@ export default function Home() {
   const { data: conversations = [], isLoading: conversationsLoading } = useQuery<ConversationWithUser[]>({
     queryKey: ["/api/conversations"],
     enabled: !!currentUser,
+    refetchInterval: 3000,
   });
 
   const { data: messages = [], isLoading: messagesLoading } = useQuery<MessageWithSender[]>({
     queryKey: ["/api/messages", selectedConversationId],
     enabled: !!selectedConversationId,
+    refetchInterval: 2000,
   });
 
   const selectedConversation = conversations.find(c => c.id === selectedConversationId);
@@ -87,6 +91,17 @@ export default function Home() {
           </div>
         </div>
         <ThemeToggle />
+      </div>
+
+      <div className="p-3 border-b">
+        <Button
+          onClick={() => setIsNewConversationModalOpen(true)}
+          className="w-full"
+          data-testid="button-new-conversation"
+        >
+          <Plus className="h-4 w-4 mr-2" />
+          New Chat
+        </Button>
       </div>
 
       <div className="flex-1 overflow-y-auto">
@@ -184,6 +199,13 @@ export default function Home() {
           />
         </div>
       )}
+
+      <NewConversationModal
+        open={isNewConversationModalOpen}
+        onOpenChange={setIsNewConversationModalOpen}
+        currentUserId={currentUser.id}
+        onConversationCreated={handleSelectConversation}
+      />
     </div>
   );
 }

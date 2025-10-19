@@ -1,0 +1,117 @@
+# AnonChat - Anonymous Messaging & Payment Platform
+
+## Overview
+
+AnonChat is an anonymous real-time messaging application that enables users to communicate without traditional signup processes. The platform supports text messaging, instant image sharing, and integrated payment functionality through Stripe. Users are automatically assigned anonymous identities with randomly generated display names and avatar colors, stored locally in browser storage for persistence across sessions.
+
+The application is built as a full-stack TypeScript application using a modern React frontend with Express.js backend, PostgreSQL database via Neon, and real-time communication through WebSockets.
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## System Architecture
+
+### Frontend Architecture
+
+**Framework & Build System**
+- React 18 with TypeScript for type-safe component development
+- Vite as the build tool and development server for fast HMR (Hot Module Replacement)
+- Wouter for lightweight client-side routing (alternative to React Router)
+- React Query (TanStack Query) for server state management, caching, and data synchronization
+
+**UI Component System**
+- shadcn/ui component library built on Radix UI primitives
+- Tailwind CSS for utility-first styling with custom design tokens
+- Design system follows "New York" style variant with customized color palette
+- Supports both dark mode (primary) and light mode themes
+- Design philosophy inspired by Discord, Telegram, and Slack for clean messaging UX
+
+**State Management Strategy**
+- Server state: Managed by React Query with automatic caching and invalidation
+- Local state: React hooks (useState, useEffect) for component-level state
+- Anonymous user identity: Stored in localStorage with client-side generation
+- No global state management library (Redux/Zustand) - relying on React Query and context
+
+**Authentication Approach**
+- Client-side anonymous identity generation without server authentication
+- Local storage persistence of user ID, display name, and avatar color
+- Custom `x-user-id` header attached to all API requests for user identification
+- In-memory mapping on server between local user IDs and database user IDs
+
+### Backend Architecture
+
+**Server Framework**
+- Express.js for REST API endpoints
+- WebSocket Server (ws library) for real-time bidirectional communication
+- TypeScript for type safety across the entire backend
+
+**API Design Pattern**
+- RESTful endpoints for CRUD operations (users, conversations, messages, payments)
+- WebSocket events for real-time features (typing indicators, online status, new messages)
+- All routes mounted under `/api` prefix
+- Custom middleware for request logging and user identification
+
+**Database Layer**
+- Drizzle ORM for type-safe database interactions
+- Repository pattern through `IStorage` interface with `DatabaseStorage` implementation
+- Schema-first approach with Drizzle migrations
+- Database operations abstracted behind storage interface for potential future swapping
+
+**Real-time Communication**
+- WebSocket connections authenticated via initial "auth" message with userId
+- Client-to-server events: typing, stop_typing, auth
+- Server-to-client events: user_online, user_offline, user_typing, user_stop_typing, new_message
+- Connection state managed in-memory with Map of userId to WebSocket connections
+- Broadcasting mechanism for sending events to specific users or all connected clients
+
+**File Upload Strategy**
+- Uppy library on frontend for file selection and upload UI
+- Direct client-to-storage upload pattern (PUT to pre-signed URL)
+- Google Cloud Storage via Replit Object Storage sidecar service
+- Server generates upload URLs, client performs upload, server receives final path
+
+### Data Model
+
+**Core Entities**
+- **Users**: Tracks display name, avatar color, online status, last seen timestamp
+- **Conversations**: Many-to-many relationship between two users (user1Id, user2Id)
+- **Messages**: Belongs to conversation, contains senderId, content (text), optional imageUrl, read status
+- **Payments**: Tracks payment transactions between users with Stripe integration (payment intent ID, status, amount)
+
+**Key Relationships**
+- One conversation per unique user pair (no duplicate conversations)
+- Messages reference both conversation and sender
+- Payments reference both sender (fromUserId) and recipient (toUserId)
+
+**Schema Validation**
+- Zod schemas generated from Drizzle tables using `drizzle-zod`
+- Runtime validation on API endpoints using insertSchema variants
+- TypeScript types exported from schema for type safety across frontend and backend
+
+### External Dependencies
+
+**Database**
+- **Neon Serverless PostgreSQL**: Primary database (requires `DATABASE_URL` environment variable)
+- Connection pooling via `@neondatabase/serverless` with WebSocket support
+- Drizzle ORM for migrations and query building
+
+**Object Storage**
+- **Google Cloud Storage**: Image storage via Replit Object Storage sidecar
+- Service account authentication through sidecar endpoint at `127.0.0.1:1106`
+- Public object access with configurable search paths via `PUBLIC_OBJECT_SEARCH_PATHS` environment variable
+
+**Payment Processing**
+- **Stripe**: Payment intent creation and processing
+- Client-side: `@stripe/stripe-js` and `@stripe/react-stripe-js` for checkout UI
+- Server-side: Stripe SDK for payment intent management (not fully implemented in provided code)
+
+**WebSocket Communication**
+- **ws library**: Native WebSocket implementation for Node.js
+- Custom protocol for event types and message structure
+- No external WebSocket framework (Socket.io not used)
+
+**Development Tools**
+- **Replit-specific plugins**: Runtime error overlay, cartographer (code mapping), dev banner
+- **TypeScript**: Strict mode enabled with path aliases for clean imports
+- **ESBuild**: Production server bundling with ESM output format

@@ -6,6 +6,7 @@ import { eq, and, or, desc } from "drizzle-orm";
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  getAllUsers(): Promise<User[]>;
   updateUserOnlineStatus(userId: string, isOnline: boolean): Promise<void>;
   getUserByLocalId(localId: string): Promise<User | undefined>;
   
@@ -39,6 +40,10 @@ export class DatabaseStorage implements IStorage {
       .update(users)
       .set({ isOnline, lastSeen: new Date() })
       .where(eq(users.id, userId));
+  }
+
+  async getAllUsers(): Promise<User[]> {
+    return await db.select().from(users);
   }
 
   async getUserByLocalId(localId: string): Promise<User | undefined> {
