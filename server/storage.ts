@@ -1,6 +1,6 @@
 import { db } from "./db";
-import { users, conversations, messages, payments } from "@shared/schema";
-import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender } from "@shared/schema";
+import { users, conversations, messages, payments, friendRequests } from "@shared/schema";
+import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest } from "@shared/schema";
 import { eq, and, or, desc } from "drizzle-orm";
 
 export interface IStorage {
@@ -25,6 +25,12 @@ export interface IStorage {
   
   createPayment(payment: InsertPayment): Promise<Payment>;
   getUserPayments(userId: string): Promise<Payment[]>;
+
+  createFriendRequest(request: InsertFriendRequest): Promise<FriendRequest>;
+  getFriendRequestsByUser(userId: string): Promise<FriendRequest[]>;
+  updateFriendRequestStatus(id: string, status: string): Promise<FriendRequest>;
+  getFriendsList(userId: string): Promise<User[]>;
+  areFriends(userId1: string, userId2: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -198,6 +204,69 @@ export class DatabaseStorage implements IStorage {
       .from(payments)
       .where(or(eq(payments.fromUserId, userId), eq(payments.toUserId, userId)))
       .orderBy(desc(payments.createdAt));
+  }
+
+  async createFriendRequest(request: InsertFriendRequest): Promise<FriendRequest> {
+    const result = await db.insert(friendRequests).values(request).returning();
+    return result[0];
+  }
+
+  async getFriendRequestsByUser(userId: string): Promise<FriendRequest[]> {
+    return await db
+      .select()
+      .from(friendRequests)
+      .where(or(eq(friendRequests.senderId, userId), eq(friendRequests.receiverId, userId)))
+      .orderBy(desc(friendRequests.createdAt));
+  }
+
+  async updateFriendRequestStatus(id: string, status: string): Promise<FriendRequest> {
+    const result = await db
+      .update(friendRequests)
+      .set({ status })
+      .where(eq(friendRequests.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async getFriendsList(userId: string): Promise<User[]> {
+    const acceptedRequests = await db
+      .select()
+      .from(friendRequests)
+      .where(
+        and(
+          or(eq(friendRequests.senderId, userId), eq(friendRequests.receiverId, userId)),
+          eq(friendRequests.status, "accepted")
+        )
+      );
+
+    const friendIds = acceptedRequests.map(req => 
+      req.senderId === userId ? req.receiverId : req.senderId
+    );
+
+    if (friendIds.length === 0) return [];
+
+    return await db
+      .select()
+      .from(users)
+      .where(or(...friendIds.map(id => eq(users.id, id))));
+  }
+
+  async areFriends(userId1: string, userId2: string): Promise<boolean> {
+    const result = await db
+      .select()
+      .from(friendRequests)
+      .where(
+        and(
+          or(
+            and(eq(friendRequests.senderId, userId1), eq(friendRequests.receiverId, userId2)),
+            and(eq(friendRequests.senderId, userId2), eq(friendRequests.receiverId, userId1))
+          ),
+          eq(friendRequests.status, "accepted")
+        )
+      )
+      .limit(1);
+
+    return result.length > 0;
   }
 }
 

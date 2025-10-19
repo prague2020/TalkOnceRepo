@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
-import { insertUserSchema, insertConversationSchema, insertMessageSchema, insertPaymentSchema } from "@shared/schema";
+import { insertUserSchema, insertConversationSchema, insertMessageSchema, insertPaymentSchema, insertFriendRequestSchema } from "@shared/schema";
 import { wsService } from "./websocket";
 import bcrypt from "bcryptjs";
 
@@ -144,6 +144,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const currentUserId = localIdToUserId.get(localUserId)!;
       const { otherUserId } = req.body;
 
+      const areFriends = await storage.areFriends(currentUserId, otherUserId);
+      if (!areFriends) {
+        return res.status(403).json({ error: "Can only chat with friends" });
+      }
+
       let conversation = await storage.getConversationByUsers(currentUserId, otherUserId);
 
       if (!conversation) {
@@ -224,6 +229,113 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error creating payment:", error);
       res.status(500).json({ error: "Failed to create payment" });
+    }
+  });
+
+  app.post("/api/friend-requests", async (req, res) => {
+    try {
+      const localUserId = req.headers["x-user-id"] as string;
+      if (!localUserId || !localIdToUserId.has(localUserId)) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const currentUserId = localIdToUserId.get(localUserId)!;
+      const { username } = req.body;
+
+      if (!username) {
+        return res.status(400).json({ error: "Username is required" });
+      }
+
+      const receiver = await storage.getUserByDisplayName(username);
+      if (!receiver) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      if (receiver.id === currentUserId) {
+        return res.status(400).json({ error: "Cannot send friend request to yourself" });
+      }
+
+      const alreadyFriends = await storage.areFriends(currentUserId, receiver.id);
+      if (alreadyFriends) {
+        return res.status(400).json({ error: "Already friends with this user" });
+      }
+
+      const friendRequest = await storage.createFriendRequest({
+        senderId: currentUserId,
+        receiverId: receiver.id,
+      });
+
+      res.json(friendRequest);
+    } catch (error) {
+      console.error("Error creating friend request:", error);
+      res.status(500).json({ error: "Failed to send friend request" });
+    }
+  });
+
+  app.get("/api/friend-requests", async (req, res) => {
+    try {
+      const localUserId = req.headers["x-user-id"] as string;
+      if (!localUserId || !localIdToUserId.has(localUserId)) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const currentUserId = localIdToUserId.get(localUserId)!;
+      const requests = await storage.getFriendRequestsByUser(currentUserId);
+
+      const requestsWithUsers = await Promise.all(
+        requests.map(async (req) => {
+          const sender = await storage.getUser(req.senderId);
+          const receiver = await storage.getUser(req.receiverId);
+          return {
+            ...req,
+            sender,
+            receiver,
+          };
+        })
+      );
+
+      res.json(requestsWithUsers);
+    } catch (error) {
+      console.error("Error fetching friend requests:", error);
+      res.status(500).json({ error: "Failed to fetch friend requests" });
+    }
+  });
+
+  app.patch("/api/friend-requests/:id", async (req, res) => {
+    try {
+      const localUserId = req.headers["x-user-id"] as string;
+      if (!localUserId || !localIdToUserId.has(localUserId)) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { status } = req.body;
+      if (!status || !["accepted", "declined"].includes(status)) {
+        return res.status(400).json({ error: "Invalid status" });
+      }
+
+      const updatedRequest = await storage.updateFriendRequestStatus(req.params.id, status);
+      res.json(updatedRequest);
+    } catch (error) {
+      console.error("Error updating friend request:", error);
+      res.status(500).json({ error: "Failed to update friend request" });
+    }
+  });
+
+  app.get("/api/friends", async (req, res) => {
+    try {
+      const localUserId = req.headers["x-user-id"] as string;
+      if (!localUserId || !localIdToUserId.has(localUserId)) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const currentUserId = localIdToUserId.get(localUserId)!;
+      const friends = await storage.getFriendsList(currentUserId);
+      const friendsWithoutPasswords = friends.map(({ passwordHash, ...friend }) => friend);
+
+      res.json(friendsWithoutPasswords);
+    } catch (error) {
+      console.error("Error fetching friends:", error);
+      res.status(500).json({ error: "Failed to fetch friends" });
     }
   });
 
