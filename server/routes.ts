@@ -218,10 +218,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         fromUserId: currentUserId,
       });
 
-      const payment = await storage.createPayment({
-        ...paymentData,
-        status: "completed",
-      });
+      const payment = await storage.createPayment(paymentData);
 
       res.json(payment);
     } catch (error) {

@@ -208,7 +208,7 @@ export default function Home() {
                     displayName={selectedConversation.otherUser.displayName}
                     avatarColor={selectedConversation.otherUser.avatarColor}
                     size="sm"
-                    isOnline={selectedConversation.otherUser.isOnline}
+                    isOnline={selectedConversation.otherUser.isOnline ?? false}
                   />
                   <div className="text-left">
                     <h3 className="font-semibold">{selectedConversation.otherUser.displayName}</h3>

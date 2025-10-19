@@ -1,24 +1,47 @@
 import { db } from "./db";
-import { users, conversations, messages } from "@shared/schema";
+import { users, conversations, messages, friendRequests } from "@shared/schema";
+import bcrypt from "bcryptjs";
 
 async function seed() {
   console.log("Seeding database...");
 
+  const password = await bcrypt.hash("password123", 10);
+
   const testUsers = await db.insert(users).values([
     {
-      displayName: "Alice_1234",
+      displayName: "alice",
       avatarColor: "220 90% 56%",
       isOnline: true,
+      passwordHash: password,
+      isAnonymous: false,
     },
     {
-      displayName: "Bob_5678",
+      displayName: "bob",
       avatarColor: "168 76% 42%",
       isOnline: false,
+      passwordHash: password,
+      isAnonymous: false,
     },
     {
-      displayName: "Charlie_9012",
+      displayName: "charlie",
       avatarColor: "280 65% 60%",
       isOnline: true,
+      passwordHash: password,
+      isAnonymous: false,
+    },
+    {
+      displayName: "diana",
+      avatarColor: "350 80% 55%",
+      isOnline: true,
+      passwordHash: password,
+      isAnonymous: false,
+    },
+    {
+      displayName: "evan",
+      avatarColor: "120 70% 50%",
+      isOnline: false,
+      passwordHash: password,
+      isAnonymous: false,
     },
   ]).returning();
 
@@ -56,7 +79,38 @@ async function seed() {
   ]);
 
   console.log("Created test messages");
+
+  await db.insert(friendRequests).values([
+    {
+      senderId: testUsers[0].id,
+      receiverId: testUsers[1].id,
+      status: "accepted",
+    },
+    {
+      senderId: testUsers[0].id,
+      receiverId: testUsers[2].id,
+      status: "accepted",
+    },
+    {
+      senderId: testUsers[0].id,
+      receiverId: testUsers[3].id,
+      status: "accepted",
+    },
+    {
+      senderId: testUsers[4].id,
+      receiverId: testUsers[0].id,
+      status: "pending",
+    },
+  ]);
+
+  console.log("Created friend requests");
   console.log("Seed completed!");
+  console.log("\nTest accounts (password: password123):");
+  console.log("- alice");
+  console.log("- bob");
+  console.log("- charlie");
+  console.log("- diana");
+  console.log("- evan");
   
   process.exit(0);
 }
