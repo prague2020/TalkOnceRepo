@@ -1,0 +1,189 @@
+import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ConversationList } from "@/components/ConversationList";
+import { ChatArea } from "@/components/ChatArea";
+import { UserProfilePanel } from "@/components/UserProfilePanel";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { Button } from "@/components/ui/button";
+import { UserAvatar } from "@/components/UserAvatar";
+import { Menu, Settings } from "lucide-react";
+import { getOrCreateAnonymousUser, getCurrentUserId } from "@/lib/anonymousUser";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { ConversationWithUser, MessageWithSender, User } from "@shared/schema";
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+
+export default function Home() {
+  const [currentUser, setCurrentUser] = useState<{ id: string; displayName: string; avatarColor: string } | null>(null);
+  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [selectedUserProfile, setSelectedUserProfile] = useState<User | null>(null);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    const user = getOrCreateAnonymousUser();
+    setCurrentUser(user);
+    
+    apiRequest("POST", "/api/users/init", {
+      displayName: user.displayName,
+      avatarColor: user.avatarColor,
+    }).catch(console.error);
+  }, []);
+
+  const { data: conversations = [], isLoading: conversationsLoading } = useQuery<ConversationWithUser[]>({
+    queryKey: ["/api/conversations"],
+    enabled: !!currentUser,
+  });
+
+  const { data: messages = [], isLoading: messagesLoading } = useQuery<MessageWithSender[]>({
+    queryKey: ["/api/messages", selectedConversationId],
+    enabled: !!selectedConversationId,
+  });
+
+  const selectedConversation = conversations.find(c => c.id === selectedConversationId);
+
+  const handleSendMessage = async (content: string, imageUrl?: string) => {
+    if (!selectedConversationId || (!content && !imageUrl)) return;
+
+    try {
+      await apiRequest("POST", "/api/messages", {
+        conversationId: selectedConversationId,
+        senderId: currentUser?.id,
+        content: content || null,
+        imageUrl: imageUrl || null,
+      });
+
+      queryClient.invalidateQueries({ queryKey: ["/api/messages", selectedConversationId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+    } catch (error) {
+      console.error("Failed to send message:", error);
+    }
+  };
+
+  const handleSelectConversation = (conversationId: string) => {
+    setSelectedConversationId(conversationId);
+    setIsMobileSidebarOpen(false);
+  };
+
+  if (!currentUser) {
+    return (
+      <div className="h-screen flex items-center justify-center">
+        <div className="text-muted-foreground">Initializing...</div>
+      </div>
+    );
+  }
+
+  const sidebar = (
+    <div className="h-full flex flex-col bg-secondary border-r">
+      <div className="p-4 border-b flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <UserAvatar
+            displayName={currentUser.displayName}
+            avatarColor={currentUser.avatarColor}
+            size="sm"
+            isOnline={true}
+          />
+          <div>
+            <h2 className="font-semibold text-sm">{currentUser.displayName}</h2>
+            <p className="text-xs text-muted-foreground">Anonymous User</p>
+          </div>
+        </div>
+        <ThemeToggle />
+      </div>
+
+      <div className="flex-1 overflow-y-auto">
+        <ConversationList
+          conversations={conversations}
+          selectedConversationId={selectedConversationId || undefined}
+          onSelectConversation={handleSelectConversation}
+        />
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="h-screen flex overflow-hidden">
+      <div className="hidden md:block w-80">
+        {sidebar}
+      </div>
+
+      <div className="flex-1 flex flex-col">
+        {selectedConversation ? (
+          <>
+            <div className="border-b bg-background p-4 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <Sheet open={isMobileSidebarOpen} onOpenChange={setIsMobileSidebarOpen}>
+                  <SheetTrigger asChild>
+                    <Button variant="ghost" size="icon" className="md:hidden">
+                      <Menu className="h-5 w-5" />
+                    </Button>
+                  </SheetTrigger>
+                  <SheetContent side="left" className="p-0 w-80">
+                    {sidebar}
+                  </SheetContent>
+                </Sheet>
+                
+                <button
+                  onClick={() => setSelectedUserProfile(selectedConversation.otherUser)}
+                  className="flex items-center gap-3 hover-elevate p-2 rounded-lg -ml-2"
+                  data-testid="button-open-profile"
+                >
+                  <UserAvatar
+                    displayName={selectedConversation.otherUser.displayName}
+                    avatarColor={selectedConversation.otherUser.avatarColor}
+                    size="sm"
+                    isOnline={selectedConversation.otherUser.isOnline}
+                  />
+                  <div className="text-left">
+                    <h3 className="font-semibold">{selectedConversation.otherUser.displayName}</h3>
+                    <p className="text-xs text-muted-foreground">
+                      {selectedConversation.otherUser.isOnline ? "Online" : "Offline"}
+                    </p>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <ChatArea
+              messages={messages}
+              currentUserId={currentUser.id}
+              conversationId={selectedConversationId!}
+              otherUserDisplayName={selectedConversation.otherUser.displayName}
+              onSendMessage={handleSendMessage}
+              isLoading={messagesLoading}
+            />
+          </>
+        ) : (
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
+            <Sheet open={isMobileSidebarOpen} onOpenChange={setIsMobileSidebarOpen}>
+              <SheetTrigger asChild>
+                <Button variant="outline" className="md:hidden mb-4">
+                  <Menu className="h-5 w-5 mr-2" />
+                  View Conversations
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="left" className="p-0 w-80">
+                {sidebar}
+              </SheetContent>
+            </Sheet>
+            
+            <div className="text-muted-foreground space-y-2">
+              <p className="font-medium text-lg">Welcome to AnonChat</p>
+              <p className="text-sm">Select a conversation to start messaging</p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {selectedUserProfile && (
+        <div className="hidden lg:block">
+          <UserProfilePanel
+            user={selectedUserProfile}
+            onClose={() => setSelectedUserProfile(null)}
+            onSendMessage={() => {
+              setSelectedUserProfile(null);
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
