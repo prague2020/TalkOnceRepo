@@ -6,8 +6,9 @@ import { eq, and, or, desc } from "drizzle-orm";
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   getUserByEmail(email: string): Promise<User | undefined>;
+  getUserByDisplayName(displayName: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
-  createAuthUser(email: string, displayName: string, passwordHash: string, avatarColor: string): Promise<User>;
+  createAuthUser(email: string | null, displayName: string, passwordHash: string, avatarColor: string): Promise<User>;
   getAllUsers(): Promise<User[]>;
   updateUserOnlineStatus(userId: string, isOnline: boolean): Promise<void>;
   getUserByLocalId(localId: string): Promise<User | undefined>;
@@ -49,7 +50,12 @@ export class DatabaseStorage implements IStorage {
     return result[0];
   }
 
-  async createAuthUser(email: string, displayName: string, passwordHash: string, avatarColor: string): Promise<User> {
+  async getUserByDisplayName(displayName: string): Promise<User | undefined> {
+    const result = await db.select().from(users).where(eq(users.displayName, displayName)).limit(1);
+    return result[0];
+  }
+
+  async createAuthUser(email: string | null, displayName: string, passwordHash: string, avatarColor: string): Promise<User> {
     const result = await db.insert(users).values({
       email,
       displayName,

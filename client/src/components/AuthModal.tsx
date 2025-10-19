@@ -24,13 +24,12 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
 const signupSchema = z.object({
-  email: z.string().email("Please enter a valid email"),
+  username: z.string().min(3, "Username must be at least 3 characters"),
   password: z.string().min(6, "Password must be at least 6 characters"),
-  displayName: z.string().min(2, "Display name must be at least 2 characters"),
 });
 
 const loginSchema = z.object({
-  email: z.string().email("Please enter a valid email"),
+  username: z.string().min(1, "Username is required"),
   password: z.string().min(1, "Password is required"),
 });
 
@@ -38,25 +37,25 @@ interface AuthModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onAuthSuccess: (user: any) => void;
+  onContinueAnonymous?: () => void;
 }
 
-export function AuthModal({ open, onOpenChange, onAuthSuccess }: AuthModalProps) {
+export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymous }: AuthModalProps) {
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
 
   const signupForm = useForm<z.infer<typeof signupSchema>>({
     resolver: zodResolver(signupSchema),
     defaultValues: {
-      email: "",
+      username: "",
       password: "",
-      displayName: "",
     },
   });
 
   const loginForm = useForm<z.infer<typeof loginSchema>>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: "",
+      username: "",
       password: "",
     },
   });
@@ -115,9 +114,9 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess }: AuthModalProps)
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md" data-testid="modal-auth">
         <DialogHeader>
-          <DialogTitle>Sign in to AnonChat</DialogTitle>
+          <DialogTitle>Welcome to AnonChat</DialogTitle>
           <DialogDescription>
-            Create an account or log in with your email
+            Create an account or continue anonymously
           </DialogDescription>
         </DialogHeader>
 
@@ -132,12 +131,12 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess }: AuthModalProps)
               <form onSubmit={loginForm.handleSubmit(handleLogin)} className="space-y-4">
                 <FormField
                   control={loginForm.control}
-                  name="email"
+                  name="username"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Email</FormLabel>
+                      <FormLabel>Username</FormLabel>
                       <FormControl>
-                        <Input placeholder="you@example.com" {...field} data-testid="input-login-email" />
+                        <Input placeholder="johndoe" {...field} data-testid="input-login-username" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -168,25 +167,12 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess }: AuthModalProps)
               <form onSubmit={signupForm.handleSubmit(handleSignup)} className="space-y-4">
                 <FormField
                   control={signupForm.control}
-                  name="displayName"
+                  name="username"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Display Name</FormLabel>
+                      <FormLabel>Username</FormLabel>
                       <FormControl>
-                        <Input placeholder="John Doe" {...field} data-testid="input-signup-displayname" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={signupForm.control}
-                  name="email"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Email</FormLabel>
-                      <FormControl>
-                        <Input placeholder="you@example.com" {...field} data-testid="input-signup-email" />
+                        <Input placeholder="johndoe" {...field} data-testid="input-signup-username" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -212,6 +198,19 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess }: AuthModalProps)
             </Form>
           </TabsContent>
         </Tabs>
+
+        {onContinueAnonymous && (
+          <div className="mt-4">
+            <Button 
+              variant="outline" 
+              className="w-full" 
+              onClick={onContinueAnonymous}
+              data-testid="button-continue-anonymous"
+            >
+              Continue as Guest
+            </Button>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

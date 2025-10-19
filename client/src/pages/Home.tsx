@@ -40,6 +40,15 @@ export default function Home() {
       }
     }
 
+    setIsAuthModalOpen(true);
+  }, []);
+
+  const handleAuthSuccess = (authUser: any) => {
+    setCurrentUser(authUser);
+    queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+  };
+
+  const handleContinueAnonymous = () => {
     const user = getOrCreateAnonymousUser();
     setCurrentUser({ ...user, isAnonymous: true });
     
@@ -47,11 +56,8 @@ export default function Home() {
       displayName: user.displayName,
       avatarColor: user.avatarColor,
     }).catch(console.error);
-  }, []);
-
-  const handleAuthSuccess = (authUser: any) => {
-    setCurrentUser(authUser);
-    queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+    
+    setIsAuthModalOpen(false);
   };
 
   const handleLogout = () => {
@@ -268,6 +274,7 @@ export default function Home() {
         open={isAuthModalOpen}
         onOpenChange={setIsAuthModalOpen}
         onAuthSuccess={handleAuthSuccess}
+        onContinueAnonymous={handleContinueAnonymous}
       />
     </div>
   );

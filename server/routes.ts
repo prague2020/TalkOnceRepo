@@ -43,21 +43,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/auth/signup", async (req, res) => {
     try {
-      const { email, password, displayName } = req.body;
+      const { username, password } = req.body;
 
-      if (!email || !password || !displayName) {
-        return res.status(400).json({ error: "Email, password, and display name are required" });
+      if (!username || !password) {
+        return res.status(400).json({ error: "Username and password are required" });
       }
 
-      const existingUser = await storage.getUserByEmail(email);
+      const existingUser = await storage.getUserByDisplayName(username);
       if (existingUser) {
-        return res.status(400).json({ error: "Email already registered" });
+        return res.status(400).json({ error: "Username already taken" });
       }
 
       const passwordHash = await bcrypt.hash(password, 10);
       const avatarColor = `${Math.floor(Math.random() * 360)} ${70 + Math.floor(Math.random() * 20)}% ${40 + Math.floor(Math.random() * 30)}%`;
 
-      const user = await storage.createAuthUser(email, displayName, passwordHash, avatarColor);
+      const user = await storage.createAuthUser(null, username, passwordHash, avatarColor);
       
       const localUserId = req.headers["x-user-id"] as string;
       if (localUserId) {
@@ -75,20 +75,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/auth/login", async (req, res) => {
     try {
-      const { email, password } = req.body;
+      const { username, password } = req.body;
 
-      if (!email || !password) {
-        return res.status(400).json({ error: "Email and password are required" });
+      if (!username || !password) {
+        return res.status(400).json({ error: "Username and password are required" });
       }
 
-      const user = await storage.getUserByEmail(email);
+      const user = await storage.getUserByDisplayName(username);
       if (!user || !user.passwordHash) {
-        return res.status(401).json({ error: "Invalid email or password" });
+        return res.status(401).json({ error: "Invalid username or password" });
       }
 
       const isValidPassword = await bcrypt.compare(password, user.passwordHash);
       if (!isValidPassword) {
-        return res.status(401).json({ error: "Invalid email or password" });
+        return res.status(401).json({ error: "Invalid username or password" });
       }
 
       const localUserId = req.headers["x-user-id"] as string;
