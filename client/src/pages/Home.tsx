@@ -4,31 +4,68 @@ import { ConversationList } from "@/components/ConversationList";
 import { ChatArea } from "@/components/ChatArea";
 import { UserProfilePanel } from "@/components/UserProfilePanel";
 import { NewConversationModal } from "@/components/NewConversationModal";
+import { AuthModal } from "@/components/AuthModal";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
-import { Menu, Settings, Plus } from "lucide-react";
+import { Menu, Settings, Plus, User as UserIcon, LogOut } from "lucide-react";
 import { getOrCreateAnonymousUser, getCurrentUserId } from "@/lib/anonymousUser";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ConversationWithUser, MessageWithSender, User } from "@shared/schema";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Badge } from "@/components/ui/badge";
 
 export default function Home() {
-  const [currentUser, setCurrentUser] = useState<{ id: string; displayName: string; avatarColor: string } | null>(null);
+  const [currentUser, setCurrentUser] = useState<{ id: string; displayName: string; avatarColor: string; isAnonymous?: boolean; email?: string | null } | null>(null);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [selectedUserProfile, setSelectedUserProfile] = useState<User | null>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isNewConversationModalOpen, setIsNewConversationModalOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
   useEffect(() => {
+    const authUserStr = localStorage.getItem("authUser");
+    if (authUserStr) {
+      try {
+        const authUser = JSON.parse(authUserStr);
+        setCurrentUser(authUser);
+        apiRequest("POST", "/api/users/init", {
+          displayName: authUser.displayName,
+          avatarColor: authUser.avatarColor,
+        }).catch(console.error);
+        return;
+      } catch (error) {
+        console.error("Failed to parse auth user:", error);
+        localStorage.removeItem("authUser");
+      }
+    }
+
     const user = getOrCreateAnonymousUser();
-    setCurrentUser(user);
+    setCurrentUser({ ...user, isAnonymous: true });
     
     apiRequest("POST", "/api/users/init", {
       displayName: user.displayName,
       avatarColor: user.avatarColor,
     }).catch(console.error);
   }, []);
+
+  const handleAuthSuccess = (authUser: any) => {
+    setCurrentUser(authUser);
+    queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem("authUser");
+    const anonUser = getOrCreateAnonymousUser();
+    setCurrentUser({ ...anonUser, isAnonymous: true });
+    setSelectedConversationId(null);
+    queryClient.clear();
+    
+    apiRequest("POST", "/api/users/init", {
+      displayName: anonUser.displayName,
+      avatarColor: anonUser.avatarColor,
+    }).catch(console.error);
+  };
 
   const { data: conversations = [], isLoading: conversationsLoading } = useQuery<ConversationWithUser[]>({
     queryKey: ["/api/conversations"],
@@ -78,19 +115,39 @@ export default function Home() {
   const sidebar = (
     <div className="h-full flex flex-col bg-secondary border-r">
       <div className="p-4 border-b flex items-center justify-between">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-1 min-w-0">
           <UserAvatar
             displayName={currentUser.displayName}
             avatarColor={currentUser.avatarColor}
             size="sm"
             isOnline={true}
           />
-          <div>
-            <h2 className="font-semibold text-sm">{currentUser.displayName}</h2>
-            <p className="text-xs text-muted-foreground">Anonymous User</p>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 className="font-semibold text-sm truncate">{currentUser.displayName}</h2>
+              {currentUser.isAnonymous && (
+                <Badge variant="secondary" className="text-xs">Anon</Badge>
+              )}
+            </div>
+            {currentUser.email ? (
+              <p className="text-xs text-muted-foreground truncate">{currentUser.email}</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">Anonymous User</p>
+            )}
           </div>
         </div>
-        <ThemeToggle />
+        <div className="flex gap-2">
+          {currentUser.isAnonymous ? (
+            <Button variant="ghost" size="icon" onClick={() => setIsAuthModalOpen(true)} data-testid="button-switch-auth">
+              <UserIcon className="h-4 w-4" />
+            </Button>
+          ) : (
+            <Button variant="ghost" size="icon" onClick={handleLogout} data-testid="button-logout">
+              <LogOut className="h-4 w-4" />
+            </Button>
+          )}
+          <ThemeToggle />
+        </div>
       </div>
 
       <div className="p-3 border-b">
@@ -205,6 +262,12 @@ export default function Home() {
         onOpenChange={setIsNewConversationModalOpen}
         currentUserId={currentUser.id}
         onConversationCreated={handleSelectConversation}
+      />
+
+      <AuthModal
+        open={isAuthModalOpen}
+        onOpenChange={setIsAuthModalOpen}
+        onAuthSuccess={handleAuthSuccess}
       />
     </div>
   );

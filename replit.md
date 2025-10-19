@@ -34,10 +34,13 @@ Preferred communication style: Simple, everyday language.
 - No global state management library (Redux/Zustand) - relying on React Query and context
 
 **Authentication Approach**
-- Client-side anonymous identity generation without server authentication
-- Local storage persistence of user ID, display name, and avatar color
+- Dual authentication system supporting both anonymous and email-based accounts
+- Anonymous mode: Client-side identity generation with local storage persistence
+- Authenticated mode: Email/password signup and login with bcrypt password hashing
+- Users can switch between anonymous and authenticated modes seamlessly
 - Custom `x-user-id` header attached to all API requests for user identification
 - In-memory mapping on server between local user IDs and database user IDs
+- Friend request system for connecting with other users
 
 ### Backend Architecture
 
@@ -74,10 +77,11 @@ Preferred communication style: Simple, everyday language.
 ### Data Model
 
 **Core Entities**
-- **Users**: Tracks display name, avatar color, online status, last seen timestamp
+- **Users**: Tracks display name, email (optional for anonymous), password hash (for authenticated users), avatar color, online status, isAnonymous flag, last seen timestamp
 - **Conversations**: Many-to-many relationship between two users (user1Id, user2Id)
 - **Messages**: Belongs to conversation, contains senderId, content (text), optional imageUrl, read status
 - **Payments**: Tracks payment transactions between users with Stripe integration (payment intent ID, status, amount)
+- **Friend Requests**: Tracks friend connections between users with status (pending, accepted, declined)
 
 **Key Relationships**
 - One conversation per unique user pair (no duplicate conversations)

@@ -4,6 +4,7 @@ import { storage } from "./storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { insertUserSchema, insertConversationSchema, insertMessageSchema, insertPaymentSchema } from "@shared/schema";
 import { wsService } from "./websocket";
+import bcrypt from "bcryptjs";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   const userIdToLocalId = new Map<string, string>();
@@ -40,10 +41,77 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/auth/signup", async (req, res) => {
+    try {
+      const { email, password, displayName } = req.body;
+
+      if (!email || !password || !displayName) {
+        return res.status(400).json({ error: "Email, password, and display name are required" });
+      }
+
+      const existingUser = await storage.getUserByEmail(email);
+      if (existingUser) {
+        return res.status(400).json({ error: "Email already registered" });
+      }
+
+      const passwordHash = await bcrypt.hash(password, 10);
+      const avatarColor = `${Math.floor(Math.random() * 360)} ${70 + Math.floor(Math.random() * 20)}% ${40 + Math.floor(Math.random() * 30)}%`;
+
+      const user = await storage.createAuthUser(email, displayName, passwordHash, avatarColor);
+      
+      const localUserId = req.headers["x-user-id"] as string;
+      if (localUserId) {
+        userIdToLocalId.set(user.id, localUserId);
+        localIdToUserId.set(localUserId, user.id);
+      }
+
+      const { passwordHash: _, ...userWithoutPassword } = user;
+      res.json(userWithoutPassword);
+    } catch (error) {
+      console.error("Error in signup:", error);
+      res.status(500).json({ error: "Failed to create account" });
+    }
+  });
+
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      const { email, password } = req.body;
+
+      if (!email || !password) {
+        return res.status(400).json({ error: "Email and password are required" });
+      }
+
+      const user = await storage.getUserByEmail(email);
+      if (!user || !user.passwordHash) {
+        return res.status(401).json({ error: "Invalid email or password" });
+      }
+
+      const isValidPassword = await bcrypt.compare(password, user.passwordHash);
+      if (!isValidPassword) {
+        return res.status(401).json({ error: "Invalid email or password" });
+      }
+
+      const localUserId = req.headers["x-user-id"] as string;
+      if (localUserId) {
+        userIdToLocalId.set(user.id, localUserId);
+        localIdToUserId.set(localUserId, user.id);
+      }
+
+      await storage.updateUserOnlineStatus(user.id, true);
+
+      const { passwordHash: _, ...userWithoutPassword } = user;
+      res.json(userWithoutPassword);
+    } catch (error) {
+      console.error("Error in login:", error);
+      res.status(500).json({ error: "Failed to log in" });
+    }
+  });
+
   app.get("/api/users", async (req, res) => {
     try {
       const users = await storage.getAllUsers();
-      res.json(users);
+      const usersWithoutPasswords = users.map(({ passwordHash, ...user }) => user);
+      res.json(usersWithoutPasswords);
     } catch (error) {
       console.error("Error fetching users:", error);
       res.status(500).json({ error: "Failed to fetch users" });
