@@ -79,12 +79,8 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
           }
         };
 
-        // Simulate call connection after 2 seconds (replace with actual signaling)
-        setTimeout(() => {
-          if (callStatus === "calling" || callStatus === "ringing") {
-            setCallStatus("connected");
-          }
-        }, 2000);
+        // Note: In a real implementation, the call would only transition to "connected"
+        // when the remote peer answers via WebSocket signaling
 
       } catch (error) {
         console.error("Error accessing media devices:", error);
@@ -163,6 +159,16 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
                   isOnline={true}
                 />
                 <p className="mt-4 text-lg">Calling {otherUser.displayName}...</p>
+                <Button
+                  size="lg"
+                  variant="destructive"
+                  onClick={handleEndCall}
+                  className="mt-6"
+                  data-testid="button-cancel-call"
+                >
+                  <PhoneOff className="h-5 w-5 mr-2" />
+                  Cancel
+                </Button>
               </div>
               
               {/* Show local video preview during calling */}
