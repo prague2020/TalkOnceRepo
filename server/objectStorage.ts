@@ -115,7 +115,7 @@ export class ObjectStorageService {
     }
 
     const objectId = randomUUID();
-    const fullPath = `${privateObjectDir}/${objectId}`;
+    const fullPath = `${privateObjectDir}/uploads/${objectId}`;
     // Remove leading slash and split
     const parts = fullPath.replace(/^\/+/, '').split("/");
 
@@ -124,28 +124,74 @@ export class ObjectStorageService {
     }
 
     const bucketName = parts[0];
-    const objectPath = parts.slice(1).join("/");
+    const objectName = parts.slice(1).join("/");
 
-    const bucket = objectStorageClient.bucket(bucketName);
-    const file = bucket.file(objectPath);
-
-    const [url] = await file.getSignedUrl({
-      version: "v4",
-      action: "write",
-      expires: Date.now() + 15 * 60 * 1000,
-      contentType: "application/octet-stream",
+    // Use Replit sidecar to get signed URL
+    return this.signObjectURL({
+      bucketName,
+      objectName,
+      method: "PUT",
+      ttlSec: 900,
     });
+  }
 
-    return url;
+  private async signObjectURL({
+    bucketName,
+    objectName,
+    method,
+    ttlSec,
+  }: {
+    bucketName: string;
+    objectName: string;
+    method: "GET" | "PUT" | "DELETE" | "HEAD";
+    ttlSec: number;
+  }): Promise<string> {
+    const request = {
+      bucket_name: bucketName,
+      object_name: objectName,
+      method,
+      expires_at: new Date(Date.now() + ttlSec * 1000).toISOString(),
+    };
+    const response = await fetch(
+      `${REPLIT_SIDECAR_ENDPOINT}/object-storage/signed-object-url`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(request),
+      }
+    );
+    if (!response.ok) {
+      throw new Error(
+        `Failed to sign object URL, errorcode: ${response.status}, ` +
+          `make sure you're running on Replit`
+      );
+    }
+
+    const { signed_url: signedURL } = await response.json();
+    return signedURL;
   }
 
   normalizeObjectEntityPath(uploadURL: string): string {
+    if (!uploadURL.startsWith("https://storage.googleapis.com/")) {
+      return uploadURL;
+    }
+
     const url = new URL(uploadURL);
-    const pathParts = url.pathname.split("/");
-    const bucketName = pathParts[1];
-    const objectPath = pathParts.slice(2).join("/");
-    
-    return `/objects/${objectPath.split("?")[0]}`;
+    const rawObjectPath = url.pathname;
+
+    let objectEntityDir = this.getPrivateObjectDir();
+    if (!objectEntityDir.endsWith("/")) {
+      objectEntityDir = `${objectEntityDir}/`;
+    }
+
+    if (!rawObjectPath.startsWith(objectEntityDir)) {
+      return rawObjectPath;
+    }
+
+    const entityId = rawObjectPath.slice(objectEntityDir.length);
+    return `/objects/${entityId}`;
   }
 
   async downloadObject(file: File, res: Response): Promise<void> {
