@@ -4,6 +4,7 @@ import { ChatArea } from "@/components/ChatArea";
 import { UserProfilePanel } from "@/components/UserProfilePanel";
 import { FriendsPanel } from "@/components/FriendsPanel";
 import { AuthModal } from "@/components/AuthModal";
+import { CallModal } from "@/components/CallModal";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -21,6 +22,11 @@ export default function Home() {
   const [selectedUserProfile, setSelectedUserProfile] = useState<User | null>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [callState, setCallState] = useState<{ open: boolean; type: "video" | "voice" | null; otherUser: { displayName: string; avatarColor: string } | null }>({
+    open: false,
+    type: null,
+    otherUser: null,
+  });
   const { toast } = useToast();
 
   useEffect(() => {
@@ -235,7 +241,14 @@ export default function Home() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => toast({ title: "Voice call", description: "Voice calling coming soon!" })}
+                  onClick={() => setCallState({
+                    open: true,
+                    type: "voice",
+                    otherUser: {
+                      displayName: selectedConversation.otherUser.displayName,
+                      avatarColor: selectedConversation.otherUser.avatarColor,
+                    }
+                  })}
                   data-testid="button-voice-call"
                 >
                   <Phone className="h-5 w-5" />
@@ -243,7 +256,14 @@ export default function Home() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => toast({ title: "Video call", description: "Video calling coming soon!" })}
+                  onClick={() => setCallState({
+                    open: true,
+                    type: "video",
+                    otherUser: {
+                      displayName: selectedConversation.otherUser.displayName,
+                      avatarColor: selectedConversation.otherUser.avatarColor,
+                    }
+                  })}
                   data-testid="button-video-call"
                 >
                   <Video className="h-5 w-5" />
@@ -308,6 +328,16 @@ export default function Home() {
         onAuthSuccess={handleAuthSuccess}
         onContinueAnonymous={handleContinueAnonymous}
       />
+
+      {callState.open && callState.type && callState.otherUser && (
+        <CallModal
+          open={callState.open}
+          onClose={() => setCallState({ open: false, type: null, otherUser: null })}
+          callType={callState.type}
+          otherUser={callState.otherUser}
+          isOutgoing={true}
+        />
+      )}
     </div>
   );
 }
