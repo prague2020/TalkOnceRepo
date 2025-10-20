@@ -9,6 +9,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet } from "lucide-react";
+import { getOrCreateAnonymousUser } from "@/lib/anonymousUser";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ConversationWithUser, MessageWithSender, User } from "@shared/schema";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -16,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 
 export default function Home() {
-  const [currentUser, setCurrentUser] = useState<{ id: string; displayName: string; avatarColor: string; email?: string | null } | null>(null);
+  const [currentUser, setCurrentUser] = useState<{ id: string; displayName: string; avatarColor: string; isAnonymous?: boolean; email?: string | null } | null>(null);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [selectedUserProfile, setSelectedUserProfile] = useState<User | null>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
