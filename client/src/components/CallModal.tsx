@@ -47,19 +47,6 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
           videoTrackSettings: stream.getVideoTracks()[0]?.getSettings()
         });
 
-        if (localVideoRef.current && callType === "video") {
-          localVideoRef.current.srcObject = stream;
-          console.log("Local video srcObject set");
-          
-          // Explicitly play the video to ensure it shows
-          try {
-            await localVideoRef.current.play();
-            console.log("Local video playback started successfully");
-          } catch (playError) {
-            console.error("Error playing local video:", playError);
-          }
-        }
-
         // Initialize WebRTC peer connection
         const configuration: RTCConfiguration = {
           iceServers: [
@@ -118,6 +105,18 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
       }
     };
   }, [open, callType]);
+
+  // Separate effect to attach stream to video element whenever it's available
+  useEffect(() => {
+    if (localVideoRef.current && localStreamRef.current && callType === "video") {
+      localVideoRef.current.srcObject = localStreamRef.current;
+      console.log("Local video srcObject attached/reattached");
+      
+      localVideoRef.current.play().catch((playError) => {
+        console.error("Error playing local video:", playError);
+      });
+    }
+  }, [callStatus, callType]); // Re-run when call status changes (which triggers re-render)
 
   const handleEndCall = () => {
     setCallStatus("ended");
