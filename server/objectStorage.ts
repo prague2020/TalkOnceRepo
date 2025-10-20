@@ -51,7 +51,8 @@ export class ObjectStorageService {
 
     for (const searchPath of searchPaths) {
       const fullPath = `${searchPath}/${filePath}`;
-      const parts = fullPath.split("/");
+      // Remove leading slash and split
+      const parts = fullPath.replace(/^\/+/, '').split("/");
       if (parts.length < 2) {
         continue;
       }
@@ -86,7 +87,8 @@ export class ObjectStorageService {
       : path;
 
     const fullPath = `${privateObjectDir}/${objectPath}`;
-    const parts = fullPath.split("/");
+    // Remove leading slash and split
+    const parts = fullPath.replace(/^\/+/, '').split("/");
     
     if (parts.length < 2) {
       throw new ObjectNotFoundError();
@@ -114,7 +116,8 @@ export class ObjectStorageService {
 
     const objectId = randomUUID();
     const fullPath = `${privateObjectDir}/${objectId}`;
-    const parts = fullPath.split("/");
+    // Remove leading slash and split
+    const parts = fullPath.replace(/^\/+/, '').split("/");
 
     if (parts.length < 2) {
       throw new Error("Invalid private object directory configuration");
