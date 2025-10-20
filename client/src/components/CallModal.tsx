@@ -43,6 +43,12 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
 
         if (localVideoRef.current && callType === "video") {
           localVideoRef.current.srcObject = stream;
+          // Explicitly play the video to ensure it shows
+          try {
+            await localVideoRef.current.play();
+          } catch (playError) {
+            console.error("Error playing local video:", playError);
+          }
         }
 
         // Initialize WebRTC peer connection
@@ -86,6 +92,7 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
 
       } catch (error) {
         console.error("Error accessing media devices:", error);
+        alert("Failed to access camera/microphone. Please grant permissions and try again.");
         onClose();
       }
     };
