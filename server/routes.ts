@@ -429,6 +429,103 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/wallet", async (req, res) => {
+    try {
+      const localUserId = req.headers["x-user-id"] as string;
+      if (!localUserId || !localIdToUserId.has(localUserId)) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const userId = localIdToUserId.get(localUserId)!;
+      const wallet = await storage.getOrCreateWallet(userId);
+      res.json(wallet);
+    } catch (error) {
+      console.error("Error fetching wallet:", error);
+      res.status(500).json({ error: "Failed to fetch wallet" });
+    }
+  });
+
+  app.post("/api/wallet/load", async (req, res) => {
+    try {
+      const localUserId = req.headers["x-user-id"] as string;
+      if (!localUserId || !localIdToUserId.has(localUserId)) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const userId = localIdToUserId.get(localUserId)!;
+      const { amount } = req.body;
+
+      if (!amount || parseFloat(amount) <= 0) {
+        return res.status(400).json({ error: "Invalid amount" });
+      }
+
+      const transaction = await storage.loadMoney(userId, amount);
+      const wallet = await storage.getOrCreateWallet(userId);
+
+      res.json({ transaction, wallet });
+    } catch (error) {
+      console.error("Error loading money:", error);
+      res.status(500).json({ error: "Failed to load money" });
+    }
+  });
+
+  app.post("/api/wallet/send", async (req, res) => {
+    try {
+      const localUserId = req.headers["x-user-id"] as string;
+      if (!localUserId || !localIdToUserId.has(localUserId)) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const fromUserId = localIdToUserId.get(localUserId)!;
+      const { toUserId, amount } = req.body;
+
+      if (!toUserId || !amount || parseFloat(amount) <= 0) {
+        return res.status(400).json({ error: "Invalid recipient or amount" });
+      }
+
+      const transaction = await storage.sendMoney(fromUserId, toUserId, amount);
+      const wallet = await storage.getOrCreateWallet(fromUserId);
+
+      res.json({ transaction, wallet });
+    } catch (error: any) {
+      console.error("Error sending money:", error);
+      res.status(500).json({ error: error.message || "Failed to send money" });
+    }
+  });
+
+  app.get("/api/wallet/transactions", async (req, res) => {
+    try {
+      const localUserId = req.headers["x-user-id"] as string;
+      if (!localUserId || !localIdToUserId.has(localUserId)) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const userId = localIdToUserId.get(localUserId)!;
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : 10;
+      const transactions = await storage.getTransactionHistory(userId, limit);
+
+      res.json(transactions);
+    } catch (error) {
+      console.error("Error fetching transactions:", error);
+      res.status(500).json({ error: "Failed to fetch transactions" });
+    }
+  });
+
+  app.get("/api/wallet/blockchain", async (req, res) => {
+    try {
+      const localUserId = req.headers["x-user-id"] as string;
+      if (!localUserId || !localIdToUserId.has(localUserId)) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const transactions = await storage.getAllTransactions();
+      res.json(transactions);
+    } catch (error) {
+      console.error("Error fetching blockchain:", error);
+      res.status(500).json({ error: "Failed to fetch blockchain" });
+    }
+  });
+
   const httpServer = createServer(app);
   
   return httpServer;

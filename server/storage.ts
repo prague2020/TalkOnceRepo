@@ -1,7 +1,8 @@
 import { db } from "./db";
-import { users, conversations, messages, payments, friendRequests } from "@shared/schema";
-import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest } from "@shared/schema";
+import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions } from "@shared/schema";
+import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers } from "@shared/schema";
 import { eq, and, or, desc } from "drizzle-orm";
+import crypto from "crypto";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
@@ -32,6 +33,13 @@ export interface IStorage {
   updateFriendRequestStatus(id: string, status: string): Promise<FriendRequest>;
   getFriendsList(userId: string): Promise<User[]>;
   areFriends(userId1: string, userId2: string): Promise<boolean>;
+
+  getOrCreateWallet(userId: string): Promise<Wallet>;
+  getWalletBalance(userId: string): Promise<string>;
+  loadMoney(userId: string, amount: string): Promise<QpTransaction>;
+  sendMoney(fromUserId: string, toUserId: string, amount: string): Promise<QpTransaction>;
+  getTransactionHistory(userId: string, limit?: number): Promise<QpTransactionWithUsers[]>;
+  getAllTransactions(): Promise<QpTransactionWithUsers[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -292,6 +300,126 @@ export class DatabaseStorage implements IStorage {
       .limit(1);
 
     return result.length > 0;
+  }
+  async getOrCreateWallet(userId: string): Promise<Wallet> {
+    let wallet = await db.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
+    
+    if (!wallet || wallet.length === 0) {
+      const newWallet = await db.insert(wallets).values({ userId }).returning();
+      return newWallet[0];
+    }
+    
+    return wallet[0];
+  }
+
+  async getWalletBalance(userId: string): Promise<string> {
+    const wallet = await this.getOrCreateWallet(userId);
+    return wallet.balance;
+  }
+
+  private generateBlockHash(data: string, previousHash: string, nonce: number): string {
+    const hash = crypto.createHash('sha256');
+    hash.update(data + previousHash + nonce);
+    return hash.digest('hex');
+  }
+
+  private async getLastTransaction(): Promise<QpTransaction | undefined> {
+    const result = await db.select().from(qpTransactions).orderBy(desc(qpTransactions.createdAt)).limit(1);
+    return result[0];
+  }
+
+  async loadMoney(userId: string, amount: string): Promise<QpTransaction> {
+    const wallet = await this.getOrCreateWallet(userId);
+    const lastTx = await this.getLastTransaction();
+    const previousHash = lastTx?.blockHash || '0';
+    const nonce = Math.floor(Math.random() * 1000000);
+    const blockHash = this.generateBlockHash(`LOAD:${userId}:${amount}`, previousHash, nonce);
+
+    await db.update(wallets)
+      .set({ balance: (parseFloat(wallet.balance) + parseFloat(amount)).toFixed(2) })
+      .where(eq(wallets.userId, userId));
+
+    const tx = await db.insert(qpTransactions).values({
+      toUserId: userId,
+      amount,
+      type: 'load',
+      blockHash,
+      previousHash,
+      nonce,
+    }).returning();
+
+    return tx[0];
+  }
+
+  async sendMoney(fromUserId: string, toUserId: string, amount: string): Promise<QpTransaction> {
+    const fromWallet = await this.getOrCreateWallet(fromUserId);
+    const toWallet = await this.getOrCreateWallet(toUserId);
+    
+    if (parseFloat(fromWallet.balance) < parseFloat(amount)) {
+      throw new Error('Insufficient balance');
+    }
+
+    const lastTx = await this.getLastTransaction();
+    const previousHash = lastTx?.blockHash || '0';
+    const nonce = Math.floor(Math.random() * 1000000);
+    const blockHash = this.generateBlockHash(`SEND:${fromUserId}:${toUserId}:${amount}`, previousHash, nonce);
+
+    await db.update(wallets)
+      .set({ balance: (parseFloat(fromWallet.balance) - parseFloat(amount)).toFixed(2) })
+      .where(eq(wallets.userId, fromUserId));
+
+    await db.update(wallets)
+      .set({ balance: (parseFloat(toWallet.balance) + parseFloat(amount)).toFixed(2) })
+      .where(eq(wallets.userId, toUserId));
+
+    const tx = await db.insert(qpTransactions).values({
+      fromUserId,
+      toUserId,
+      amount,
+      type: 'send',
+      blockHash,
+      previousHash,
+      nonce,
+    }).returning();
+
+    return tx[0];
+  }
+
+  async getTransactionHistory(userId: string, limit: number = 10): Promise<QpTransactionWithUsers[]> {
+    const txs = await db.select()
+      .from(qpTransactions)
+      .where(
+        or(
+          eq(qpTransactions.fromUserId, userId),
+          eq(qpTransactions.toUserId, userId)
+        )
+      )
+      .orderBy(desc(qpTransactions.createdAt))
+      .limit(limit);
+
+    const results: QpTransactionWithUsers[] = [];
+    for (const tx of txs) {
+      const fromUser = tx.fromUserId ? await this.getUser(tx.fromUserId) : undefined;
+      const toUser = tx.toUserId ? await this.getUser(tx.toUserId) : undefined;
+      results.push({ ...tx, fromUser, toUser });
+    }
+
+    return results;
+  }
+
+  async getAllTransactions(): Promise<QpTransactionWithUsers[]> {
+    const txs = await db.select()
+      .from(qpTransactions)
+      .orderBy(desc(qpTransactions.createdAt));
+
+    const results: QpTransactionWithUsers[] = [];
+    for (const tx of txs) {
+      const fromUser = tx.fromUserId ? await this.getUser(tx.fromUserId) : undefined;
+      const toUser = tx.toUserId ? await this.getUser(tx.toUserId) : undefined;
+      results.push({ ...tx, fromUser, toUser });
+    }
+
+    return results;
   }
 }
 

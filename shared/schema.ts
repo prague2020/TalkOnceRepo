@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, boolean, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, boolean, integer, decimal } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -51,6 +51,25 @@ export const friendRequests = pgTable("friend_requests", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const wallets = pgTable("wallets", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().unique().references(() => users.id),
+  balance: decimal("balance", { precision: 18, scale: 2 }).notNull().default("0.00"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const qpTransactions = pgTable("qp_transactions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  fromUserId: varchar("from_user_id").references(() => users.id),
+  toUserId: varchar("to_user_id").references(() => users.id),
+  amount: decimal("amount", { precision: 18, scale: 2 }).notNull(),
+  type: text("type").notNull(), // "load", "send", "receive"
+  blockHash: text("block_hash").notNull(),
+  previousHash: text("previous_hash"),
+  nonce: integer("nonce").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
@@ -83,6 +102,20 @@ export const insertFriendRequestSchema = createInsertSchema(friendRequests).omit
   status: true,
 });
 
+export const insertWalletSchema = createInsertSchema(wallets).omit({
+  id: true,
+  createdAt: true,
+  balance: true,
+});
+
+export const insertQpTransactionSchema = createInsertSchema(qpTransactions).omit({
+  id: true,
+  createdAt: true,
+  blockHash: true,
+  previousHash: true,
+  nonce: true,
+});
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type Conversation = typeof conversations.$inferSelect;
@@ -93,6 +126,10 @@ export type Payment = typeof payments.$inferSelect;
 export type InsertPayment = z.infer<typeof insertPaymentSchema>;
 export type FriendRequest = typeof friendRequests.$inferSelect;
 export type InsertFriendRequest = z.infer<typeof insertFriendRequestSchema>;
+export type Wallet = typeof wallets.$inferSelect;
+export type InsertWallet = z.infer<typeof insertWalletSchema>;
+export type QpTransaction = typeof qpTransactions.$inferSelect;
+export type InsertQpTransaction = z.infer<typeof insertQpTransactionSchema>;
 
 export interface ConversationWithUser extends Conversation {
   otherUser: User;
@@ -102,4 +139,9 @@ export interface ConversationWithUser extends Conversation {
 
 export interface MessageWithSender extends Message {
   sender: User;
+}
+
+export interface QpTransactionWithUsers extends QpTransaction {
+  fromUser?: User;
+  toUser?: User;
 }
