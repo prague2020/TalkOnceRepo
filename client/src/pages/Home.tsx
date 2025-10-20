@@ -5,6 +5,7 @@ import { UserProfilePanel } from "@/components/UserProfilePanel";
 import { FriendsPanel } from "@/components/FriendsPanel";
 import { AuthModal } from "@/components/AuthModal";
 import { CallModal } from "@/components/CallModal";
+import { WalletPanel } from "@/components/WalletPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -27,6 +28,7 @@ export default function Home() {
     type: null,
     otherUser: null,
   });
+  const [isWalletOpen, setIsWalletOpen] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -179,7 +181,7 @@ export default function Home() {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => toast({ title: "Wallet", description: "Wallet feature coming soon!" })}
+            onClick={() => setIsWalletOpen(true)}
             data-testid="button-wallet"
           >
             <Wallet className="h-4 w-4" />
@@ -346,6 +348,11 @@ export default function Home() {
           isOutgoing={true}
         />
       )}
+
+      <WalletPanel
+        open={isWalletOpen}
+        onClose={() => setIsWalletOpen(false)}
+      />
     </div>
   );
 }
