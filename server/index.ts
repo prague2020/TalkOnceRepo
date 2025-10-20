@@ -95,46 +95,55 @@ app.use((req, res, next) => {
       ]);
       
       log("✅ Test users created (password: password123)");
+    }
 
-      // Get the created user IDs
-      const createdUsers = await db.select().from(users).where(
-        sql`${users.displayName} IN ('alice', 'bob', 'charlie', 'diana', 'evan')`
-      );
+    // Check and create friend relationships (run independently of user creation)
+    const testUsers = await db.select().from(users).where(
+      sql`${users.displayName} IN ('alice', 'bob', 'charlie', 'diana', 'evan')`
+    );
 
+    if (testUsers.length === 5) {
       const userMap: Record<string, string> = {};
-      createdUsers.forEach(u => {
+      testUsers.forEach(u => {
         userMap[u.displayName] = u.id;
       });
 
-      // Create friend relationships (accepted friend requests)
-      await db.insert(friendRequests).values([
-        // alice <-> bob (friends)
-        {
-          senderId: userMap.alice,
-          receiverId: userMap.bob,
-          status: "accepted",
-        },
-        // alice <-> charlie (friends)
-        {
-          senderId: userMap.alice,
-          receiverId: userMap.charlie,
-          status: "accepted",
-        },
-        // bob <-> diana (friends)
-        {
-          senderId: userMap.bob,
-          receiverId: userMap.diana,
-          status: "accepted",
-        },
-        // charlie -> evan (pending request)
-        {
-          senderId: userMap.charlie,
-          receiverId: userMap.evan,
-          status: "pending",
-        },
-      ]);
+      // Check if friend relationships already exist
+      const existingRelationships = await db.select().from(friendRequests).where(
+        sql`${friendRequests.senderId} IN (${userMap.alice}, ${userMap.bob}, ${userMap.charlie})`
+      );
 
-      log("✅ Friend relationships created");
+      if (existingRelationships.length === 0) {
+        // Create friend relationships (accepted friend requests)
+        await db.insert(friendRequests).values([
+          // alice <-> bob (friends)
+          {
+            senderId: userMap.alice,
+            receiverId: userMap.bob,
+            status: "accepted",
+          },
+          // alice <-> charlie (friends)
+          {
+            senderId: userMap.alice,
+            receiverId: userMap.charlie,
+            status: "accepted",
+          },
+          // bob <-> diana (friends)
+          {
+            senderId: userMap.bob,
+            receiverId: userMap.diana,
+            status: "accepted",
+          },
+          // charlie -> evan (pending request)
+          {
+            senderId: userMap.charlie,
+            receiverId: userMap.evan,
+            status: "pending",
+          },
+        ]);
+
+        log("✅ Friend relationships created");
+      }
     }
   } catch (error) {
     log(`⚠️  Seed error (non-fatal): ${error}`);
