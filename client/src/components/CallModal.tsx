@@ -62,6 +62,12 @@ export function CallModal({
         
         console.log("Media stream obtained");
 
+        // Attach local video stream to video element immediately
+        if (localVideoRef.current && callType === "video") {
+          localVideoRef.current.srcObject = stream;
+          localVideoRef.current.play().catch(console.error);
+        }
+
         // Initialize WebRTC peer connection
         const configuration: RTCConfiguration = {
           iceServers: [
@@ -147,14 +153,6 @@ export function CallModal({
       }
     };
   }, [open, callType, isOutgoing, otherUser.id, currentUser, sendWebSocketMessage, incomingOffer]);
-
-  // Attach stream to video element when available
-  useEffect(() => {
-    if (localVideoRef.current && localStreamRef.current && callType === "video") {
-      localVideoRef.current.srcObject = localStreamRef.current;
-      localVideoRef.current.play().catch(console.error);
-    }
-  }, [callStatus, callType]);
 
   // Handle accepting incoming call
   const handleAcceptCall = useCallback(async () => {
