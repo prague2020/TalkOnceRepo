@@ -44,20 +44,26 @@ export function ObjectUploader({
         headers: {
           "Content-Type": file.type || "application/octet-stream",
         },
+        mode: "cors",
       });
 
-      if (uploadResponse.ok) {
-        onComplete?.({
-          successful: [{ uploadURL: url }],
-        });
+      if (!uploadResponse.ok) {
+        throw new Error(`Upload failed with status: ${uploadResponse.status}`);
       }
+
+      onComplete?.({
+        successful: [{ uploadURL: url }],
+      });
       
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
     } catch (error) {
       console.error("Upload failed:", error);
-      alert("Failed to upload file");
+      alert(`Failed to upload file: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
     }
   };
 

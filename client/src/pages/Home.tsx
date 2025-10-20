@@ -30,6 +30,13 @@ export default function Home() {
   const { toast } = useToast();
 
   useEffect(() => {
+    // Clear any old anonymous user data to start fresh
+    const anonymousUserData = localStorage.getItem("anonymousUser");
+    if (anonymousUserData) {
+      console.log("Clearing old anonymous user data");
+      localStorage.removeItem("anonymousUser");
+    }
+
     const authUserStr = localStorage.getItem("authUser");
     if (authUserStr) {
       try {
