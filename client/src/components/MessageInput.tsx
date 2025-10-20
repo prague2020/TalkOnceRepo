@@ -40,7 +40,7 @@ export function MessageInput({ conversationId, onSendMessage, disabled }: Messag
   };
 
   const handleUploadComplete = async (result: UploadResult<Record<string, unknown>, Record<string, unknown>>) => {
-    if (result.successful.length > 0) {
+    if (result.successful && result.successful.length > 0) {
       const uploadURL = result.successful[0].uploadURL;
       
       try {

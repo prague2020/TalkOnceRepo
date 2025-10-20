@@ -135,7 +135,13 @@ export default function Home() {
   if (!currentUser) {
     return (
       <div className="h-screen flex items-center justify-center">
-        <div className="text-muted-foreground">Initializing...</div>
+        <AuthModal
+          open={isAuthModalOpen}
+          onOpenChange={setIsAuthModalOpen}
+          onAuthSuccess={handleAuthSuccess}
+          onContinueAnonymous={handleContinueAnonymous}
+        />
+        <div className="text-muted-foreground">Loading...</div>
       </div>
     );
   }
