@@ -160,14 +160,9 @@ export default function Home() {
             <div className="flex items-center gap-2">
               <h2 className="font-semibold text-sm truncate">{currentUser.displayName}</h2>
               {currentUser.isAnonymous && (
-                <Badge variant="secondary" className="text-xs">Anon</Badge>
+                <Badge variant="secondary" className="text-xs">Guest</Badge>
               )}
             </div>
-            {currentUser.email ? (
-              <p className="text-xs text-muted-foreground truncate">{currentUser.email}</p>
-            ) : (
-              <p className="text-xs text-muted-foreground">Anonymous User</p>
-            )}
           </div>
         </div>
         <div className="flex gap-2">
