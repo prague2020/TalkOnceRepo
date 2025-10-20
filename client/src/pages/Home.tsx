@@ -43,7 +43,15 @@ export default function Home() {
       }
     }
 
+    // Initialize with anonymous user and show auth modal
+    const anonUser = getOrCreateAnonymousUser();
+    setCurrentUser({ ...anonUser, isAnonymous: true });
     setIsAuthModalOpen(true);
+    
+    apiRequest("POST", "/api/users/init", {
+      displayName: anonUser.displayName,
+      avatarColor: anonUser.avatarColor,
+    }).catch(console.error);
   }, []);
 
   const handleAuthSuccess = (authUser: any) => {
