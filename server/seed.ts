@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { users, conversations, messages, friendRequests } from "@shared/schema";
+import { sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 
 async function seed() {
@@ -7,8 +8,36 @@ async function seed() {
 
   const password = await bcrypt.hash("password123", 10);
 
+  // Delete existing test data (recreate fresh data each time)
+  // Use raw SQL to handle cascading deletes
+  await db.execute(sql`
+    DELETE FROM messages 
+    WHERE conversation_id IN (
+      SELECT id FROM conversations 
+      WHERE user1_id IN (SELECT id FROM users WHERE display_name IN ('alice', 'bob', 'charlie', 'diana', 'evan'))
+         OR user2_id IN (SELECT id FROM users WHERE display_name IN ('alice', 'bob', 'charlie', 'diana', 'evan'))
+    )
+  `);
+  
+  await db.execute(sql`
+    DELETE FROM conversations 
+    WHERE user1_id IN (SELECT id FROM users WHERE display_name IN ('alice', 'bob', 'charlie', 'diana', 'evan'))
+       OR user2_id IN (SELECT id FROM users WHERE display_name IN ('alice', 'bob', 'charlie', 'diana', 'evan'))
+  `);
+  
+  await db.execute(sql`
+    DELETE FROM friend_requests 
+    WHERE sender_id IN (SELECT id FROM users WHERE display_name IN ('alice', 'bob', 'charlie', 'diana', 'evan'))
+       OR receiver_id IN (SELECT id FROM users WHERE display_name IN ('alice', 'bob', 'charlie', 'diana', 'evan'))
+  `);
+  
+  await db.execute(sql`
+    DELETE FROM users WHERE display_name IN ('alice', 'bob', 'charlie', 'diana', 'evan')
+  `);
+
   const testUsers = await db.insert(users).values([
     {
+      email: "alice@test.com",
       displayName: "alice",
       avatarColor: "220 90% 56%",
       isOnline: true,
@@ -16,6 +45,7 @@ async function seed() {
       isAnonymous: false,
     },
     {
+      email: "bob@test.com",
       displayName: "bob",
       avatarColor: "168 76% 42%",
       isOnline: false,
@@ -23,6 +53,7 @@ async function seed() {
       isAnonymous: false,
     },
     {
+      email: "charlie@test.com",
       displayName: "charlie",
       avatarColor: "280 65% 60%",
       isOnline: true,
@@ -30,6 +61,7 @@ async function seed() {
       isAnonymous: false,
     },
     {
+      email: "diana@test.com",
       displayName: "diana",
       avatarColor: "350 80% 55%",
       isOnline: true,
@@ -37,6 +69,7 @@ async function seed() {
       isAnonymous: false,
     },
     {
+      email: "evan@test.com",
       displayName: "evan",
       avatarColor: "120 70% 50%",
       isOnline: false,

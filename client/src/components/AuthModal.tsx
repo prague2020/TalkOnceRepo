@@ -111,8 +111,16 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md" data-testid="modal-auth">
+    <Dialog open={open} onOpenChange={(newOpen) => {
+      // Only allow closing if user explicitly chose an option
+      // This prevents dismissing by clicking outside or pressing escape
+      if (!newOpen) {
+        // Don't allow dismissing - user must choose login, signup, or guest
+        return;
+      }
+      onOpenChange(newOpen);
+    }}>
+      <DialogContent className="sm:max-w-md" data-testid="modal-auth" onPointerDownOutside={(e) => e.preventDefault()} onEscapeKeyDown={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>Welcome to AnonChat</DialogTitle>
           <DialogDescription>

@@ -46,15 +46,9 @@ export default function Home() {
       }
     }
 
-    // Initialize with anonymous user and show auth modal
-    const anonUser = getOrCreateAnonymousUser();
-    setCurrentUser({ ...anonUser, isAnonymous: true });
+    // No authenticated user - show auth modal
+    // Don't create anonymous user yet - wait for user to choose
     setIsAuthModalOpen(true);
-    
-    apiRequest("POST", "/api/users/init", {
-      displayName: anonUser.displayName,
-      avatarColor: anonUser.avatarColor,
-    }).catch(console.error);
   }, []);
 
   const handleAuthSuccess = (authUser: any) => {
@@ -76,15 +70,11 @@ export default function Home() {
 
   const handleLogout = () => {
     localStorage.removeItem("authUser");
-    const anonUser = getOrCreateAnonymousUser();
-    setCurrentUser({ ...anonUser, isAnonymous: true });
+    localStorage.removeItem("anonymousUser");
+    setCurrentUser(null);
     setSelectedConversationId(null);
     queryClient.clear();
-    
-    apiRequest("POST", "/api/users/init", {
-      displayName: anonUser.displayName,
-      avatarColor: anonUser.avatarColor,
-    }).catch(console.error);
+    setIsAuthModalOpen(true);
   };
 
   const { data: conversations = [], isLoading: conversationsLoading } = useQuery<ConversationWithUser[]>({
