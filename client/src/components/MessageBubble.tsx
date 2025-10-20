@@ -22,7 +22,8 @@ export function MessageBubble({ message, isOwnMessage }: MessageBubbleProps) {
     >
       <div
         className={cn(
-          "p-3 rounded-2xl",
+          "rounded-2xl overflow-hidden",
+          message.imageUrl && !message.content ? "" : "p-3",
           isOwnMessage
             ? "bg-primary text-primary-foreground rounded-br-md"
             : "bg-secondary text-foreground rounded-bl-md"
@@ -33,7 +34,7 @@ export function MessageBubble({ message, isOwnMessage }: MessageBubbleProps) {
             <img
               src={message.imageUrl}
               alt="Shared image"
-              className="rounded-lg max-w-xs cursor-pointer hover-elevate border-0"
+              className="max-w-xs cursor-pointer hover-elevate"
               onClick={() => setImageModalOpen(true)}
               data-testid={`message-image-${message.id}`}
             />
@@ -42,7 +43,7 @@ export function MessageBubble({ message, isOwnMessage }: MessageBubbleProps) {
                 <img
                   src={message.imageUrl}
                   alt="Full size image"
-                  className="w-full h-auto max-h-[90vh] object-contain border-0"
+                  className="w-full h-auto max-h-[90vh] object-contain"
                 />
               </DialogContent>
             </Dialog>
