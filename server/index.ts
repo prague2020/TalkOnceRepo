@@ -43,61 +43,42 @@ app.use((req, res, next) => {
 (async () => {
   // Auto-seed database with test users on startup
   try {
-    const existingUsers = await db.select().from(users).where(
-      sql`${users.displayName} IN ('alice', 'bob', 'charlie', 'diana', 'evan')`
-    );
+    log("🌱 Checking database seed status...");
+    
+    // Create test users if they don't exist (individual checks)
+    const password = await bcrypt.hash("password123", 10);
+    const testUserData = [
+      { email: "alice@test.com", displayName: "alice", avatarColor: "220 90% 56%" },
+      { email: "bob@test.com", displayName: "bob", avatarColor: "168 76% 42%" },
+      { email: "charlie@test.com", displayName: "charlie", avatarColor: "280 65% 60%" },
+      { email: "diana@test.com", displayName: "diana", avatarColor: "350 80% 55%" },
+      { email: "evan@test.com", displayName: "evan", avatarColor: "120 70% 50%" },
+    ];
 
-    if (existingUsers.length === 0) {
-      log("🌱 Seeding database with test users...");
-      const password = await bcrypt.hash("password123", 10);
-
-      await db.insert(users).values([
-        {
-          email: "alice@test.com",
-          displayName: "alice",
-          avatarColor: "220 90% 56%",
-          isOnline: false,
-          passwordHash: password,
-          isAnonymous: false,
-        },
-        {
-          email: "bob@test.com",
-          displayName: "bob",
-          avatarColor: "168 76% 42%",
-          isOnline: false,
-          passwordHash: password,
-          isAnonymous: false,
-        },
-        {
-          email: "charlie@test.com",
-          displayName: "charlie",
-          avatarColor: "280 65% 60%",
-          isOnline: false,
-          passwordHash: password,
-          isAnonymous: false,
-        },
-        {
-          email: "diana@test.com",
-          displayName: "diana",
-          avatarColor: "350 80% 55%",
-          isOnline: false,
-          passwordHash: password,
-          isAnonymous: false,
-        },
-        {
-          email: "evan@test.com",
-          displayName: "evan",
-          avatarColor: "120 70% 50%",
-          isOnline: false,
-          passwordHash: password,
-          isAnonymous: false,
-        },
-      ]);
+    let createdCount = 0;
+    for (const userData of testUserData) {
+      const existing = await db.select().from(users).where(
+        eq(users.displayName, userData.displayName)
+      );
       
-      log("✅ Test users created (password: password123)");
+      if (existing.length === 0) {
+        await db.insert(users).values({
+          ...userData,
+          isOnline: false,
+          passwordHash: password,
+          isAnonymous: false,
+        });
+        createdCount++;
+      }
+    }
+    
+    if (createdCount > 0) {
+      log(`✅ Created ${createdCount} test users (password: password123)`);
+    } else {
+      log("✓ All test users already exist");
     }
 
-    // Check and create friend relationships (run independently of user creation)
+    // Create friend relationships
     const testUsers = await db.select().from(users).where(
       sql`${users.displayName} IN ('alice', 'bob', 'charlie', 'diana', 'evan')`
     );
@@ -108,42 +89,40 @@ app.use((req, res, next) => {
         userMap[u.displayName] = u.id;
       });
 
-      // Check if friend relationships already exist
-      const existingRelationships = await db.select().from(friendRequests).where(
-        sql`${friendRequests.senderId} IN (${userMap.alice}, ${userMap.bob}, ${userMap.charlie})`
-      );
+      // Define relationships to create
+      const relationships = [
+        { sender: "alice", receiver: "bob", status: "accepted" as const },
+        { sender: "alice", receiver: "charlie", status: "accepted" as const },
+        { sender: "bob", receiver: "diana", status: "accepted" as const },
+        { sender: "charlie", receiver: "evan", status: "pending" as const },
+      ];
 
-      if (existingRelationships.length === 0) {
-        // Create friend relationships (accepted friend requests)
-        await db.insert(friendRequests).values([
-          // alice <-> bob (friends)
-          {
-            senderId: userMap.alice,
-            receiverId: userMap.bob,
-            status: "accepted",
-          },
-          // alice <-> charlie (friends)
-          {
-            senderId: userMap.alice,
-            receiverId: userMap.charlie,
-            status: "accepted",
-          },
-          // bob <-> diana (friends)
-          {
-            senderId: userMap.bob,
-            receiverId: userMap.diana,
-            status: "accepted",
-          },
-          // charlie -> evan (pending request)
-          {
-            senderId: userMap.charlie,
-            receiverId: userMap.evan,
-            status: "pending",
-          },
-        ]);
+      let relationshipCount = 0;
+      for (const rel of relationships) {
+        const existing = await db.select().from(friendRequests).where(
+          and(
+            eq(friendRequests.senderId, userMap[rel.sender]),
+            eq(friendRequests.receiverId, userMap[rel.receiver])
+          )
+        );
 
-        log("✅ Friend relationships created");
+        if (existing.length === 0) {
+          await db.insert(friendRequests).values({
+            senderId: userMap[rel.sender],
+            receiverId: userMap[rel.receiver],
+            status: rel.status,
+          });
+          relationshipCount++;
+        }
       }
+
+      if (relationshipCount > 0) {
+        log(`✅ Created ${relationshipCount} friend relationships`);
+      } else {
+        log("✓ All friend relationships already exist");
+      }
+    } else {
+      log(`⚠️  Expected 5 test users, found ${testUsers.length}`);
     }
   } catch (error) {
     log(`⚠️  Seed error (non-fatal): ${error}`);
