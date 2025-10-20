@@ -120,7 +120,7 @@ export function FriendsPanel({ currentUserId, onSelectFriend }: FriendsPanelProp
       </div>
 
       <ScrollArea className="flex-1">
-        {(friendsLoading || requestsLoading) ? (
+        {(friendsLoading && requestsLoading) ? (
           <div className="p-4 text-center text-muted-foreground">
             Loading...
           </div>

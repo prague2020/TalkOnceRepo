@@ -2,8 +2,8 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { db } from "./db";
-import { users } from "@shared/schema";
-import { sql } from "drizzle-orm";
+import { users, friendRequests } from "@shared/schema";
+import { sql, eq, and } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 
 const app = express();
@@ -95,6 +95,46 @@ app.use((req, res, next) => {
       ]);
       
       log("✅ Test users created (password: password123)");
+
+      // Get the created user IDs
+      const createdUsers = await db.select().from(users).where(
+        sql`${users.displayName} IN ('alice', 'bob', 'charlie', 'diana', 'evan')`
+      );
+
+      const userMap: Record<string, string> = {};
+      createdUsers.forEach(u => {
+        userMap[u.displayName] = u.id;
+      });
+
+      // Create friend relationships (accepted friend requests)
+      await db.insert(friendRequests).values([
+        // alice <-> bob (friends)
+        {
+          senderId: userMap.alice,
+          receiverId: userMap.bob,
+          status: "accepted",
+        },
+        // alice <-> charlie (friends)
+        {
+          senderId: userMap.alice,
+          receiverId: userMap.charlie,
+          status: "accepted",
+        },
+        // bob <-> diana (friends)
+        {
+          senderId: userMap.bob,
+          receiverId: userMap.diana,
+          status: "accepted",
+        },
+        // charlie -> evan (pending request)
+        {
+          senderId: userMap.charlie,
+          receiverId: userMap.evan,
+          status: "pending",
+        },
+      ]);
+
+      log("✅ Friend relationships created");
     }
   } catch (error) {
     log(`⚠️  Seed error (non-fatal): ${error}`);
