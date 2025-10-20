@@ -33,7 +33,7 @@ export function MessageBubble({ message, isOwnMessage }: MessageBubbleProps) {
             <img
               src={message.imageUrl}
               alt="Shared image"
-              className="rounded-lg max-w-xs cursor-pointer hover-elevate"
+              className="rounded-lg max-w-xs cursor-pointer hover-elevate border-0"
               onClick={() => setImageModalOpen(true)}
               data-testid={`message-image-${message.id}`}
             />
@@ -42,7 +42,7 @@ export function MessageBubble({ message, isOwnMessage }: MessageBubbleProps) {
                 <img
                   src={message.imageUrl}
                   alt="Full size image"
-                  className="w-full h-auto max-h-[90vh] object-contain"
+                  className="w-full h-auto max-h-[90vh] object-contain border-0"
                 />
               </DialogContent>
             </Dialog>

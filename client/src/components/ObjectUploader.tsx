@@ -1,6 +1,7 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Loader2 } from "lucide-react";
 
 interface ObjectUploaderProps {
   maxNumberOfFiles?: number;
@@ -10,6 +11,7 @@ interface ObjectUploaderProps {
     url: string;
   }>;
   onComplete?: (result: any) => void;
+  onUploadStart?: () => void;
   buttonClassName?: string;
   children: ReactNode;
 }
@@ -19,10 +21,12 @@ export function ObjectUploader({
   maxFileSize = 10485760,
   onGetUploadParameters,
   onComplete,
+  onUploadStart,
   buttonClassName,
   children,
 }: ObjectUploaderProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isUploading, setIsUploading] = useState(false);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -34,6 +38,9 @@ export function ObjectUploader({
       alert(`File size must be less than ${maxFileSize / 1024 / 1024}MB`);
       return;
     }
+
+    setIsUploading(true);
+    onUploadStart?.();
 
     try {
       const { url } = await onGetUploadParameters();
@@ -64,6 +71,8 @@ export function ObjectUploader({
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
+    } finally {
+      setIsUploading(false);
     }
   };
 
@@ -83,9 +92,10 @@ export function ObjectUploader({
         variant="ghost"
         size="icon"
         type="button"
+        disabled={isUploading}
         data-testid="button-upload-image"
       >
-        {children}
+        {isUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : children}
       </Button>
     </div>
   );

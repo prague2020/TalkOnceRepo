@@ -15,6 +15,7 @@ interface MessageInputProps {
 
 export function MessageInput({ conversationId, onSendMessage, disabled }: MessageInputProps) {
   const [message, setMessage] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
   const { toast } = useToast();
 
   const handleSend = () => {
@@ -60,6 +61,8 @@ export function MessageInput({ conversationId, onSendMessage, disabled }: Messag
           title: "Upload failed",
           description: "Failed to send image. Please try again.",
         });
+      } finally {
+        setIsUploading(false);
       }
     }
   };
@@ -71,10 +74,15 @@ export function MessageInput({ conversationId, onSendMessage, disabled }: Messag
         maxFileSize={10485760}
         onGetUploadParameters={handleGetUploadParameters}
         onComplete={handleUploadComplete}
+        onUploadStart={() => setIsUploading(true)}
         buttonClassName="h-9"
       >
         <ImagePlus className="h-4 w-4" />
       </ObjectUploader>
+      
+      {isUploading && (
+        <span className="text-sm text-muted-foreground">Uploading...</span>
+      )}
       
       <Textarea
         value={message}
