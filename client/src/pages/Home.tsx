@@ -7,7 +7,7 @@ import { AuthModal } from "@/components/AuthModal";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
-import { Menu, User as UserIcon, LogOut, Video, Phone } from "lucide-react";
+import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet } from "lucide-react";
 import { getOrCreateAnonymousUser } from "@/lib/anonymousUser";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ConversationWithUser, MessageWithSender, User } from "@shared/schema";
@@ -162,6 +162,14 @@ export default function Home() {
           </div>
         </div>
         <div className="flex gap-2">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => toast({ title: "Wallet", description: "Wallet feature coming soon!" })}
+            data-testid="button-wallet"
+          >
+            <Wallet className="h-4 w-4" />
+          </Button>
           {currentUser.isAnonymous ? (
             <Button variant="ghost" size="icon" onClick={() => setIsAuthModalOpen(true)} data-testid="button-switch-auth">
               <UserIcon className="h-4 w-4" />
@@ -239,6 +247,14 @@ export default function Home() {
                   data-testid="button-video-call"
                 >
                   <Video className="h-5 w-5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => toast({ title: "Send payment", description: "Payment feature coming soon!" })}
+                  data-testid="button-send-payment"
+                >
+                  <DollarSign className="h-5 w-5" />
                 </Button>
               </div>
             </div>
