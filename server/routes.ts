@@ -34,6 +34,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   }, 60 * 60 * 1000); // Run every hour
 
+  // Validate if a user ID exists in database
+  app.post("/api/auth/validate", async (req, res) => {
+    try {
+      const { userId } = req.body;
+      
+      if (!userId) {
+        return res.status(400).json({ error: "User ID required" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      // Update online status and last seen
+      await storage.updateUserOnlineStatus(user.id, true);
+
+      const { passwordHash, ...userWithoutPassword } = user;
+      res.json(userWithoutPassword);
+    } catch (error) {
+      console.error("Error validating user:", error);
+      res.status(404).json({ error: "User not found" });
+    }
+  });
+
   app.post("/api/users/init", async (req, res) => {
     try {
       const { displayName, avatarColor } = req.body;

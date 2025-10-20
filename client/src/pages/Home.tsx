@@ -32,32 +32,51 @@ export default function Home() {
   const { toast } = useToast();
 
   useEffect(() => {
-    // Clear any old anonymous user data to start fresh
-    const anonymousUserData = localStorage.getItem("anonymousUser");
-    if (anonymousUserData) {
-      console.log("Clearing old anonymous user data");
-      localStorage.removeItem("anonymousUser");
-    }
-
-    const authUserStr = localStorage.getItem("authUser");
-    if (authUserStr) {
-      try {
-        const authUser = JSON.parse(authUserStr);
-        setCurrentUser(authUser);
-        apiRequest("POST", "/api/users/init", {
-          displayName: authUser.displayName,
-          avatarColor: authUser.avatarColor,
-        }).catch(console.error);
-        return;
-      } catch (error) {
-        console.error("Failed to parse auth user:", error);
-        localStorage.removeItem("authUser");
+    const initializeUser = async () => {
+      // Clear any old anonymous user data to start fresh
+      const anonymousUserData = localStorage.getItem("anonymousUser");
+      if (anonymousUserData) {
+        console.log("Clearing old anonymous user data");
+        localStorage.removeItem("anonymousUser");
       }
-    }
 
-    // No authenticated user - show auth modal
-    // Don't create anonymous user yet - wait for user to choose
-    setIsAuthModalOpen(true);
+      const authUserStr = localStorage.getItem("authUser");
+      if (authUserStr) {
+        try {
+          const authUser = JSON.parse(authUserStr);
+          
+          // Validate the user session against database
+          try {
+            const validatedUser = await apiRequest("POST", "/api/auth/validate", {
+              userId: authUser.id
+            });
+            
+            // Update localStorage with fresh data from database
+            localStorage.setItem("authUser", JSON.stringify(validatedUser));
+            setCurrentUser(validatedUser);
+            return;
+          } catch (error) {
+            // Session invalid - user doesn't exist in database
+            console.error("Session validation failed:", error);
+            localStorage.removeItem("authUser");
+            toast({
+              title: "Session Expired",
+              description: "Please log in again",
+              variant: "destructive",
+            });
+          }
+        } catch (error) {
+          console.error("Failed to parse auth user:", error);
+          localStorage.removeItem("authUser");
+        }
+      }
+
+      // No authenticated user - show auth modal
+      // Don't create anonymous user yet - wait for user to choose
+      setIsAuthModalOpen(true);
+    };
+
+    initializeUser();
   }, []);
 
   const handleAuthSuccess = (authUser: any) => {
