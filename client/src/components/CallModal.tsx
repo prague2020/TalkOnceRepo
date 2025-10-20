@@ -40,12 +40,21 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
 
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
         localStreamRef.current = stream;
+        
+        console.log("Media stream obtained:", {
+          hasVideo: stream.getVideoTracks().length > 0,
+          hasAudio: stream.getAudioTracks().length > 0,
+          videoTrackSettings: stream.getVideoTracks()[0]?.getSettings()
+        });
 
         if (localVideoRef.current && callType === "video") {
           localVideoRef.current.srcObject = stream;
+          console.log("Local video srcObject set");
+          
           // Explicitly play the video to ensure it shows
           try {
             await localVideoRef.current.play();
+            console.log("Local video playback started successfully");
           } catch (playError) {
             console.error("Error playing local video:", playError);
           }
@@ -146,46 +155,78 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
 
         <div className="flex-1 flex flex-col items-center justify-center gap-4 p-4">
           {callStatus === "calling" && (
-            <div className="text-center">
-              <UserAvatar
-                displayName={otherUser.displayName}
-                avatarColor={otherUser.avatarColor}
-                size="lg"
-                isOnline={true}
-              />
-              <p className="mt-4 text-lg">Calling {otherUser.displayName}...</p>
+            <div className="w-full h-full flex flex-col items-center justify-center">
+              <div className="text-center mb-4">
+                <UserAvatar
+                  displayName={otherUser.displayName}
+                  avatarColor={otherUser.avatarColor}
+                  size="lg"
+                  isOnline={true}
+                />
+                <p className="mt-4 text-lg">Calling {otherUser.displayName}...</p>
+              </div>
+              
+              {/* Show local video preview during calling */}
+              {callType === "video" && (
+                <div className="w-64 h-48 bg-gray-800 rounded-lg overflow-hidden border-2 border-white mt-4">
+                  <video
+                    ref={localVideoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    className="w-full h-full object-cover"
+                    data-testid="local-video-preview"
+                  />
+                </div>
+              )}
             </div>
           )}
 
           {callStatus === "ringing" && (
-            <div className="text-center">
-              <UserAvatar
-                displayName={otherUser.displayName}
-                avatarColor={otherUser.avatarColor}
-                size="lg"
-                isOnline={true}
-              />
-              <p className="mt-4 text-lg">{otherUser.displayName} is calling...</p>
-              <div className="flex gap-4 mt-6">
-                <Button
+            <div className="w-full h-full flex flex-col items-center justify-center">
+              <div className="text-center mb-4">
+                <UserAvatar
+                  displayName={otherUser.displayName}
+                  avatarColor={otherUser.avatarColor}
                   size="lg"
-                  variant="default"
-                  onClick={() => setCallStatus("connected")}
-                  data-testid="button-accept-call"
-                >
-                  <Phone className="h-5 w-5 mr-2" />
-                  Accept
-                </Button>
-                <Button
-                  size="lg"
-                  variant="destructive"
-                  onClick={handleEndCall}
-                  data-testid="button-decline-call"
-                >
-                  <PhoneOff className="h-5 w-5 mr-2" />
-                  Decline
-                </Button>
+                  isOnline={true}
+                />
+                <p className="mt-4 text-lg">{otherUser.displayName} is calling...</p>
+                <div className="flex gap-4 mt-6">
+                  <Button
+                    size="lg"
+                    variant="default"
+                    onClick={() => setCallStatus("connected")}
+                    data-testid="button-accept-call"
+                  >
+                    <Phone className="h-5 w-5 mr-2" />
+                    Accept
+                  </Button>
+                  <Button
+                    size="lg"
+                    variant="destructive"
+                    onClick={handleEndCall}
+                    data-testid="button-decline-call"
+                  >
+                    <PhoneOff className="h-5 w-5 mr-2" />
+                    Decline
+                  </Button>
+                </div>
               </div>
+              
+              {/* Show local video preview during ringing */}
+              {callType === "video" && (
+                <div className="w-64 h-48 bg-gray-800 rounded-lg overflow-hidden border-2 border-white mt-4">
+                  <video
+                    ref={localVideoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    className="w-full h-full object-cover"
+                    data-testid="local-video-preview"
+                  />
+                </div>
+              )}
             </div>
           )}
 
