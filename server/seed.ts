@@ -1,39 +1,28 @@
 import { db } from "./db";
 import { users, conversations, messages, friendRequests } from "@shared/schema";
-import { sql } from "drizzle-orm";
+import { sql, eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 
 async function seed() {
   console.log("Seeding database...");
 
-  const password = await bcrypt.hash("password123", 10);
+  // Check if test users already exist
+  const existingUsers = await db.select().from(users).where(
+    sql`${users.displayName} IN ('alice', 'bob', 'charlie', 'diana', 'evan')`
+  );
 
-  // Delete existing test data (recreate fresh data each time)
-  // Use raw SQL to handle cascading deletes
-  await db.execute(sql`
-    DELETE FROM messages 
-    WHERE conversation_id IN (
-      SELECT id FROM conversations 
-      WHERE user1_id IN (SELECT id FROM users WHERE display_name IN ('alice', 'bob', 'charlie', 'diana', 'evan'))
-         OR user2_id IN (SELECT id FROM users WHERE display_name IN ('alice', 'bob', 'charlie', 'diana', 'evan'))
-    )
-  `);
-  
-  await db.execute(sql`
-    DELETE FROM conversations 
-    WHERE user1_id IN (SELECT id FROM users WHERE display_name IN ('alice', 'bob', 'charlie', 'diana', 'evan'))
-       OR user2_id IN (SELECT id FROM users WHERE display_name IN ('alice', 'bob', 'charlie', 'diana', 'evan'))
-  `);
-  
-  await db.execute(sql`
-    DELETE FROM friend_requests 
-    WHERE sender_id IN (SELECT id FROM users WHERE display_name IN ('alice', 'bob', 'charlie', 'diana', 'evan'))
-       OR receiver_id IN (SELECT id FROM users WHERE display_name IN ('alice', 'bob', 'charlie', 'diana', 'evan'))
-  `);
-  
-  await db.execute(sql`
-    DELETE FROM users WHERE display_name IN ('alice', 'bob', 'charlie', 'diana', 'evan')
-  `);
+  if (existingUsers.length > 0) {
+    console.log("Test users already exist. Skipping seed.");
+    console.log("\nTest accounts (password: password123):");
+    console.log("- alice");
+    console.log("- bob");
+    console.log("- charlie");
+    console.log("- diana");
+    console.log("- evan");
+    process.exit(0);
+  }
+
+  const password = await bcrypt.hash("password123", 10);
 
   const testUsers = await db.insert(users).values([
     {
