@@ -12,7 +12,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Wallet as WalletType, QpTransactionWithUsers, User } from "@shared/schema";
 import { format } from "date-fns";
-import { SendMoneyModal } from "./SendMoneyModal";
+import { SendMoneyModal } from "@/components/SendMoneyModal";
 
 interface WalletPanelProps {
   open: boolean;
