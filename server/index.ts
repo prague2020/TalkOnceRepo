@@ -1,6 +1,10 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
+import { db } from "./db";
+import { users } from "@shared/schema";
+import { sql } from "drizzle-orm";
+import bcrypt from "bcryptjs";
 
 const app = express();
 app.use(express.json());
@@ -37,6 +41,65 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  // Auto-seed database with test users on startup
+  try {
+    const existingUsers = await db.select().from(users).where(
+      sql`${users.displayName} IN ('alice', 'bob', 'charlie', 'diana', 'evan')`
+    );
+
+    if (existingUsers.length === 0) {
+      log("🌱 Seeding database with test users...");
+      const password = await bcrypt.hash("password123", 10);
+
+      await db.insert(users).values([
+        {
+          email: "alice@test.com",
+          displayName: "alice",
+          avatarColor: "220 90% 56%",
+          isOnline: false,
+          passwordHash: password,
+          isAnonymous: false,
+        },
+        {
+          email: "bob@test.com",
+          displayName: "bob",
+          avatarColor: "168 76% 42%",
+          isOnline: false,
+          passwordHash: password,
+          isAnonymous: false,
+        },
+        {
+          email: "charlie@test.com",
+          displayName: "charlie",
+          avatarColor: "280 65% 60%",
+          isOnline: false,
+          passwordHash: password,
+          isAnonymous: false,
+        },
+        {
+          email: "diana@test.com",
+          displayName: "diana",
+          avatarColor: "350 80% 55%",
+          isOnline: false,
+          passwordHash: password,
+          isAnonymous: false,
+        },
+        {
+          email: "evan@test.com",
+          displayName: "evan",
+          avatarColor: "120 70% 50%",
+          isOnline: false,
+          passwordHash: password,
+          isAnonymous: false,
+        },
+      ]);
+      
+      log("✅ Test users created (password: password123)");
+    }
+  } catch (error) {
+    log(`⚠️  Seed error (non-fatal): ${error}`);
+  }
+
   const server = await registerRoutes(app);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
