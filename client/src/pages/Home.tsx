@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChatArea } from "@/components/ChatArea";
 import { UserProfilePanel } from "@/components/UserProfilePanel";
@@ -16,6 +16,15 @@ import type { ConversationWithUser, MessageWithSender, User } from "@shared/sche
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
+import { useWebSocket, WebSocketMessage } from "@/hooks/useWebSocket";
+
+// Extend Window interface for WebRTC callback handlers
+declare global {
+  interface Window {
+    handleCallAnswered?: (answer: RTCSessionDescriptionInit) => void;
+    handleIceCandidate?: (candidate: RTCIceCandidateInit) => void;
+  }
+}
 
 export default function Home() {
   const [currentUser, setCurrentUser] = useState<{ id: string; displayName: string; avatarColor: string; isAnonymous?: boolean; email?: string | null } | null>(null);
@@ -23,13 +32,76 @@ export default function Home() {
   const [selectedUserProfile, setSelectedUserProfile] = useState<User | null>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [callState, setCallState] = useState<{ open: boolean; type: "video" | "voice" | null; otherUser: { displayName: string; avatarColor: string } | null }>({
+  const [callState, setCallState] = useState<{ 
+    open: boolean; 
+    type: "video" | "voice" | null; 
+    otherUser: { id: string; displayName: string; avatarColor: string } | null;
+    isOutgoing: boolean;
+    incomingOffer?: RTCSessionDescriptionInit;
+  }>({
     open: false,
     type: null,
     otherUser: null,
+    isOutgoing: true,
   });
   const [isWalletOpen, setIsWalletOpen] = useState(false);
   const { toast } = useToast();
+
+  // WebSocket message handler
+  const handleWebSocketMessage = useCallback((message: WebSocketMessage) => {
+    console.log("WebSocket message received:", message);
+    
+    if (message.type === "incoming_call") {
+      // Incoming call from another user
+      setCallState({
+        open: true,
+        type: message.callType,
+        otherUser: {
+          id: message.callerId,
+          displayName: message.callerName,
+          avatarColor: message.callerAvatar,
+        },
+        isOutgoing: false,
+        incomingOffer: message.offer,
+      });
+      
+      toast({
+        title: "Incoming Call",
+        description: `${message.callerName} is calling...`,
+      });
+    } else if (message.type === "call_answered") {
+      // Other user answered our call
+      if (window.handleCallAnswered) {
+        window.handleCallAnswered(message.answer);
+      }
+    } else if (message.type === "call_rejected") {
+      // Other user rejected our call
+      setCallState({ open: false, type: null, otherUser: null, isOutgoing: true });
+      toast({
+        title: "Call Declined",
+        description: "The other user declined your call",
+        variant: "destructive",
+      });
+    } else if (message.type === "ice_candidate") {
+      // ICE candidate from remote peer
+      if (window.handleIceCandidate) {
+        window.handleIceCandidate(message.candidate);
+      }
+    } else if (message.type === "call_ended") {
+      // Other user ended the call
+      setCallState({ open: false, type: null, otherUser: null, isOutgoing: true });
+      toast({
+        title: "Call Ended",
+        description: "The other user ended the call",
+      });
+    }
+  }, [toast]);
+
+  // Initialize WebSocket connection
+  const { send: sendWebSocketMessage } = useWebSocket({
+    userId: currentUser?.id || null,
+    onMessage: handleWebSocketMessage,
+  });
 
   useEffect(() => {
     const initializeUser = async () => {
@@ -274,9 +346,11 @@ export default function Home() {
                     open: true,
                     type: "voice",
                     otherUser: {
+                      id: selectedConversation.otherUser.id,
                       displayName: selectedConversation.otherUser.displayName,
                       avatarColor: selectedConversation.otherUser.avatarColor,
-                    }
+                    },
+                    isOutgoing: true,
                   })}
                   data-testid="button-voice-call"
                 >
@@ -289,9 +363,11 @@ export default function Home() {
                     open: true,
                     type: "video",
                     otherUser: {
+                      id: selectedConversation.otherUser.id,
                       displayName: selectedConversation.otherUser.displayName,
                       avatarColor: selectedConversation.otherUser.avatarColor,
-                    }
+                    },
+                    isOutgoing: true,
                   })}
                   data-testid="button-video-call"
                 >
@@ -358,13 +434,20 @@ export default function Home() {
         onContinueAnonymous={handleContinueAnonymous}
       />
 
-      {callState.open && callState.type && callState.otherUser && (
+      {callState.open && callState.type && callState.otherUser && currentUser && (
         <CallModal
           open={callState.open}
-          onClose={() => setCallState({ open: false, type: null, otherUser: null })}
+          onClose={() => setCallState({ open: false, type: null, otherUser: null, isOutgoing: true })}
           callType={callState.type}
           otherUser={callState.otherUser}
-          isOutgoing={true}
+          currentUser={{
+            id: currentUser.id,
+            displayName: currentUser.displayName,
+            avatarColor: currentUser.avatarColor,
+          }}
+          isOutgoing={callState.isOutgoing}
+          sendWebSocketMessage={sendWebSocketMessage}
+          incomingOffer={callState.incomingOffer}
         />
       )}
 
