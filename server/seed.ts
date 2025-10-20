@@ -81,24 +81,54 @@ async function seed() {
   console.log("Created test messages");
 
   await db.insert(friendRequests).values([
+    // Alice's friends (accepted)
     {
-      senderId: testUsers[0].id,
-      receiverId: testUsers[1].id,
+      senderId: testUsers[0].id, // alice
+      receiverId: testUsers[1].id, // bob
       status: "accepted",
     },
     {
-      senderId: testUsers[0].id,
-      receiverId: testUsers[2].id,
+      senderId: testUsers[0].id, // alice
+      receiverId: testUsers[2].id, // charlie
       status: "accepted",
     },
     {
-      senderId: testUsers[0].id,
-      receiverId: testUsers[3].id,
+      senderId: testUsers[0].id, // alice
+      receiverId: testUsers[3].id, // diana
+      status: "accepted",
+    },
+    // Bob's additional friends
+    {
+      senderId: testUsers[2].id, // charlie
+      receiverId: testUsers[1].id, // bob
       status: "accepted",
     },
     {
-      senderId: testUsers[4].id,
-      receiverId: testUsers[0].id,
+      senderId: testUsers[4].id, // evan
+      receiverId: testUsers[1].id, // bob
+      status: "accepted",
+    },
+    // Charlie's additional friends
+    {
+      senderId: testUsers[3].id, // diana
+      receiverId: testUsers[2].id, // charlie
+      status: "accepted",
+    },
+    // Diana's additional friends
+    {
+      senderId: testUsers[4].id, // evan
+      receiverId: testUsers[3].id, // diana
+      status: "accepted",
+    },
+    // Pending requests
+    {
+      senderId: testUsers[4].id, // evan
+      receiverId: testUsers[0].id, // alice (evan wants to be friends with alice)
+      status: "pending",
+    },
+    {
+      senderId: testUsers[1].id, // bob
+      receiverId: testUsers[3].id, // diana (bob wants to be friends with diana)
       status: "pending",
     },
   ]);
