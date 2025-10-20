@@ -10,6 +10,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const userIdToLocalId = new Map<string, string>();
   const localIdToUserId = new Map<string, string>();
 
+  // Cleanup old anonymous users every hour
+  setInterval(async () => {
+    try {
+      const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const allUsers = await storage.getAllUsers();
+      
+      for (const user of allUsers) {
+        if (user.isAnonymous && user.displayName.startsWith('user_') && user.lastSeen && new Date(user.lastSeen) < oneDayAgo) {
+          console.log(`Cleaning up inactive anonymous user: ${user.displayName}`);
+          await storage.deleteUser(user.id);
+          
+          // Also clean up from in-memory maps
+          const localId = userIdToLocalId.get(user.id);
+          if (localId) {
+            localIdToUserId.delete(localId);
+            userIdToLocalId.delete(user.id);
+          }
+        }
+      }
+    } catch (error) {
+      console.error('Error cleaning up anonymous users:', error);
+    }
+  }, 60 * 60 * 1000); // Run every hour
+
   app.post("/api/users/init", async (req, res) => {
     try {
       const { displayName, avatarColor } = req.body;
@@ -115,6 +139,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching users:", error);
       res.status(500).json({ error: "Failed to fetch users" });
+    }
+  });
+
+  app.delete("/api/users/anonymous", async (req, res) => {
+    try {
+      const localUserId = req.headers["x-user-id"] as string;
+      if (!localUserId || !localIdToUserId.has(localUserId)) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const userId = localIdToUserId.get(localUserId)!;
+      const user = await storage.getUser(userId);
+      
+      if (!user || !user.isAnonymous) {
+        return res.status(400).json({ error: "Not an anonymous user" });
+      }
+
+      await storage.deleteUser(userId);
+      userIdToLocalId.delete(userId);
+      localIdToUserId.delete(localUserId);
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting anonymous user:", error);
+      res.status(500).json({ error: "Failed to delete user" });
     }
   });
 

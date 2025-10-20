@@ -9,7 +9,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet } from "lucide-react";
-import { getOrCreateAnonymousUser } from "@/lib/anonymousUser";
+import { getOrCreateAnonymousUser, clearAnonymousUser } from "@/lib/anonymousUser";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ConversationWithUser, MessageWithSender, User } from "@shared/schema";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -75,7 +75,17 @@ export default function Home() {
     setIsAuthModalOpen(false);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    // Delete anonymous user from database if logged in as anonymous
+    if (currentUser?.isAnonymous) {
+      try {
+        await apiRequest("DELETE", "/api/users/anonymous");
+      } catch (error) {
+        console.error("Failed to delete anonymous user:", error);
+      }
+      clearAnonymousUser();
+    }
+    
     localStorage.removeItem("authUser");
     localStorage.removeItem("anonymousUser");
     setCurrentUser(null);

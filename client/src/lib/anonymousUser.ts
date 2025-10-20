@@ -13,12 +13,13 @@ const AVATAR_COLORS = [
 ];
 
 function generateRandomId(): string {
-  return `user_${Math.random().toString(36).substr(2, 9)}`;
+  return crypto.randomUUID();
 }
 
 function generateDisplayName(): string {
-  const randomDigits = Math.floor(1000 + Math.random() * 9000);
-  return `User_${randomDigits}`;
+  // Generate unique name like "user_a3f2b1c5"
+  const uniqueId = crypto.randomUUID().substring(0, 8);
+  return `user_${uniqueId}`;
 }
 
 function getRandomAvatarColor(): string {
@@ -54,4 +55,10 @@ export function updateDisplayName(newName: string): void {
 
 export function getCurrentUserId(): string | null {
   return localStorage.getItem(USER_ID_KEY);
+}
+
+export function clearAnonymousUser(): void {
+  localStorage.removeItem(USER_ID_KEY);
+  localStorage.removeItem(USER_DISPLAY_NAME_KEY);
+  localStorage.removeItem(USER_AVATAR_COLOR_KEY);
 }

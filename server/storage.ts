@@ -12,6 +12,7 @@ export interface IStorage {
   getAllUsers(): Promise<User[]>;
   updateUserOnlineStatus(userId: string, isOnline: boolean): Promise<void>;
   getUserByLocalId(localId: string): Promise<User | undefined>;
+  deleteUser(userId: string): Promise<void>;
   
   getConversation(id: string): Promise<Conversation | undefined>;
   getConversationByUsers(user1Id: string, user2Id: string): Promise<Conversation | undefined>;
@@ -79,6 +80,30 @@ export class DatabaseStorage implements IStorage {
   async getUserByLocalId(localId: string): Promise<User | undefined> {
     const result = await db.select().from(users).where(eq(users.id, localId)).limit(1);
     return result[0];
+  }
+
+  async deleteUser(userId: string): Promise<void> {
+    // Delete all related data first due to foreign key constraints
+    await db.delete(messages).where(eq(messages.senderId, userId));
+    await db.delete(conversations).where(
+      or(
+        eq(conversations.user1Id, userId),
+        eq(conversations.user2Id, userId)
+      )
+    );
+    await db.delete(friendRequests).where(
+      or(
+        eq(friendRequests.senderId, userId),
+        eq(friendRequests.receiverId, userId)
+      )
+    );
+    await db.delete(payments).where(
+      or(
+        eq(payments.fromUserId, userId),
+        eq(payments.toUserId, userId)
+      )
+    );
+    await db.delete(users).where(eq(users.id, userId));
   }
 
   async getConversation(id: string): Promise<Conversation | undefined> {

@@ -35,7 +35,10 @@ Preferred communication style: Simple, everyday language.
 
 **Authentication Approach**
 - Dual authentication system supporting both anonymous and email-based accounts
-- Anonymous mode: Client-side identity generation with local storage persistence
+- Anonymous mode: Client-side identity generation with unique `user_<uuid>` naming pattern
+  - Anonymous users get names like `user_a3f2b1c5` to prevent collisions
+  - Automatically deleted on logout
+  - Server cleanup job runs hourly to remove anonymous users inactive for 24+ hours
 - Authenticated mode: Email/password signup and login with bcrypt password hashing
 - Users can switch between anonymous and authenticated modes seamlessly
 - Custom `x-user-id` header attached to all API requests for user identification
