@@ -1,0 +1,104 @@
+2025-10-20 15:58:32.30
+c3c2576d
+User
+10:58:32 PM [express] GET /api/conversations 304 in 1ms :: []
+2025-10-20 15:58:35.36
+c3c2576d
+User
+10:58:35 PM [express] GET /api/friends 401 in 1ms :: {"error":"Unauthorized"}
+2025-10-20 15:58:35.40
+c3c2576d
+User
+10:58:35 PM [express] GET /api/friend-requests 401 in 1ms :: {"error":"Unauthorized"}
+2025-10-20 15:58:35.43
+c3c2576d
+User
+10:58:35 PM [express] GET /api/conversations 304 in 1ms :: []
+2025-10-20 15:58:38.46
+c3c2576d
+User
+10:58:38 PM [express] GET /api/friends 401 in 1ms :: {"error":"Unauthorized"}
+2025-10-20 15:58:38.51
+c3c2576d
+User
+10:58:38 PM [express] GET /api/friend-requests 401 in 1ms :: {"error":"Unauthorized"}
+2025-10-20 15:58:38.56
+c3c2576d
+User
+10:58:38 PM [express] GET /api/conversations 304 in 1ms :: []
+2025-10-20 15:58:41.58
+c3c2576d
+User
+10:58:41 PM [express] GET /api/friends 401 in 0ms :: {"error":"Unauthorized"}
+2025-10-20 15:58:41.65
+c3c2576d
+User
+10:58:41 PM [express] GET /api/conversations 304 in 1ms :: []
+2025-10-20 15:58:41.68
+c3c2576d
+User
+10:58:41 PM [express] GET /api/friend-requests 401 in 0ms :: {"error":"Unauthorized"}
+2025-10-20 15:58:44.69
+c3c2576d
+User
+10:58:44 PM [express] GET /api/friends 401 in 0ms :: {"error":"Unauthorized"}
+2025-10-20 15:58:44.76
+c3c2576d
+User
+10:58:44 PM [express] GET /api/conversations 304 in 1ms :: []
+2025-10-20 15:58:44.81
+c3c2576d
+User
+10:58:44 PM [express] GET /api/friend-requests 401 in 1ms :: {"error":"Unauthorized"}
+2025-10-20 15:58:47.80
+c3c2576d
+User
+10:58:47 PM [express] GET /api/friends 401 in 0ms :: {"error":"Unauthorized"}
+2025-10-20 15:58:47.88
+c3c2576d
+User
+10:58:47 PM [express] GET /api/conversations 304 in 1ms :: []
+2025-10-20 15:58:47.94
+c3c2576d
+User
+10:58:47 PM [express] GET /api/friend-requests 401 in 0ms :: {"error":"Unauthorized"}
+2025-10-20 15:58:50.96
+c3c2576d
+User
+10:58:50 PM [express] GET /api/friends 401 in 1ms :: {"error":"Unauthorized"}
+2025-10-20 15:58:51.01
+c3c2576d
+User
+10:58:51 PM [express] GET /api/conversations 304 in 1ms :: []
+2025-10-20 15:58:51.04
+c3c2576d
+User
+10:58:51 PM [express] GET /api/friend-requests 401 in 2ms :: {"error":"Unauthorized"}
+2025-10-20 15:58:54.15
+c3c2576d
+User
+10:58:54 PM [express] GET /api/conversations 304 in 1ms :: []
+2025-10-20 15:58:54.17
+c3c2576d
+User
+10:58:54 PM [express] GET /api/friend-requests 401 in 1ms :: {"error":"Unauthorized"}
+2025-10-20 15:58:54.91
+c3c2576d
+User
+10:58:54 PM [express] GET /api/friends 401 in 1ms :: {"error":"Unauthorized"}
+2025-10-20 15:59:07.05
+c3c2576d
+User
+10:59:07 PM [express] GET /api/friends 401 in 0ms :: {"error":"Unauthorized"}
+2025-10-20 15:59:09.24
+c3c2576d
+User
+10:59:09 PM [express] GET /api/conversations 304 in 0ms :: []
+2025-10-20 15:59:09.28
+c3c2576d
+User
+10:59:09 PM [express] GET /api/friend-requests 401 in 1ms :: {"error":"Unauthorized"}
+2025-10-20 15:59:10.14
+c3c2576d
+User
+10:59:10 PM [express] GET /api/friends 401 in 1ms :: {"error":"Unauthorized"}
