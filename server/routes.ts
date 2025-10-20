@@ -51,6 +51,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Update online status and last seen
       await storage.updateUserOnlineStatus(user.id, true);
 
+      // CRITICAL: Add user back to in-memory maps so subsequent API calls work
+      const localUserId = req.headers["x-user-id"] as string;
+      if (localUserId) {
+        userIdToLocalId.set(user.id, localUserId);
+        localIdToUserId.set(localUserId, user.id);
+      }
+
       const { passwordHash, ...userWithoutPassword } = user;
       res.json(userWithoutPassword);
     } catch (error) {
