@@ -40,6 +40,40 @@ class WebSocketService {
               userId: clientId,
               conversationId: message.conversationId,
             });
+          } 
+          // WebRTC Signaling
+          else if (message.type === "call_offer" && clientId) {
+            // Forward call offer to recipient
+            this.sendToUser(message.recipientId, {
+              type: "incoming_call",
+              callerId: clientId,
+              callerName: message.callerName,
+              callerAvatar: message.callerAvatar,
+              callType: message.callType,
+              offer: message.offer,
+            });
+          } else if (message.type === "call_answer" && clientId) {
+            // Forward answer back to caller
+            this.sendToUser(message.callerId, {
+              type: "call_answered",
+              answer: message.answer,
+            });
+          } else if (message.type === "call_reject" && clientId) {
+            // Notify caller that call was rejected
+            this.sendToUser(message.callerId, {
+              type: "call_rejected",
+            });
+          } else if (message.type === "ice_candidate" && clientId) {
+            // Forward ICE candidate to the other peer
+            this.sendToUser(message.recipientId, {
+              type: "ice_candidate",
+              candidate: message.candidate,
+            });
+          } else if (message.type === "call_end" && clientId) {
+            // Notify the other party that call ended
+            this.sendToUser(message.recipientId, {
+              type: "call_ended",
+            });
           }
         } catch (error) {
           console.error("WebSocket message error:", error);

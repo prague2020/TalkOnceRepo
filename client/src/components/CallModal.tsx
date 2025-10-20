@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -9,13 +9,30 @@ interface CallModalProps {
   onClose: () => void;
   callType: "video" | "voice";
   otherUser: {
+    id: string;
+    displayName: string;
+    avatarColor: string;
+  };
+  currentUser: {
+    id: string;
     displayName: string;
     avatarColor: string;
   };
   isOutgoing: boolean;
+  sendWebSocketMessage: (message: any) => void;
+  incomingOffer?: RTCSessionDescriptionInit;
 }
 
-export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: CallModalProps) {
+export function CallModal({ 
+  open, 
+  onClose, 
+  callType, 
+  otherUser, 
+  currentUser,
+  isOutgoing,
+  sendWebSocketMessage,
+  incomingOffer
+}: CallModalProps) {
   const [callStatus, setCallStatus] = useState<"calling" | "ringing" | "connected" | "ended">(
     isOutgoing ? "calling" : "ringing"
   );
@@ -26,13 +43,15 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  const iceCandidateQueueRef = useRef<RTCIceCandidate[]>([]);
 
+  // Initialize media and peer connection
   useEffect(() => {
     if (!open) return;
 
-    // Initialize media stream
     const initializeMedia = async () => {
       try {
+        // Get user media
         const constraints = {
           audio: true,
           video: callType === "video" ? { facingMode: "user" } : false,
@@ -41,11 +60,7 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
         localStreamRef.current = stream;
         
-        console.log("Media stream obtained:", {
-          hasVideo: stream.getVideoTracks().length > 0,
-          hasAudio: stream.getAudioTracks().length > 0,
-          videoTrackSettings: stream.getVideoTracks()[0]?.getSettings()
-        });
+        console.log("Media stream obtained");
 
         // Initialize WebRTC peer connection
         const configuration: RTCConfiguration = {
@@ -65,6 +80,7 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
 
         // Handle incoming remote stream
         peerConnection.ontrack = (event) => {
+          console.log("Received remote track");
           if (remoteVideoRef.current) {
             remoteVideoRef.current.srcObject = event.streams[0];
             setCallStatus("connected");
@@ -74,13 +90,43 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
         // Handle ICE candidates
         peerConnection.onicecandidate = (event) => {
           if (event.candidate) {
-            // TODO: Send ICE candidate to remote peer via WebSocket
-            console.log("ICE candidate:", event.candidate);
+            console.log("Sending ICE candidate");
+            sendWebSocketMessage({
+              type: "ice_candidate",
+              recipientId: otherUser.id,
+              candidate: event.candidate,
+            });
           }
         };
 
-        // Note: In a real implementation, the call would only transition to "connected"
-        // when the remote peer answers via WebSocket signaling
+        // If outgoing call, create and send offer
+        if (isOutgoing) {
+          console.log("Creating offer...");
+          const offer = await peerConnection.createOffer();
+          await peerConnection.setLocalDescription(offer);
+          
+          sendWebSocketMessage({
+            type: "call_offer",
+            recipientId: otherUser.id,
+            callerName: currentUser.displayName,
+            callerAvatar: currentUser.avatarColor,
+            callType,
+            offer,
+          });
+        }
+        // If incoming call, set remote description from incoming offer
+        else if (incomingOffer) {
+          console.log("Setting remote description from incoming offer");
+          await peerConnection.setRemoteDescription(new RTCSessionDescription(incomingOffer));
+          
+          // Process any queued ICE candidates
+          while (iceCandidateQueueRef.current.length > 0) {
+            const candidate = iceCandidateQueueRef.current.shift();
+            if (candidate) {
+              await peerConnection.addIceCandidate(candidate);
+            }
+          }
+        }
 
       } catch (error) {
         console.error("Error accessing media devices:", error);
@@ -100,24 +146,105 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
         peerConnectionRef.current.close();
       }
     };
-  }, [open, callType]);
+  }, [open, callType, isOutgoing, otherUser.id, currentUser, sendWebSocketMessage, incomingOffer]);
 
-  // Separate effect to attach stream to video element whenever it's available
+  // Attach stream to video element when available
   useEffect(() => {
     if (localVideoRef.current && localStreamRef.current && callType === "video") {
       localVideoRef.current.srcObject = localStreamRef.current;
-      console.log("Local video srcObject attached/reattached");
-      
-      localVideoRef.current.play().catch((playError) => {
-        console.error("Error playing local video:", playError);
-      });
+      localVideoRef.current.play().catch(console.error);
     }
-  }, [callStatus, callType]); // Re-run when call status changes (which triggers re-render)
+  }, [callStatus, callType]);
 
-  const handleEndCall = () => {
+  // Handle accepting incoming call
+  const handleAcceptCall = useCallback(async () => {
+    if (!peerConnectionRef.current) return;
+
+    try {
+      console.log("Creating answer...");
+      const answer = await peerConnectionRef.current.createAnswer();
+      await peerConnectionRef.current.setLocalDescription(answer);
+      
+      sendWebSocketMessage({
+        type: "call_answer",
+        callerId: otherUser.id,
+        answer,
+      });
+      
+      setCallStatus("connected");
+    } catch (error) {
+      console.error("Error accepting call:", error);
+    }
+  }, [otherUser.id, sendWebSocketMessage]);
+
+  // Handle rejecting incoming call
+  const handleRejectCall = useCallback(() => {
+    sendWebSocketMessage({
+      type: "call_reject",
+      callerId: otherUser.id,
+    });
+    onClose();
+  }, [otherUser.id, sendWebSocketMessage, onClose]);
+
+  // Handle ending call
+  const handleEndCall = useCallback(() => {
+    sendWebSocketMessage({
+      type: "call_end",
+      recipientId: otherUser.id,
+    });
     setCallStatus("ended");
     onClose();
-  };
+  }, [otherUser.id, sendWebSocketMessage, onClose]);
+
+  // Handle receiving answer from remote peer
+  const handleCallAnswered = useCallback(async (answer: RTCSessionDescriptionInit) => {
+    if (!peerConnectionRef.current) return;
+    
+    try {
+      console.log("Received answer, setting remote description");
+      await peerConnectionRef.current.setRemoteDescription(new RTCSessionDescription(answer));
+      
+      // Process any queued ICE candidates
+      while (iceCandidateQueueRef.current.length > 0) {
+        const candidate = iceCandidateQueueRef.current.shift();
+        if (candidate) {
+          await peerConnectionRef.current.addIceCandidate(candidate);
+        }
+      }
+      
+      setCallStatus("connected");
+    } catch (error) {
+      console.error("Error handling answer:", error);
+    }
+  }, []);
+
+  // Handle receiving ICE candidate from remote peer
+  const handleIceCandidate = useCallback(async (candidate: RTCIceCandidateInit) => {
+    if (!peerConnectionRef.current) return;
+
+    try {
+      // If we have a remote description, add the candidate immediately
+      if (peerConnectionRef.current.remoteDescription) {
+        await peerConnectionRef.current.addIceCandidate(new RTCIceCandidate(candidate));
+      } else {
+        // Queue the candidate until we have a remote description
+        iceCandidateQueueRef.current.push(new RTCIceCandidate(candidate));
+      }
+    } catch (error) {
+      console.error("Error adding ICE candidate:", error);
+    }
+  }, []);
+
+  // Expose handlers for parent component to call
+  useEffect(() => {
+    (window as any).handleCallAnswered = handleCallAnswered;
+    (window as any).handleIceCandidate = handleIceCandidate;
+    
+    return () => {
+      delete (window as any).handleCallAnswered;
+      delete (window as any).handleIceCandidate;
+    };
+  }, [handleCallAnswered, handleIceCandidate]);
 
   const handleToggleMute = () => {
     if (localStreamRef.current) {
@@ -171,7 +298,6 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
                 </Button>
               </div>
               
-              {/* Show local video preview during calling */}
               {callType === "video" && (
                 <div className="w-64 h-48 bg-gray-800 rounded-lg overflow-hidden border-2 border-white mt-4">
                   <video
@@ -201,7 +327,7 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
                   <Button
                     size="lg"
                     variant="default"
-                    onClick={() => setCallStatus("connected")}
+                    onClick={handleAcceptCall}
                     data-testid="button-accept-call"
                   >
                     <Phone className="h-5 w-5 mr-2" />
@@ -210,7 +336,7 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
                   <Button
                     size="lg"
                     variant="destructive"
-                    onClick={handleEndCall}
+                    onClick={handleRejectCall}
                     data-testid="button-decline-call"
                   >
                     <PhoneOff className="h-5 w-5 mr-2" />
@@ -219,7 +345,6 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
                 </div>
               </div>
               
-              {/* Show local video preview during ringing */}
               {callType === "video" && (
                 <div className="w-64 h-48 bg-gray-800 rounded-lg overflow-hidden border-2 border-white mt-4">
                   <video
@@ -239,7 +364,6 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
             <div className="w-full h-full flex flex-col">
               {callType === "video" ? (
                 <div className="flex-1 relative bg-black rounded-lg overflow-hidden">
-                  {/* Remote video (full screen) */}
                   <video
                     ref={remoteVideoRef}
                     autoPlay
@@ -248,7 +372,6 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
                     data-testid="remote-video"
                   />
                   
-                  {/* Local video (picture-in-picture) */}
                   <div className="absolute top-4 right-4 w-48 h-36 bg-gray-800 rounded-lg overflow-hidden border-2 border-white">
                     <video
                       ref={localVideoRef}
@@ -271,7 +394,6 @@ export function CallModal({ open, onClose, callType, otherUser, isOutgoing }: Ca
                 </div>
               )}
 
-              {/* Call controls */}
               <div className="flex items-center justify-center gap-4 mt-6">
                 <Button
                   size="icon"
