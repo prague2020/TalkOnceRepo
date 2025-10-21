@@ -674,6 +674,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Admin: Reset database (delete all test users)
+  app.post("/api/admin/reset", async (_req, res) => {
+    try {
+      const logs: string[] = [];
+      
+      logs.push("🗑️  Starting database reset...");
+      
+      // Get all test users
+      const testUsers = await storage.getAllUsers();
+      const testUserEmails = ["alice@test.com", "bob@test.com", "charlie@test.com", "diana@test.com", "evan@test.com"];
+      
+      let deletedCount = 0;
+      for (const user of testUsers) {
+        if (user.email && testUserEmails.includes(user.email)) {
+          try {
+            await storage.deleteUser(user.id);
+            logs.push(`🗑️  Deleted user: ${user.displayName}`);
+            deletedCount++;
+          } catch (error) {
+            logs.push(`❌ Error deleting ${user.displayName}: ${error}`);
+          }
+        }
+      }
+
+      logs.push(`\n📊 Summary: Deleted ${deletedCount} test users and their relationships`);
+      logs.push("✅ Database is now clean - ready for seeding");
+      
+      res.json({ success: true, logs });
+    } catch (error) {
+      console.error("Reset error:", error);
+      res.status(500).json({ success: false, error: String(error) });
+    }
+  });
+
   const httpServer = createServer(app);
   
   return httpServer;
