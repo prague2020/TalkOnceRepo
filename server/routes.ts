@@ -665,7 +665,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      logs.push(`\n📊 Summary: Created ${createdCount} users and ${relationshipCount} friendships`);
+      // Create some pending friend requests
+      const pendingRequests = [
+        { sender: "evan", receiver: "alice" },  // evan wants to be friends with alice
+        { sender: "charlie", receiver: "evan" }, // charlie wants to be friends with evan
+      ];
+
+      let pendingCount = 0;
+      for (const req of pendingRequests) {
+        if (!userMap[req.sender] || !userMap[req.receiver]) {
+          logs.push(`⚠️  Skipping pending request ${req.sender} → ${req.receiver}: user not found`);
+          continue;
+        }
+
+        try {
+          const existing = await storage.getFriendRequest(userMap[req.sender], userMap[req.receiver]);
+          if (!existing) {
+            await storage.createFriendRequest({
+              senderId: userMap[req.sender],
+              receiverId: userMap[req.receiver],
+            });
+            logs.push(`✅ Created pending request: ${req.sender} → ${req.receiver}`);
+            pendingCount++;
+          } else {
+            logs.push(`✓ Pending request already exists: ${req.sender} → ${req.receiver}`);
+          }
+        } catch (error) {
+          logs.push(`❌ Error creating pending request ${req.sender} → ${req.receiver}: ${error}`);
+        }
+      }
+
+      logs.push(`\n📊 Summary: Created ${createdCount} users, ${relationshipCount} friendships, and ${pendingCount} pending requests`);
       
       res.json({ success: true, logs });
     } catch (error) {
