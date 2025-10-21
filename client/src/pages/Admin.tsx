@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Database, RefreshCw } from "lucide-react";
+import { Loader2, Database, RefreshCw, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface DbStatus {
@@ -21,10 +21,47 @@ interface DbStatus {
 
 export default function Admin() {
   const [isSeeding, setIsSeeding] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
   const [isLoadingStatus, setIsLoadingStatus] = useState(false);
   const [seedLogs, setSeedLogs] = useState<string[]>([]);
   const [dbStatus, setDbStatus] = useState<DbStatus | null>(null);
   const { toast } = useToast();
+
+  const handleReset = async () => {
+    setIsResetting(true);
+    setSeedLogs([]);
+    try {
+      const response = await fetch("/api/admin/reset", {
+        method: "POST",
+      });
+      
+      if (!response.ok) {
+        throw new Error(`Reset failed: ${response.statusText}`);
+      }
+      
+      const data = await response.json();
+      
+      if (data.success) {
+        setSeedLogs(data.logs);
+        toast({
+          title: "Database reset successfully",
+          description: "All test users deleted",
+        });
+        await loadDbStatus();
+      } else {
+        throw new Error(data.error || "Unknown error");
+      }
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Reset failed",
+        description: String(error),
+      });
+      setSeedLogs([`❌ Error: ${error}`]);
+    } finally {
+      setIsResetting(false);
+    }
+  };
 
   const handleSeed = async () => {
     setIsSeeding(true);
@@ -98,31 +135,51 @@ export default function Admin() {
         <div className="grid gap-6 md:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle>Seed Database</CardTitle>
+              <CardTitle>Database Management</CardTitle>
               <CardDescription>
-                Create test users (alice, bob, charlie, diana, evan) and friend relationships
+                Reset and seed test users (alice, bob, charlie, diana, evan) and friend relationships
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <Button
-                onClick={handleSeed}
-                disabled={isSeeding}
-                className="w-full"
-                size="lg"
-                data-testid="button-seed"
-              >
-                {isSeeding ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Seeding...
-                  </>
-                ) : (
-                  <>
-                    <Database className="mr-2 h-4 w-4" />
-                    SEED
-                  </>
-                )}
-              </Button>
+              <div className="grid grid-cols-2 gap-4">
+                <Button
+                  onClick={handleReset}
+                  disabled={isResetting || isSeeding}
+                  variant="destructive"
+                  size="lg"
+                  data-testid="button-reset"
+                >
+                  {isResetting ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Resetting...
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="mr-2 h-4 w-4" />
+                      RESET
+                    </>
+                  )}
+                </Button>
+                <Button
+                  onClick={handleSeed}
+                  disabled={isSeeding || isResetting}
+                  size="lg"
+                  data-testid="button-seed"
+                >
+                  {isSeeding ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Seeding...
+                    </>
+                  ) : (
+                    <>
+                      <Database className="mr-2 h-4 w-4" />
+                      SEED
+                    </>
+                  )}
+                </Button>
+              </div>
               
               {seedLogs.length > 0 && (
                 <div className="mt-4">
@@ -216,10 +273,12 @@ export default function Admin() {
             <CardTitle>Instructions</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-sm text-muted-foreground">
-            <p>1. Click <strong>SEED</strong> to populate the database with test data</p>
-            <p>2. Click <strong>Load Status</strong> to view current database contents</p>
-            <p>3. Check the logs for detailed information about what was created or any errors</p>
-            <p>4. Test credentials: alice/bob/charlie/diana/evan all use password "password123"</p>
+            <p>1. Click <strong>RESET</strong> to delete all test users and their relationships</p>
+            <p>2. Click <strong>SEED</strong> to create test users and friend relationships</p>
+            <p>3. Click <strong>Load Status</strong> to verify the database contents</p>
+            <p>4. Check the logs for detailed information about operations</p>
+            <p>5. Test credentials: alice/bob/charlie/diana/evan all use password "password123"</p>
+            <p className="pt-2 font-semibold">⚠️ No automatic seeding on server restart - use this admin panel for full control</p>
           </CardContent>
         </Card>
       </div>
