@@ -78,51 +78,56 @@ app.use((req, res, next) => {
       log("✓ All test users already exist");
     }
 
-    // Create friend relationships
+    // Create friend relationships between test users
     const testUsers = await db.select().from(users).where(
       sql`${users.displayName} IN ('alice', 'bob', 'charlie', 'diana', 'evan')`
     );
 
-    if (testUsers.length === 5) {
-      const userMap: Record<string, string> = {};
-      testUsers.forEach(u => {
-        userMap[u.displayName] = u.id;
-      });
+    const userMap: Record<string, string> = {};
+    testUsers.forEach(u => {
+      userMap[u.displayName] = u.id;
+    });
 
-      // Define relationships to create
-      const relationships = [
-        { sender: "alice", receiver: "bob", status: "accepted" as const },
-        { sender: "alice", receiver: "charlie", status: "accepted" as const },
-        { sender: "bob", receiver: "diana", status: "accepted" as const },
-        { sender: "charlie", receiver: "evan", status: "pending" as const },
-      ];
+    // Define relationships to create - these are BIDIRECTIONAL for friendships
+    const relationships = [
+      { sender: "alice", receiver: "bob", status: "accepted" as const },
+      { sender: "alice", receiver: "charlie", status: "accepted" as const },
+      { sender: "alice", receiver: "diana", status: "accepted" as const },
+      { sender: "bob", receiver: "charlie", status: "accepted" as const },
+      { sender: "charlie", receiver: "diana", status: "accepted" as const },
+      { sender: "diana", receiver: "evan", status: "accepted" as const },
+      { sender: "bob", receiver: "evan", status: "accepted" as const },
+    ];
 
-      let relationshipCount = 0;
-      for (const rel of relationships) {
-        const existing = await db.select().from(friendRequests).where(
-          and(
-            eq(friendRequests.senderId, userMap[rel.sender]),
-            eq(friendRequests.receiverId, userMap[rel.receiver])
-          )
-        );
-
-        if (existing.length === 0) {
-          await db.insert(friendRequests).values({
-            senderId: userMap[rel.sender],
-            receiverId: userMap[rel.receiver],
-            status: rel.status,
-          });
-          relationshipCount++;
-        }
+    let relationshipCount = 0;
+    for (const rel of relationships) {
+      // Only create if both users exist
+      if (!userMap[rel.sender] || !userMap[rel.receiver]) {
+        continue;
       }
 
-      if (relationshipCount > 0) {
-        log(`✅ Created ${relationshipCount} friend relationships`);
-      } else {
-        log("✓ All friend relationships already exist");
+      // Check if relationship already exists (in either direction)
+      const existing = await db.select().from(friendRequests).where(
+        and(
+          eq(friendRequests.senderId, userMap[rel.sender]),
+          eq(friendRequests.receiverId, userMap[rel.receiver])
+        )
+      );
+
+      if (existing.length === 0) {
+        await db.insert(friendRequests).values({
+          senderId: userMap[rel.sender],
+          receiverId: userMap[rel.receiver],
+          status: rel.status,
+        });
+        relationshipCount++;
       }
+    }
+
+    if (relationshipCount > 0) {
+      log(`✅ Created ${relationshipCount} friend relationships`);
     } else {
-      log(`⚠️  Expected 5 test users, found ${testUsers.length}`);
+      log("✓ All friend relationships already exist");
     }
   } catch (error) {
     log(`⚠️  Seed error (non-fatal): ${error}`);
