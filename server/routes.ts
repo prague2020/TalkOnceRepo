@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
-import { insertUserSchema, insertConversationSchema, insertMessageSchema, insertPaymentSchema, insertFriendRequestSchema } from "@shared/schema";
+import { insertUserSchema, insertConversationSchema, insertMessageSchema, insertPaymentSchema, insertFriendRequestSchema, type FriendRequest } from "@shared/schema";
 import { wsService } from "./websocket";
 import bcrypt from "bcryptjs";
 
@@ -555,6 +555,122 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching blockchain:", error);
       res.status(500).json({ error: "Failed to fetch blockchain" });
+    }
+  });
+
+  // Admin: Get database status
+  app.get("/api/admin/db-status", async (_req, res) => {
+    try {
+      const testUsers = await storage.getAllUsers();
+      const authenticatedUsers = testUsers.filter(u => !u.isAnonymous);
+      const friendRequests = await storage.getAllFriendRequests();
+      
+      res.json({
+        totalUsers: testUsers.length,
+        authenticatedUsers: authenticatedUsers.map(u => ({
+          displayName: u.displayName,
+          email: u.email,
+          isAnonymous: u.isAnonymous,
+        })),
+        friendRequests: friendRequests.map((fr: FriendRequest) => ({
+          id: fr.id,
+          senderId: fr.senderId,
+          receiverId: fr.receiverId,
+          status: fr.status,
+        })),
+      });
+    } catch (error) {
+      console.error("Error getting DB status:", error);
+      res.status(500).json({ error: String(error) });
+    }
+  });
+
+  // Admin: Manual seed database
+  app.post("/api/admin/seed", async (_req, res) => {
+    try {
+      const logs: string[] = [];
+      
+      logs.push("🌱 Starting manual database seed...");
+      
+      // Create test users
+      const password = await bcrypt.hash("password123", 10);
+      const testUserData = [
+        { email: "alice@test.com", displayName: "alice", avatarColor: "220 90% 56%" },
+        { email: "bob@test.com", displayName: "bob", avatarColor: "168 76% 42%" },
+        { email: "charlie@test.com", displayName: "charlie", avatarColor: "280 65% 60%" },
+        { email: "diana@test.com", displayName: "diana", avatarColor: "350 80% 55%" },
+        { email: "evan@test.com", displayName: "evan", avatarColor: "120 70% 50%" },
+      ];
+
+      let createdCount = 0;
+      for (const userData of testUserData) {
+        try {
+          const existing = await storage.getUserByEmail(userData.email);
+          if (!existing) {
+            await storage.createAuthUser(userData.email, userData.displayName, password, userData.avatarColor);
+            logs.push(`✅ Created user: ${userData.displayName}`);
+            createdCount++;
+          } else {
+            logs.push(`✓ User already exists: ${userData.displayName}`);
+          }
+        } catch (error) {
+          logs.push(`❌ Error creating ${userData.displayName}: ${error}`);
+        }
+      }
+
+      // Create friend relationships
+      const testUsers = await storage.getAllUsers();
+      const userMap: Record<string, string> = {};
+      testUsers.forEach(u => {
+        if (u.email && u.email.includes('@test.com')) {
+          userMap[u.displayName] = u.id;
+        }
+      });
+
+      const relationships = [
+        { sender: "alice", receiver: "bob" },
+        { sender: "alice", receiver: "charlie" },
+        { sender: "alice", receiver: "diana" },
+        { sender: "bob", receiver: "charlie" },
+        { sender: "bob", receiver: "evan" },
+        { sender: "charlie", receiver: "diana" },
+        { sender: "diana", receiver: "evan" },
+      ];
+
+      let relationshipCount = 0;
+      for (const rel of relationships) {
+        if (!userMap[rel.sender] || !userMap[rel.receiver]) {
+          logs.push(`⚠️  Skipping ${rel.sender} → ${rel.receiver}: user not found`);
+          continue;
+        }
+
+        try {
+          const existing = await storage.getFriendRequest(userMap[rel.sender], userMap[rel.receiver]);
+          if (!existing) {
+            await storage.createFriendRequest({
+              senderId: userMap[rel.sender],
+              receiverId: userMap[rel.receiver],
+            });
+            await storage.updateFriendRequestStatus(
+              (await storage.getFriendRequest(userMap[rel.sender], userMap[rel.receiver]))!.id,
+              "accepted"
+            );
+            logs.push(`✅ Created friendship: ${rel.sender} ↔ ${rel.receiver}`);
+            relationshipCount++;
+          } else {
+            logs.push(`✓ Friendship already exists: ${rel.sender} ↔ ${rel.receiver}`);
+          }
+        } catch (error) {
+          logs.push(`❌ Error creating friendship ${rel.sender} → ${rel.receiver}: ${error}`);
+        }
+      }
+
+      logs.push(`\n📊 Summary: Created ${createdCount} users and ${relationshipCount} friendships`);
+      
+      res.json({ success: true, logs });
+    } catch (error) {
+      console.error("Seed error:", error);
+      res.status(500).json({ success: false, error: String(error) });
     }
   });
 

@@ -30,6 +30,8 @@ export interface IStorage {
 
   createFriendRequest(request: InsertFriendRequest): Promise<FriendRequest>;
   getFriendRequestsByUser(userId: string): Promise<FriendRequest[]>;
+  getAllFriendRequests(): Promise<FriendRequest[]>;
+  getFriendRequest(senderId: string, receiverId: string): Promise<FriendRequest | undefined>;
   updateFriendRequestStatus(id: string, status: string): Promise<FriendRequest>;
   getFriendsList(userId: string): Promise<User[]>;
   areFriends(userId1: string, userId2: string): Promise<boolean>;
@@ -250,6 +252,24 @@ export class DatabaseStorage implements IStorage {
       .from(friendRequests)
       .where(or(eq(friendRequests.senderId, userId), eq(friendRequests.receiverId, userId)))
       .orderBy(desc(friendRequests.createdAt));
+  }
+
+  async getAllFriendRequests(): Promise<FriendRequest[]> {
+    return await db.select().from(friendRequests).orderBy(desc(friendRequests.createdAt));
+  }
+
+  async getFriendRequest(senderId: string, receiverId: string): Promise<FriendRequest | undefined> {
+    const result = await db
+      .select()
+      .from(friendRequests)
+      .where(
+        or(
+          and(eq(friendRequests.senderId, senderId), eq(friendRequests.receiverId, receiverId)),
+          and(eq(friendRequests.senderId, receiverId), eq(friendRequests.receiverId, senderId))
+        )
+      )
+      .limit(1);
+    return result[0];
   }
 
   async updateFriendRequestStatus(id: string, status: string): Promise<FriendRequest> {
