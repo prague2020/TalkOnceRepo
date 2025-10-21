@@ -42,7 +42,10 @@ Preferred communication style: Simple, everyday language.
 - Authenticated mode: Email/password signup and login with bcrypt password hashing
 - Users can switch between anonymous and authenticated modes seamlessly
 - Custom `x-user-id` header attached to all API requests for user identification
-- In-memory mapping on server between local user IDs and database user IDs
+- **CRITICAL**: `getCurrentUserId()` checks authenticated user first (from localStorage 'authUser'), then falls back to anonymous ID
+- **Server-side**: `resolveUserId()` helper accepts both local IDs (anonymous) and database IDs (authenticated)
+- In-memory mapping on server between local user IDs and database user IDs (for anonymous users)
+- Login/validate endpoints restore user to in-memory maps on server restart
 - Friend request system for connecting with other users
 
 ### Backend Architecture

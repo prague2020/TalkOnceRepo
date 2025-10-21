@@ -10,6 +10,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const userIdToLocalId = new Map<string, string>();
   const localIdToUserId = new Map<string, string>();
 
+  // Helper to resolve user ID from header (handles both local IDs and database IDs)
+  async function resolveUserId(headerUserId: string | undefined): Promise<string | null> {
+    if (!headerUserId) return null;
+    
+    // Check if it's a mapped local ID first (for anonymous users)
+    if (localIdToUserId.has(headerUserId)) {
+      return localIdToUserId.get(headerUserId)!;
+    }
+    
+    // Otherwise check if it's a valid database ID (for authenticated users)
+    const user = await storage.getUser(headerUserId);
+    return user ? user.id : null;
+  }
+
   // Cleanup old anonymous users every hour
   setInterval(async () => {
     try {
@@ -176,12 +190,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/users/anonymous", async (req, res) => {
     try {
-      const localUserId = req.headers["x-user-id"] as string;
-      if (!localUserId || !localIdToUserId.has(localUserId)) {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
-
-      const userId = localIdToUserId.get(localUserId)!;
       const user = await storage.getUser(userId);
       
       if (!user || !user.isAnonymous) {
@@ -190,7 +203,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       await storage.deleteUser(userId);
       userIdToLocalId.delete(userId);
-      localIdToUserId.delete(localUserId);
+      localIdToUserId.delete(headerUserId);
 
       res.json({ success: true });
     } catch (error) {
@@ -201,12 +214,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/conversations", async (req, res) => {
     try {
-      const localUserId = req.headers["x-user-id"] as string;
-      if (!localUserId || !localIdToUserId.has(localUserId)) {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) {
         return res.json([]);
       }
-
-      const userId = localIdToUserId.get(localUserId)!;
       const conversations = await storage.getUserConversations(userId);
       res.json(conversations);
     } catch (error) {
@@ -217,12 +229,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/conversations", async (req, res) => {
     try {
-      const localUserId = req.headers["x-user-id"] as string;
-      if (!localUserId || !localIdToUserId.has(localUserId)) {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
-
-      const currentUserId = localIdToUserId.get(localUserId)!;
       const { otherUserId } = req.body;
 
       const areFriends = await storage.areFriends(currentUserId, otherUserId);
@@ -259,12 +270,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/messages", async (req, res) => {
     try {
-      const localUserId = req.headers["x-user-id"] as string;
-      if (!localUserId || !localIdToUserId.has(localUserId)) {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
-
-      const currentUserId = localIdToUserId.get(localUserId)!;
       const messageData = insertMessageSchema.parse({
         ...req.body,
         senderId: currentUserId,
@@ -293,12 +303,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/payments", async (req, res) => {
     try {
-      const localUserId = req.headers["x-user-id"] as string;
-      if (!localUserId || !localIdToUserId.has(localUserId)) {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
-
-      const currentUserId = localIdToUserId.get(localUserId)!;
       const paymentData = insertPaymentSchema.parse({
         ...req.body,
         fromUserId: currentUserId,
@@ -315,12 +324,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/friend-requests", async (req, res) => {
     try {
-      const localUserId = req.headers["x-user-id"] as string;
-      if (!localUserId || !localIdToUserId.has(localUserId)) {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
-
-      const currentUserId = localIdToUserId.get(localUserId)!;
       const { username } = req.body;
 
       if (!username) {
@@ -355,12 +363,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/friend-requests", async (req, res) => {
     try {
-      const localUserId = req.headers["x-user-id"] as string;
-      if (!localUserId || !localIdToUserId.has(localUserId)) {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
-
-      const currentUserId = localIdToUserId.get(localUserId)!;
       const requests = await storage.getFriendRequestsByUser(currentUserId);
 
       const requestsWithUsers = await Promise.all(
@@ -384,8 +391,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.patch("/api/friend-requests/:id", async (req, res) => {
     try {
-      const localUserId = req.headers["x-user-id"] as string;
-      if (!localUserId || !localIdToUserId.has(localUserId)) {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
 
@@ -404,12 +412,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/friends", async (req, res) => {
     try {
-      const localUserId = req.headers["x-user-id"] as string;
-      if (!localUserId || !localIdToUserId.has(localUserId)) {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
-
-      const currentUserId = localIdToUserId.get(localUserId)!;
       const friends = await storage.getFriendsList(currentUserId);
       const friendsWithoutPasswords = friends.map(({ passwordHash, ...friend }) => friend);
 
@@ -463,12 +470,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/wallet", async (req, res) => {
     try {
-      const localUserId = req.headers["x-user-id"] as string;
-      if (!localUserId || !localIdToUserId.has(localUserId)) {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
-
-      const userId = localIdToUserId.get(localUserId)!;
       const wallet = await storage.getOrCreateWallet(userId);
       res.json(wallet);
     } catch (error) {
@@ -479,12 +485,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/wallet/load", async (req, res) => {
     try {
-      const localUserId = req.headers["x-user-id"] as string;
-      if (!localUserId || !localIdToUserId.has(localUserId)) {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
-
-      const userId = localIdToUserId.get(localUserId)!;
       const { amount } = req.body;
 
       if (!amount || parseFloat(amount) <= 0) {
@@ -503,12 +508,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/wallet/send", async (req, res) => {
     try {
-      const localUserId = req.headers["x-user-id"] as string;
-      if (!localUserId || !localIdToUserId.has(localUserId)) {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const fromUserId = await resolveUserId(headerUserId);
+      if (!fromUserId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
-
-      const fromUserId = localIdToUserId.get(localUserId)!;
       const { toUserId, amount } = req.body;
 
       if (!toUserId || !amount || parseFloat(amount) <= 0) {
@@ -527,12 +531,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/wallet/transactions", async (req, res) => {
     try {
-      const localUserId = req.headers["x-user-id"] as string;
-      if (!localUserId || !localIdToUserId.has(localUserId)) {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
-
-      const userId = localIdToUserId.get(localUserId)!;
       const limit = req.query.limit ? parseInt(req.query.limit as string) : 10;
       const transactions = await storage.getTransactionHistory(userId, limit);
 
@@ -545,8 +548,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/wallet/blockchain", async (req, res) => {
     try {
-      const localUserId = req.headers["x-user-id"] as string;
-      if (!localUserId || !localIdToUserId.has(localUserId)) {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
 
