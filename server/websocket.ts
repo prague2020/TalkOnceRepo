@@ -23,6 +23,7 @@ class WebSocketService {
           if (message.type === "auth" && message.userId) {
             clientId = message.userId;
             this.clients.set(clientId, { ws, userId: message.userId });
+            console.log(`[WebSocket] User authenticated: ${message.userId}, total clients: ${this.clients.size}`);
             
             this.broadcast({
               type: "user_online",
@@ -43,6 +44,8 @@ class WebSocketService {
           } 
           // WebRTC Signaling
           else if (message.type === "call_offer" && clientId) {
+            console.log(`[WebSocket] Call offer from ${clientId} to ${message.recipientId}`);
+            console.log(`[WebSocket] Connected clients:`, Array.from(this.clients.keys()));
             // Forward call offer to recipient
             this.sendToUser(message.recipientId, {
               type: "incoming_call",
@@ -100,7 +103,10 @@ class WebSocketService {
   sendToUser(userId: string, message: any) {
     const client = this.clients.get(userId);
     if (client && client.ws.readyState === WebSocket.OPEN) {
+      console.log(`[WebSocket] Sending ${message.type} to user ${userId}`);
       client.ws.send(JSON.stringify(message));
+    } else {
+      console.log(`[WebSocket] Failed to send ${message.type} to user ${userId} - client ${client ? 'exists but not open' : 'not found'}`);
     }
   }
 
