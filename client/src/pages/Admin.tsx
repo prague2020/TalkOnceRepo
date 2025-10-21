@@ -1,0 +1,228 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Loader2, Database, RefreshCw } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+
+interface DbStatus {
+  totalUsers: number;
+  authenticatedUsers: Array<{
+    displayName: string;
+    email: string | null;
+    isAnonymous: boolean;
+  }>;
+  friendRequests: Array<{
+    id: string;
+    senderId: string;
+    receiverId: string;
+    status: string;
+  }>;
+}
+
+export default function Admin() {
+  const [isSeeding, setIsSeeding] = useState(false);
+  const [isLoadingStatus, setIsLoadingStatus] = useState(false);
+  const [seedLogs, setSeedLogs] = useState<string[]>([]);
+  const [dbStatus, setDbStatus] = useState<DbStatus | null>(null);
+  const { toast } = useToast();
+
+  const handleSeed = async () => {
+    setIsSeeding(true);
+    setSeedLogs([]);
+    try {
+      const response = await fetch("/api/admin/seed", {
+        method: "POST",
+      });
+      
+      if (!response.ok) {
+        throw new Error(`Seed failed: ${response.statusText}`);
+      }
+      
+      const data = await response.json();
+      
+      if (data.success) {
+        setSeedLogs(data.logs);
+        toast({
+          title: "Database seeded successfully",
+          description: "Check the logs below for details",
+        });
+        // Refresh the status after seeding
+        await loadDbStatus();
+      } else {
+        throw new Error(data.error || "Unknown error");
+      }
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Seed failed",
+        description: String(error),
+      });
+      setSeedLogs([`❌ Error: ${error}`]);
+    } finally {
+      setIsSeeding(false);
+    }
+  };
+
+  const loadDbStatus = async () => {
+    setIsLoadingStatus(true);
+    try {
+      const response = await fetch("/api/admin/db-status");
+      
+      if (!response.ok) {
+        throw new Error(`Failed to load status: ${response.statusText}`);
+      }
+      
+      const data = await response.json();
+      setDbStatus(data);
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Failed to load database status",
+        description: String(error),
+      });
+    } finally {
+      setIsLoadingStatus(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen p-8">
+      <div className="max-w-6xl mx-auto space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold">Database Admin</h1>
+            <p className="text-muted-foreground">Manual control over database seeding and inspection</p>
+          </div>
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Seed Database</CardTitle>
+              <CardDescription>
+                Create test users (alice, bob, charlie, diana, evan) and friend relationships
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Button
+                onClick={handleSeed}
+                disabled={isSeeding}
+                className="w-full"
+                size="lg"
+                data-testid="button-seed"
+              >
+                {isSeeding ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Seeding...
+                  </>
+                ) : (
+                  <>
+                    <Database className="mr-2 h-4 w-4" />
+                    SEED
+                  </>
+                )}
+              </Button>
+              
+              {seedLogs.length > 0 && (
+                <div className="mt-4">
+                  <h3 className="font-semibold mb-2">Seed Logs:</h3>
+                  <div className="bg-muted rounded-md p-4 max-h-64 overflow-y-auto">
+                    <pre className="text-sm whitespace-pre-wrap font-mono" data-testid="text-seed-logs">
+                      {seedLogs.join('\n')}
+                    </pre>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Database Status</CardTitle>
+              <CardDescription>
+                View current database contents
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Button
+                onClick={loadDbStatus}
+                disabled={isLoadingStatus}
+                className="w-full"
+                size="lg"
+                variant="outline"
+                data-testid="button-load-status"
+              >
+                {isLoadingStatus ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Loading...
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="mr-2 h-4 w-4" />
+                    Load Status
+                  </>
+                )}
+              </Button>
+
+              {dbStatus && (
+                <div className="mt-4 space-y-4">
+                  <div>
+                    <h3 className="font-semibold mb-2">
+                      Users ({dbStatus.totalUsers} total, {dbStatus.authenticatedUsers.length} authenticated)
+                    </h3>
+                    <div className="bg-muted rounded-md p-4 max-h-48 overflow-y-auto">
+                      {dbStatus.authenticatedUsers.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">No authenticated users found</p>
+                      ) : (
+                        <ul className="text-sm space-y-1" data-testid="list-users">
+                          {dbStatus.authenticatedUsers.map((user, idx) => (
+                            <li key={idx} className="font-mono">
+                              {user.displayName} ({user.email})
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="font-semibold mb-2">
+                      Friend Requests ({dbStatus.friendRequests.length})
+                    </h3>
+                    <div className="bg-muted rounded-md p-4 max-h-48 overflow-y-auto">
+                      {dbStatus.friendRequests.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">No friend requests found</p>
+                      ) : (
+                        <ul className="text-sm space-y-1 font-mono" data-testid="list-friend-requests">
+                          {dbStatus.friendRequests.map((fr, idx) => (
+                            <li key={idx}>
+                              {fr.senderId.slice(0, 8)}... → {fr.receiverId.slice(0, 8)}... [{fr.status}]
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Instructions</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm text-muted-foreground">
+            <p>1. Click <strong>SEED</strong> to populate the database with test data</p>
+            <p>2. Click <strong>Load Status</strong> to view current database contents</p>
+            <p>3. Check the logs for detailed information about what was created or any errors</p>
+            <p>4. Test credentials: alice/bob/charlie/diana/evan all use password "password123"</p>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
