@@ -54,6 +54,18 @@ export function updateDisplayName(newName: string): void {
 }
 
 export function getCurrentUserId(): string | null {
+  // Check for authenticated user first
+  const authUser = localStorage.getItem('authUser');
+  if (authUser) {
+    try {
+      const user = JSON.parse(authUser);
+      return user.id;
+    } catch {
+      // Invalid JSON, fall through to anonymous
+    }
+  }
+  
+  // Fall back to anonymous user ID
   return localStorage.getItem(USER_ID_KEY);
 }
 
