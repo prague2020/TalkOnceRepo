@@ -44,6 +44,7 @@ export function CallModal({
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const iceCandidateQueueRef = useRef<RTCIceCandidate[]>([]);
+  const remoteStreamSetRef = useRef<boolean>(false);
 
   // Initialize media and peer connection
   useEffect(() => {
@@ -99,12 +100,22 @@ export function CallModal({
             readyState: event.track.readyState,
             streams: event.streams.length
           });
-          if (remoteVideoRef.current && event.streams[0]) {
+          
+          // Only set srcObject once (ontrack fires for each track - audio and video)
+          if (remoteVideoRef.current && event.streams[0] && !remoteStreamSetRef.current) {
             console.log("Setting remote video srcObject");
             remoteVideoRef.current.srcObject = event.streams[0];
-            remoteVideoRef.current.play().catch((err) => {
-              console.error("Error playing remote video:", err);
-            });
+            remoteStreamSetRef.current = true;
+            
+            // Play the video after a brief delay to ensure stream is ready
+            setTimeout(() => {
+              if (remoteVideoRef.current) {
+                remoteVideoRef.current.play().catch((err) => {
+                  console.error("Error playing remote video:", err);
+                });
+              }
+            }, 100);
+            
             setCallStatus("connected");
           }
         };
@@ -167,6 +178,7 @@ export function CallModal({
       if (peerConnectionRef.current) {
         peerConnectionRef.current.close();
       }
+      remoteStreamSetRef.current = false;
     };
   }, [open, callType, isOutgoing, otherUser.id, currentUser, sendWebSocketMessage, incomingOffer]);
 
