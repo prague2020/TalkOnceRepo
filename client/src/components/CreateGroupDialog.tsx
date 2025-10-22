@@ -123,13 +123,14 @@ export function CreateGroupDialog({ open, onOpenChange, currentUserId }: CreateG
               ) : (
                 <div className="space-y-2">
                   {friends.map((friend) => (
-                    <div
+                    <label
                       key={friend.id}
+                      htmlFor={`friend-${friend.id}`}
                       className="flex items-center space-x-3 p-2 rounded-md hover-elevate active-elevate-2 cursor-pointer"
-                      onClick={() => toggleFriend(friend.id)}
                       data-testid={`friend-item-${friend.id}`}
                     >
                       <Checkbox
+                        id={`friend-${friend.id}`}
                         checked={selectedFriends.includes(friend.id)}
                         onCheckedChange={() => toggleFriend(friend.id)}
                         data-testid={`checkbox-friend-${friend.id}`}
@@ -140,7 +141,7 @@ export function CreateGroupDialog({ open, onOpenChange, currentUserId }: CreateG
                         size="sm"
                       />
                       <span className="flex-1 text-foreground">{friend.displayName}</span>
-                    </div>
+                    </label>
                   ))}
                 </div>
               )}
