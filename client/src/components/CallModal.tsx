@@ -157,19 +157,7 @@ export function CallModal({
             offer,
           });
         }
-        // If incoming call, set remote description from incoming offer
-        else if (incomingOffer) {
-          console.log("Setting remote description from incoming offer");
-          await peerConnection.setRemoteDescription(new RTCSessionDescription(incomingOffer));
-          
-          // Process any queued ICE candidates
-          while (iceCandidateQueueRef.current.length > 0) {
-            const candidate = iceCandidateQueueRef.current.shift();
-            if (candidate) {
-              await peerConnection.addIceCandidate(candidate);
-            }
-          }
-        }
+        // For incoming call, just initialize media and wait for user to accept
 
       } catch (error) {
         console.error("Error accessing media devices:", error);
@@ -195,9 +183,20 @@ export function CallModal({
 
   // Handle accepting incoming call
   const handleAcceptCall = useCallback(async () => {
-    if (!peerConnectionRef.current) return;
+    if (!peerConnectionRef.current || !incomingOffer) return;
 
     try {
+      console.log("Accepting call - setting remote description");
+      await peerConnectionRef.current.setRemoteDescription(new RTCSessionDescription(incomingOffer));
+      
+      // Process any queued ICE candidates
+      while (iceCandidateQueueRef.current.length > 0) {
+        const candidate = iceCandidateQueueRef.current.shift();
+        if (candidate) {
+          await peerConnectionRef.current.addIceCandidate(candidate);
+        }
+      }
+      
       console.log("Creating answer...");
       const answer = await peerConnectionRef.current.createAnswer();
       await peerConnectionRef.current.setLocalDescription(answer);
@@ -212,7 +211,7 @@ export function CallModal({
     } catch (error) {
       console.error("Error accepting call:", error);
     }
-  }, [otherUser.id, sendWebSocketMessage]);
+  }, [otherUser.id, sendWebSocketMessage, incomingOffer]);
 
   // Handle rejecting incoming call
   const handleRejectCall = useCallback(() => {
