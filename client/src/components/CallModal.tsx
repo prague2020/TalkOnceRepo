@@ -60,12 +60,19 @@ export function CallModal({
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
         localStreamRef.current = stream;
         
-        console.log("Media stream obtained");
+        console.log("Media stream obtained:", {
+          videoTracks: stream.getVideoTracks().length,
+          audioTracks: stream.getAudioTracks().length,
+          videoEnabled: stream.getVideoTracks()[0]?.enabled,
+          videoReadyState: stream.getVideoTracks()[0]?.readyState
+        });
 
         // Attach local video stream to video element immediately
         if (localVideoRef.current && callType === "video") {
           localVideoRef.current.srcObject = stream;
-          localVideoRef.current.play().catch(console.error);
+          localVideoRef.current.play().catch((err) => {
+            console.error("Error playing local video:", err);
+          });
         }
 
         // Initialize WebRTC peer connection
@@ -86,9 +93,18 @@ export function CallModal({
 
         // Handle incoming remote stream
         peerConnection.ontrack = (event) => {
-          console.log("Received remote track");
-          if (remoteVideoRef.current) {
+          console.log("Received remote track:", {
+            kind: event.track.kind,
+            enabled: event.track.enabled,
+            readyState: event.track.readyState,
+            streams: event.streams.length
+          });
+          if (remoteVideoRef.current && event.streams[0]) {
+            console.log("Setting remote video srcObject");
             remoteVideoRef.current.srcObject = event.streams[0];
+            remoteVideoRef.current.play().catch((err) => {
+              console.error("Error playing remote video:", err);
+            });
             setCallStatus("connected");
           }
         };
