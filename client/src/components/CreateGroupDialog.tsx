@@ -114,7 +114,7 @@ export function CreateGroupDialog({ open, onOpenChange, currentUserId }: CreateG
           </div>
           <div className="space-y-2">
             <Label>Select Friends</Label>
-            <ScrollArea className="h-64 rounded-md border p-4">
+            <ScrollArea className="h-64 rounded-md border p-4 bg-background">
               {friends.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
                   <Users className="h-12 w-12 mb-2" />
@@ -139,7 +139,7 @@ export function CreateGroupDialog({ open, onOpenChange, currentUserId }: CreateG
                         avatarColor={friend.avatarColor}
                         size="sm"
                       />
-                      <span className="flex-1">{friend.displayName}</span>
+                      <span className="flex-1 text-foreground">{friend.displayName}</span>
                     </div>
                   ))}
                 </div>
