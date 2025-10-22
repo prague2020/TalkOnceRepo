@@ -11,7 +11,7 @@ class WebSocketService {
   private clients: Map<string, ConnectedClient> = new Map();
 
   initialize(server: HTTPServer) {
-    this.wss = new WebSocketServer({ server });
+    this.wss = new WebSocketServer({ server, path: "/ws" });
 
     this.wss.on("connection", (ws: WebSocket) => {
       let clientId: string | null = null;

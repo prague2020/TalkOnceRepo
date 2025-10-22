@@ -744,5 +744,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   const httpServer = createServer(app);
   
+  // Initialize WebSocket server
+  wsService.initialize(httpServer);
+  
   return httpServer;
 }
