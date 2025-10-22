@@ -15,10 +15,29 @@ export const users = pgTable("users", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const groups = pgTable("groups", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  description: text("description"),
+  creatorId: varchar("creator_id").notNull().references(() => users.id),
+  avatarColor: text("avatar_color").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const groupMembers = pgTable("group_members", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  groupId: varchar("group_id").notNull().references(() => groups.id),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  isAdmin: boolean("is_admin").default(false),
+  joinedAt: timestamp("joined_at").defaultNow(),
+});
+
 export const conversations = pgTable("conversations", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  user1Id: varchar("user1_id").notNull().references(() => users.id),
-  user2Id: varchar("user2_id").notNull().references(() => users.id),
+  user1Id: varchar("user1_id").references(() => users.id),
+  user2Id: varchar("user2_id").references(() => users.id),
+  isGroup: boolean("is_group").default(false).notNull(),
+  groupId: varchar("group_id").references(() => groups.id),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -78,6 +97,16 @@ export const insertUserSchema = createInsertSchema(users).omit({
   passwordHash: true,
 });
 
+export const insertGroupSchema = createInsertSchema(groups).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertGroupMemberSchema = createInsertSchema(groupMembers).omit({
+  id: true,
+  joinedAt: true,
+});
+
 export const insertConversationSchema = createInsertSchema(conversations).omit({
   id: true,
   createdAt: true,
@@ -130,11 +159,21 @@ export type Wallet = typeof wallets.$inferSelect;
 export type InsertWallet = z.infer<typeof insertWalletSchema>;
 export type QpTransaction = typeof qpTransactions.$inferSelect;
 export type InsertQpTransaction = z.infer<typeof insertQpTransactionSchema>;
+export type Group = typeof groups.$inferSelect;
+export type InsertGroup = z.infer<typeof insertGroupSchema>;
+export type GroupMember = typeof groupMembers.$inferSelect;
+export type InsertGroupMember = z.infer<typeof insertGroupMemberSchema>;
 
 export interface ConversationWithUser extends Conversation {
-  otherUser: User;
+  otherUser?: User;
+  group?: Group & { members: User[] };
   lastMessage?: Message;
   unreadCount: number;
+}
+
+export interface GroupWithMembers extends Group {
+  members: User[];
+  memberCount: number;
 }
 
 export interface MessageWithSender extends Message {

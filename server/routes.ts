@@ -283,16 +283,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const message = await storage.createMessage(messageData);
 
       const conversation = await storage.getConversation(messageData.conversationId);
-      if (conversation) {
+      if (conversation && !conversation.isGroup) {
+        // For 1-on-1 conversations
         const recipientId = conversation.user1Id === currentUserId
           ? conversation.user2Id
           : conversation.user1Id;
 
-        const recipientLocalId = userIdToLocalId.get(recipientId);
-        if (recipientLocalId) {
-          wsService.notifyNewMessage(conversation.id, currentUserId, recipientId, message);
+        if (recipientId) {
+          const recipientLocalId = userIdToLocalId.get(recipientId);
+          if (recipientLocalId) {
+            wsService.notifyNewMessage(conversation.id, currentUserId, recipientId, message);
+          }
         }
       }
+      // TODO: Handle group message notifications
 
       res.json(message);
     } catch (error) {

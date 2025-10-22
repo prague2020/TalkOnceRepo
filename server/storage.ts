@@ -1,7 +1,7 @@
 import { db } from "./db";
-import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions } from "@shared/schema";
-import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers } from "@shared/schema";
-import { eq, and, or, desc } from "drizzle-orm";
+import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers } from "@shared/schema";
+import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers } from "@shared/schema";
+import { eq, and, or, desc, inArray } from "drizzle-orm";
 import crypto from "crypto";
 
 export interface IStorage {
@@ -42,6 +42,14 @@ export interface IStorage {
   sendMoney(fromUserId: string, toUserId: string, amount: string): Promise<QpTransaction>;
   getTransactionHistory(userId: string, limit?: number): Promise<QpTransactionWithUsers[]>;
   getAllTransactions(): Promise<QpTransactionWithUsers[]>;
+
+  createGroup(group: InsertGroup): Promise<Group>;
+  getGroup(id: string): Promise<GroupWithMembers | undefined>;
+  getUserGroups(userId: string): Promise<GroupWithMembers[]>;
+  addGroupMember(member: InsertGroupMember): Promise<GroupMember>;
+  removeGroupMember(groupId: string, userId: string): Promise<void>;
+  getGroupMembers(groupId: string): Promise<User[]>;
+  isGroupMember(groupId: string, userId: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -440,6 +448,88 @@ export class DatabaseStorage implements IStorage {
     }
 
     return results;
+  }
+
+  async createGroup(insertGroup: InsertGroup): Promise<Group> {
+    const result = await db.insert(groups).values(insertGroup).returning();
+    return result[0];
+  }
+
+  async getGroup(id: string): Promise<GroupWithMembers | undefined> {
+    const result = await db.select().from(groups).where(eq(groups.id, id)).limit(1);
+    if (!result[0]) return undefined;
+
+    const members = await this.getGroupMembers(id);
+    return {
+      ...result[0],
+      members,
+      memberCount: members.length,
+    };
+  }
+
+  async getUserGroups(userId: string): Promise<GroupWithMembers[]> {
+    const memberRecords = await db.select()
+      .from(groupMembers)
+      .where(eq(groupMembers.userId, userId));
+
+    const groupIds = memberRecords.map(m => m.groupId);
+    if (groupIds.length === 0) return [];
+
+    const groupRecords = await db.select()
+      .from(groups)
+      .where(inArray(groups.id, groupIds));
+
+    const results: GroupWithMembers[] = [];
+    for (const group of groupRecords) {
+      const members = await this.getGroupMembers(group.id);
+      results.push({
+        ...group,
+        members,
+        memberCount: members.length,
+      });
+    }
+
+    return results;
+  }
+
+  async addGroupMember(member: InsertGroupMember): Promise<GroupMember> {
+    const result = await db.insert(groupMembers).values(member).returning();
+    return result[0];
+  }
+
+  async removeGroupMember(groupId: string, userId: string): Promise<void> {
+    await db.delete(groupMembers)
+      .where(and(
+        eq(groupMembers.groupId, groupId),
+        eq(groupMembers.userId, userId)
+      ));
+  }
+
+  async getGroupMembers(groupId: string): Promise<User[]> {
+    const memberRecords = await db.select()
+      .from(groupMembers)
+      .where(eq(groupMembers.groupId, groupId));
+
+    const userIds = memberRecords.map(m => m.userId);
+    if (userIds.length === 0) return [];
+
+    const userResults = await db.select()
+      .from(users)
+      .where(inArray(users.id, userIds));
+
+    return userResults;
+  }
+
+  async isGroupMember(groupId: string, userId: string): Promise<boolean> {
+    const result = await db.select()
+      .from(groupMembers)
+      .where(and(
+        eq(groupMembers.groupId, groupId),
+        eq(groupMembers.userId, userId)
+      ))
+      .limit(1);
+
+    return result.length > 0;
   }
 }
 
