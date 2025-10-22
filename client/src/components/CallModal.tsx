@@ -241,22 +241,38 @@ export function CallModal({
 
   // Handle rejecting incoming call
   const handleRejectCall = useCallback(() => {
+    // Stop all media tracks
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach(track => {
+        track.stop();
+        addDebugLog(`Stopped ${track.kind} track`);
+      });
+    }
+    
     sendWebSocketMessage({
       type: "call_reject",
       callerId: otherUser.id,
     });
     onClose();
-  }, [otherUser.id, sendWebSocketMessage, onClose]);
+  }, [otherUser.id, sendWebSocketMessage, onClose, addDebugLog]);
 
   // Handle ending call
   const handleEndCall = useCallback(() => {
+    // Stop all media tracks
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach(track => {
+        track.stop();
+        addDebugLog(`Stopped ${track.kind} track`);
+      });
+    }
+    
     sendWebSocketMessage({
       type: "call_end",
       recipientId: otherUser.id,
     });
     setCallStatus("ended");
     onClose();
-  }, [otherUser.id, sendWebSocketMessage, onClose]);
+  }, [otherUser.id, sendWebSocketMessage, onClose, addDebugLog]);
 
   // Handle receiving answer from remote peer
   const handleCallAnswered = useCallback(async (answer: RTCSessionDescriptionInit) => {
@@ -310,6 +326,28 @@ export function CallModal({
       delete (window as any).handleIceCandidate;
     };
   }, [handleCallAnswered, handleIceCandidate]);
+
+  // Cleanup when modal closes
+  useEffect(() => {
+    if (!open) {
+      // Stop all media tracks when modal closes
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach(track => {
+          track.stop();
+        });
+        localStreamRef.current = null;
+      }
+      if (remoteStreamRef.current) {
+        remoteStreamRef.current = null;
+      }
+      if (peerConnectionRef.current) {
+        peerConnectionRef.current.close();
+        peerConnectionRef.current = null;
+      }
+      // Clear debug logs
+      setDebugLogs([]);
+    }
+  }, [open]);
 
   const handleToggleMute = () => {
     if (localStreamRef.current) {
