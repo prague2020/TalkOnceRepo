@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { ConversationWithUser } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
+import { Users } from "lucide-react";
 
 interface ConversationListProps {
   conversations: ConversationWithUser[];
@@ -55,12 +56,22 @@ export function ConversationList({ conversations, selectedConversationId, onSele
             />
             <div className="flex-1 min-w-0 text-left">
               <div className="flex items-center justify-between mb-1">
-                <h3 className={cn(
-                  "font-semibold text-sm truncate",
-                  hasUnread ? "text-foreground" : "text-foreground"
-                )}>
-                  {displayName}
-                </h3>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {isGroup && (
+                    <Users className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                  )}
+                  <h3 className={cn(
+                    "font-semibold text-sm truncate",
+                    hasUnread ? "text-foreground" : "text-foreground"
+                  )}>
+                    {displayName}
+                  </h3>
+                  {isGroup && conversation.group?.members && (
+                    <span className="text-xs text-muted-foreground flex-shrink-0">
+                      ({conversation.group.members.length})
+                    </span>
+                  )}
+                </div>
                 {conversation.lastMessage && (
                   <span className="text-xs text-muted-foreground ml-2 flex-shrink-0">
                     {formatDistanceToNow(new Date(conversation.lastMessage.createdAt!), { addSuffix: true })}
