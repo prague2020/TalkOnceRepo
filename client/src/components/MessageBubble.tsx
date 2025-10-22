@@ -1,8 +1,9 @@
 import { cn } from "@/lib/utils";
 import type { MessageWithSender } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { encryptionService } from "@/lib/encryption";
 
 interface MessageBubbleProps {
   message: MessageWithSender;
@@ -11,6 +12,36 @@ interface MessageBubbleProps {
 
 export function MessageBubble({ message, isOwnMessage }: MessageBubbleProps) {
   const [imageModalOpen, setImageModalOpen] = useState(false);
+
+  // Decrypt message content if encrypted
+  const decryptedContent = useMemo(() => {
+    if (!message.content) return null;
+    
+    // Try to decrypt the message
+    const encryptionKeys = encryptionService.loadKeyPair();
+    if (!encryptionKeys) {
+      return message.content;
+    }
+
+    // If this is our own message, it's already decrypted
+    if (isOwnMessage) {
+      return message.content;
+    }
+
+    // Decrypt using sender's public key
+    if (message.sender.publicKey) {
+      try {
+        return encryptionService.decryptFromUser(message.content, message.sender.publicKey);
+      } catch (error) {
+        console.error("Decryption failed:", error);
+        // Return original if decryption fails (might be unencrypted message)
+        return message.content;
+      }
+    }
+
+    // No public key available, return as-is
+    return message.content;
+  }, [message.content, message.sender.publicKey, isOwnMessage]);
 
   return (
     <div
@@ -49,9 +80,9 @@ export function MessageBubble({ message, isOwnMessage }: MessageBubbleProps) {
             </Dialog>
           </>
         )}
-        {message.content && (
+        {decryptedContent && (
           <p className="text-[15px] leading-relaxed whitespace-pre-wrap break-words">
-            {message.content}
+            {decryptedContent}
           </p>
         )}
       </div>
