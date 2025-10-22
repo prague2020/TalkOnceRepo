@@ -10,6 +10,7 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash"),
   isAnonymous: boolean("is_anonymous").default(true).notNull(),
   avatarColor: text("avatar_color").notNull(),
+  publicKey: text("public_key"),
   lastSeen: timestamp("last_seen").defaultNow(),
   isOnline: boolean("is_online").default(false),
   createdAt: timestamp("created_at").defaultNow(),
@@ -95,6 +96,7 @@ export const insertUserSchema = createInsertSchema(users).omit({
   lastSeen: true,
   isOnline: true,
   passwordHash: true,
+  publicKey: true,
 });
 
 export const insertGroupSchema = createInsertSchema(groups).omit({
