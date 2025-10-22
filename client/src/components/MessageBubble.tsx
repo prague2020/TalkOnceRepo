@@ -4,6 +4,7 @@ import { formatDistanceToNow } from "date-fns";
 import { useState, useMemo } from "react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { encryptionService } from "@/lib/encryption";
+import { Lock } from "lucide-react";
 
 interface MessageBubbleProps {
   message: MessageWithSender;
@@ -13,34 +14,36 @@ interface MessageBubbleProps {
 export function MessageBubble({ message, isOwnMessage }: MessageBubbleProps) {
   const [imageModalOpen, setImageModalOpen] = useState(false);
 
-  // Decrypt message content if encrypted
-  const decryptedContent = useMemo(() => {
-    if (!message.content) return null;
+  // Decrypt message content if encrypted and track encryption status
+  const { decryptedContent, isEncrypted } = useMemo(() => {
+    if (!message.content) return { decryptedContent: null, isEncrypted: false };
     
     // Try to decrypt the message
     const encryptionKeys = encryptionService.loadKeyPair();
     if (!encryptionKeys) {
-      return message.content;
+      return { decryptedContent: message.content, isEncrypted: false };
     }
 
     // If this is our own message, it's already decrypted
     if (isOwnMessage) {
-      return message.content;
+      return { decryptedContent: message.content, isEncrypted: false };
     }
 
     // Decrypt using sender's public key
     if (message.sender.publicKey) {
       try {
-        return encryptionService.decryptFromUser(message.content, message.sender.publicKey);
+        const decrypted = encryptionService.decryptFromUser(message.content, message.sender.publicKey);
+        // Successfully decrypted - message was encrypted
+        return { decryptedContent: decrypted, isEncrypted: true };
       } catch (error) {
         console.error("Decryption failed:", error);
         // Return original if decryption fails (might be unencrypted message)
-        return message.content;
+        return { decryptedContent: message.content, isEncrypted: false };
       }
     }
 
     // No public key available, return as-is
-    return message.content;
+    return { decryptedContent: message.content, isEncrypted: false };
   }, [message.content, message.sender.publicKey, isOwnMessage]);
 
   return (
@@ -86,9 +89,17 @@ export function MessageBubble({ message, isOwnMessage }: MessageBubbleProps) {
           </p>
         )}
       </div>
-      <span className="text-xs text-muted-foreground mt-1 px-1">
-        {formatDistanceToNow(new Date(message.createdAt!), { addSuffix: true })}
-      </span>
+      <div className="flex items-center gap-2 mt-1 px-1">
+        {isEncrypted && (
+          <div className="flex items-center gap-1 text-xs text-muted-foreground" title="End-to-end encrypted">
+            <Lock className="w-3 h-3" />
+            <span>Encrypted</span>
+          </div>
+        )}
+        <span className="text-xs text-muted-foreground">
+          {formatDistanceToNow(new Date(message.createdAt!), { addSuffix: true })}
+        </span>
+      </div>
     </div>
   );
 }

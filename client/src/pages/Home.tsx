@@ -12,7 +12,7 @@ import { CreateGroupDialog } from "@/components/CreateGroupDialog";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle } from "lucide-react";
+import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock } from "lucide-react";
 import { getOrCreateAnonymousUser, clearAnonymousUser } from "@/lib/anonymousUser";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ConversationWithUser, MessageWithSender, User } from "@shared/schema";
@@ -402,7 +402,15 @@ export default function Home() {
                       isOnline={selectedConversation.otherUser.isOnline ?? false}
                     />
                     <div className="text-left">
-                      <h3 className="font-semibold">{selectedConversation.otherUser.displayName}</h3>
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-semibold">{selectedConversation.otherUser.displayName}</h3>
+                        {selectedConversation.otherUser.publicKey && encryptionService.loadKeyPair() && (
+                          <Badge variant="secondary" className="text-xs flex items-center gap-1" title="End-to-end encrypted">
+                            <Lock className="w-3 h-3" />
+                            E2EE
+                          </Badge>
+                        )}
+                      </div>
                       <p className="text-xs text-muted-foreground">
                         {selectedConversation.otherUser.isOnline ? "Online" : "Offline"}
                       </p>
