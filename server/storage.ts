@@ -12,6 +12,7 @@ export interface IStorage {
   createAuthUser(email: string | null, displayName: string, passwordHash: string, avatarColor: string): Promise<User>;
   getAllUsers(): Promise<User[]>;
   updateUserOnlineStatus(userId: string, isOnline: boolean): Promise<void>;
+  updateUserPublicKey(userId: string, publicKey: string): Promise<void>;
   getUserByLocalId(localId: string): Promise<User | undefined>;
   deleteUser(userId: string): Promise<void>;
   
@@ -67,6 +68,13 @@ export class DatabaseStorage implements IStorage {
     await db
       .update(users)
       .set({ isOnline, lastSeen: new Date() })
+      .where(eq(users.id, userId));
+  }
+
+  async updateUserPublicKey(userId: string, publicKey: string): Promise<void> {
+    await db
+      .update(users)
+      .set({ publicKey })
       .where(eq(users.id, userId));
   }
 

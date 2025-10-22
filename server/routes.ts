@@ -212,6 +212,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.patch("/api/users/:userId/public-key", async (req, res) => {
+    try {
+      const { userId } = req.params;
+      const { publicKey } = req.body;
+
+      if (!publicKey) {
+        return res.status(400).json({ error: "Public key is required" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      await storage.updateUserPublicKey(userId, publicKey);
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error updating public key:", error);
+      res.status(500).json({ error: "Failed to update public key" });
+    }
+  });
+
   app.get("/api/conversations", async (req, res) => {
     try {
       const headerUserId = req.headers["x-user-id"] as string;

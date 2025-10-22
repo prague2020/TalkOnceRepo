@@ -22,6 +22,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { encryptionService } from "@/lib/encryption";
 
 const signupSchema = z.object({
   username: z.string().min(3, "Username must be at least 3 characters"),
@@ -65,11 +66,21 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
     try {
       const user = await apiRequest("POST", "/api/auth/signup", values);
       
+      // Generate encryption key pair
+      const keyPair = encryptionService.generateKeyPair();
+      encryptionService.storeKeyPair(keyPair);
+      
+      // Send public key to server
+      const publicKeyBase64 = encryptionService.getPublicKeyBase64();
+      await apiRequest("PATCH", `/api/users/${user.id}/public-key`, { 
+        publicKey: publicKeyBase64 
+      });
+      
       localStorage.setItem("authUser", JSON.stringify(user));
       
       toast({
         title: "Account created!",
-        description: "Welcome to AnonChat",
+        description: "Welcome to AnonChat with end-to-end encryption",
       });
       
       onAuthSuccess(user);
@@ -89,6 +100,21 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
     setIsLoading(true);
     try {
       const user = await apiRequest("POST", "/api/auth/login", values);
+      
+      // Try to load existing key pair, or generate new one if doesn't exist
+      let keyPair = encryptionService.loadKeyPair();
+      
+      if (!keyPair || !user.publicKey) {
+        // Generate new encryption key pair
+        keyPair = encryptionService.generateKeyPair();
+        encryptionService.storeKeyPair(keyPair);
+        
+        // Send public key to server
+        const publicKeyBase64 = encryptionService.getPublicKeyBase64();
+        await apiRequest("PATCH", `/api/users/${user.id}/public-key`, { 
+          publicKey: publicKeyBase64 
+        });
+      }
       
       localStorage.setItem("authUser", JSON.stringify(user));
       
