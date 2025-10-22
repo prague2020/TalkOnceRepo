@@ -38,6 +38,7 @@ export function CallModal({
   );
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(false);
+  const [debugLogs, setDebugLogs] = useState<Array<{ time: string; type: 'log' | 'error'; message: string }>>([]);
   
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
@@ -46,27 +47,38 @@ export function CallModal({
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const iceCandidateQueueRef = useRef<RTCIceCandidate[]>([]);
 
+  // Debug logging helper
+  const addDebugLog = useCallback((message: string, type: 'log' | 'error' = 'log') => {
+    const time = new Date().toLocaleTimeString();
+    setDebugLogs(prev => [...prev.slice(-19), { time, type, message }]); // Keep last 20 logs
+    if (type === 'error') {
+      console.error(message);
+    } else {
+      console.log(message);
+    }
+  }, []);
+
   // Attach local stream when video element mounts or stream changes
   useEffect(() => {
     if (localStreamRef.current && localVideoRef.current && callType === "video") {
-      console.log("Attaching local stream to video element");
+      addDebugLog("Attaching local stream to video element");
       localVideoRef.current.srcObject = localStreamRef.current;
       localVideoRef.current.play().catch((err) => {
-        console.error("Error playing local video:", err);
+        addDebugLog(`Error playing local video: ${err}`, 'error');
       });
     }
-  }, [callStatus, callType]);
+  }, [callStatus, callType, addDebugLog]);
 
   // Attach remote stream when video element mounts or stream changes  
   useEffect(() => {
     if (remoteStreamRef.current && remoteVideoRef.current && callType === "video" && callStatus === "connected") {
-      console.log("Attaching remote stream to video element");
+      addDebugLog("Attaching remote stream to video element");
       remoteVideoRef.current.srcObject = remoteStreamRef.current;
       remoteVideoRef.current.play().catch((err) => {
-        console.error("Error playing remote video:", err);
+        addDebugLog(`Error playing remote video: ${err}`, 'error');
       });
     }
-  }, [callStatus, callType]);
+  }, [callStatus, callType, addDebugLog]);
 
   // Initialize media and peer connection
   useEffect(() => {
@@ -83,13 +95,13 @@ export function CallModal({
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
         localStreamRef.current = stream;
         
-        console.log("Media stream obtained:", stream);
+        addDebugLog(`Media stream obtained: ${stream.getTracks().length} tracks`);
 
         // Attach local stream to video element
         if (localVideoRef.current && callType === "video") {
           localVideoRef.current.srcObject = stream;
           await localVideoRef.current.play().catch((err) => {
-            console.error("Error playing local video:", err);
+            addDebugLog(`Error playing local video: ${err}`, 'error');
           });
         }
 
@@ -111,20 +123,20 @@ export function CallModal({
 
         // Handle incoming remote stream
         peerConnection.ontrack = (event) => {
-          console.log("Received remote track:", event.track.kind, event.streams.length);
+          addDebugLog(`Received remote track: ${event.track.kind}, streams: ${event.streams.length}`);
           
           // Store remote stream (ontrack fires for each track - audio and video)
           if (event.streams[0]) {
             if (!remoteStreamRef.current) {
-              console.log("Storing remote stream");
+              addDebugLog("Storing remote stream");
               remoteStreamRef.current = event.streams[0];
               
               // Attach to video element if available
               if (remoteVideoRef.current) {
-                console.log("Attaching remote stream to video element");
+                addDebugLog("Attaching remote stream to video element");
                 remoteVideoRef.current.srcObject = event.streams[0];
                 remoteVideoRef.current.play().catch((err) => {
-                  console.error("Error playing remote video:", err);
+                  addDebugLog(`Error playing remote video: ${err}`, 'error');
                 });
               }
               
@@ -136,7 +148,7 @@ export function CallModal({
         // Handle ICE candidates
         peerConnection.onicecandidate = (event) => {
           if (event.candidate) {
-            console.log("Sending ICE candidate");
+            addDebugLog("Sending ICE candidate");
             sendWebSocketMessage({
               type: "ice_candidate",
               recipientId: otherUser.id,
@@ -147,19 +159,20 @@ export function CallModal({
 
         // Monitor connection state
         peerConnection.onconnectionstatechange = () => {
-          console.log("Connection state:", peerConnection.connectionState);
+          addDebugLog(`Connection state: ${peerConnection.connectionState}`);
         };
 
         peerConnection.oniceconnectionstatechange = () => {
-          console.log("ICE connection state:", peerConnection.iceConnectionState);
+          addDebugLog(`ICE connection state: ${peerConnection.iceConnectionState}`);
         };
 
         // If outgoing call, create and send offer
         if (isOutgoing) {
-          console.log("Creating offer...");
+          addDebugLog("Creating offer...");
           const offer = await peerConnection.createOffer();
           await peerConnection.setLocalDescription(offer);
           
+          addDebugLog("Sending offer to recipient");
           sendWebSocketMessage({
             type: "call_offer",
             recipientId: otherUser.id,
@@ -172,7 +185,7 @@ export function CallModal({
         // For incoming call, just initialize media and wait for user to accept
 
       } catch (error) {
-        console.error("Error accessing media devices:", error);
+        addDebugLog(`Error accessing media devices: ${error}`, 'error');
         alert("Failed to access camera/microphone. Please grant permissions and try again.");
         onClose();
       }
@@ -191,14 +204,14 @@ export function CallModal({
       localStreamRef.current = null;
       remoteStreamRef.current = null;
     };
-  }, [open, callType, isOutgoing, otherUser.id, currentUser, sendWebSocketMessage, incomingOffer]);
+  }, [open, callType, isOutgoing, otherUser.id, currentUser, sendWebSocketMessage, incomingOffer, addDebugLog]);
 
   // Handle accepting incoming call
   const handleAcceptCall = useCallback(async () => {
     if (!peerConnectionRef.current || !incomingOffer) return;
 
     try {
-      console.log("Accepting call - setting remote description");
+      addDebugLog("Accepting call - setting remote description");
       await peerConnectionRef.current.setRemoteDescription(new RTCSessionDescription(incomingOffer));
       
       // Process any queued ICE candidates
@@ -209,10 +222,11 @@ export function CallModal({
         }
       }
       
-      console.log("Creating answer...");
+      addDebugLog("Creating answer...");
       const answer = await peerConnectionRef.current.createAnswer();
       await peerConnectionRef.current.setLocalDescription(answer);
       
+      addDebugLog("Sending answer to caller");
       sendWebSocketMessage({
         type: "call_answer",
         callerId: otherUser.id,
@@ -221,9 +235,9 @@ export function CallModal({
       
       setCallStatus("connected");
     } catch (error) {
-      console.error("Error accepting call:", error);
+      addDebugLog(`Error accepting call: ${error}`, 'error');
     }
-  }, [otherUser.id, sendWebSocketMessage, incomingOffer]);
+  }, [otherUser.id, sendWebSocketMessage, incomingOffer, addDebugLog]);
 
   // Handle rejecting incoming call
   const handleRejectCall = useCallback(() => {
@@ -249,10 +263,11 @@ export function CallModal({
     if (!peerConnectionRef.current) return;
     
     try {
-      console.log("Received answer, setting remote description");
+      addDebugLog("Received answer, setting remote description");
       await peerConnectionRef.current.setRemoteDescription(new RTCSessionDescription(answer));
       
       // Process any queued ICE candidates
+      addDebugLog(`Processing ${iceCandidateQueueRef.current.length} queued ICE candidates`);
       while (iceCandidateQueueRef.current.length > 0) {
         const candidate = iceCandidateQueueRef.current.shift();
         if (candidate) {
@@ -262,9 +277,9 @@ export function CallModal({
       
       setCallStatus("connected");
     } catch (error) {
-      console.error("Error handling answer:", error);
+      addDebugLog(`Error handling answer: ${error}`, 'error');
     }
-  }, []);
+  }, [addDebugLog]);
 
   // Handle receiving ICE candidate from remote peer
   const handleIceCandidate = useCallback(async (candidate: RTCIceCandidateInit) => {
@@ -273,15 +288,17 @@ export function CallModal({
     try {
       // If we have a remote description, add the candidate immediately
       if (peerConnectionRef.current.remoteDescription) {
+        addDebugLog("Adding ICE candidate");
         await peerConnectionRef.current.addIceCandidate(new RTCIceCandidate(candidate));
       } else {
         // Queue the candidate until we have a remote description
+        addDebugLog("Queueing ICE candidate (no remote description yet)");
         iceCandidateQueueRef.current.push(new RTCIceCandidate(candidate));
       }
     } catch (error) {
-      console.error("Error adding ICE candidate:", error);
+      addDebugLog(`Error adding ICE candidate: ${error}`, 'error');
     }
-  }, []);
+  }, [addDebugLog]);
 
   // Expose handlers for parent component to call
   useEffect(() => {
@@ -475,6 +492,22 @@ export function CallModal({
               </div>
             </div>
           )}
+        </div>
+
+        {/* Debug Panel */}
+        <div className="border-t border-border mt-4 pt-2">
+          <div className="text-xs font-semibold mb-1 text-muted-foreground">Debug Log:</div>
+          <div className="bg-black/50 rounded p-2 h-32 overflow-y-auto font-mono text-xs space-y-0.5" data-testid="debug-panel">
+            {debugLogs.length === 0 ? (
+              <div className="text-muted-foreground">Waiting for events...</div>
+            ) : (
+              debugLogs.map((log, index) => (
+                <div key={index} className={log.type === 'error' ? 'text-red-400' : 'text-green-400'}>
+                  <span className="text-gray-500">[{log.time}]</span> {log.message}
+                </div>
+              ))
+            )}
+          </div>
         </div>
       </DialogContent>
     </Dialog>
