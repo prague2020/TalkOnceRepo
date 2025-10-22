@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChatArea } from "@/components/ChatArea";
 import { UserProfilePanel } from "@/components/UserProfilePanel";
 import { FriendsPanel } from "@/components/FriendsPanel";
+import { ConversationList } from "@/components/ConversationList";
 import { AuthModal } from "@/components/AuthModal";
 import { CallModal } from "@/components/CallModal";
 import { WalletPanel } from "@/components/WalletPanel";
@@ -10,7 +11,8 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { CreateGroupDialog } from "@/components/CreateGroupDialog";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
-import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle } from "lucide-react";
 import { getOrCreateAnonymousUser, clearAnonymousUser } from "@/lib/anonymousUser";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ConversationWithUser, MessageWithSender, User } from "@shared/schema";
@@ -300,9 +302,31 @@ export default function Home() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-hidden">
-        <FriendsPanel currentUserId={currentUser.id} onSelectFriend={handleSelectFriend} />
-      </div>
+      <Tabs defaultValue="conversations" className="flex-1 flex flex-col overflow-hidden">
+        <TabsList className="mx-4 mt-2 grid w-auto grid-cols-2">
+          <TabsTrigger value="conversations" className="gap-2" data-testid="tab-conversations">
+            <MessageSquare className="h-4 w-4" />
+            Chats
+          </TabsTrigger>
+          <TabsTrigger value="friends" className="gap-2" data-testid="tab-friends">
+            <UserCircle className="h-4 w-4" />
+            Friends
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="conversations" className="flex-1 overflow-hidden mt-0">
+          <ConversationList
+            conversations={conversations}
+            selectedConversationId={selectedConversationId ?? undefined}
+            onSelectConversation={(id) => {
+              setSelectedConversationId(id);
+              setIsMobileSidebarOpen(false);
+            }}
+          />
+        </TabsContent>
+        <TabsContent value="friends" className="flex-1 overflow-hidden mt-0">
+          <FriendsPanel currentUserId={currentUser.id} onSelectFriend={handleSelectFriend} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 
