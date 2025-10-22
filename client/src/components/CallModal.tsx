@@ -111,22 +111,25 @@ export function CallModal({
 
         // Handle incoming remote stream
         peerConnection.ontrack = (event) => {
-          console.log("Received remote track:", event.track);
+          console.log("Received remote track:", event.track.kind, event.streams.length);
           
-          // Store and attach remote stream (ontrack fires for each track - audio and video)
-          if (event.streams[0] && !remoteStreamRef.current) {
-            console.log("Storing and attaching remote stream");
-            remoteStreamRef.current = event.streams[0];
-            
-            // Attach to video element if available
-            if (remoteVideoRef.current) {
-              remoteVideoRef.current.srcObject = event.streams[0];
-              remoteVideoRef.current.play().catch((err) => {
-                console.error("Error playing remote video:", err);
-              });
+          // Store remote stream (ontrack fires for each track - audio and video)
+          if (event.streams[0]) {
+            if (!remoteStreamRef.current) {
+              console.log("Storing remote stream");
+              remoteStreamRef.current = event.streams[0];
+              
+              // Attach to video element if available
+              if (remoteVideoRef.current) {
+                console.log("Attaching remote stream to video element");
+                remoteVideoRef.current.srcObject = event.streams[0];
+                remoteVideoRef.current.play().catch((err) => {
+                  console.error("Error playing remote video:", err);
+                });
+              }
+              
+              setCallStatus("connected");
             }
-            
-            setCallStatus("connected");
           }
         };
 
@@ -140,6 +143,15 @@ export function CallModal({
               candidate: event.candidate,
             });
           }
+        };
+
+        // Monitor connection state
+        peerConnection.onconnectionstatechange = () => {
+          console.log("Connection state:", peerConnection.connectionState);
+        };
+
+        peerConnection.oniceconnectionstatechange = () => {
+          console.log("ICE connection state:", peerConnection.iceConnectionState);
         };
 
         // If outgoing call, create and send offer
