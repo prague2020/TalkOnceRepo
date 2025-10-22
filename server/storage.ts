@@ -154,11 +154,19 @@ export class DatabaseStorage implements IStorage {
       .from(conversations)
       .where(or(eq(conversations.user1Id, userId), eq(conversations.user2Id, userId)));
 
-    const conversationsWithUsers = await Promise.all(
-      userConvos.map(async (convo) => {
-        const otherUserId = convo.user1Id === userId ? convo.user2Id : convo.user1Id;
-        const otherUser = await this.getUser(otherUserId);
+    const groupConvos = await db
+      .select()
+      .from(conversations)
+      .innerJoin(groupMembers, eq(conversations.groupId, groupMembers.groupId))
+      .where(and(
+        eq(groupMembers.userId, userId),
+        eq(conversations.isGroup, true)
+      ));
 
+    const allConvos = [...userConvos, ...groupConvos.map(gc => gc.conversations)];
+
+    const conversationsWithData = await Promise.all(
+      allConvos.map(async (convo) => {
         const lastMessageResult = await db
           .select()
           .from(messages)
@@ -166,27 +174,50 @@ export class DatabaseStorage implements IStorage {
           .orderBy(desc(messages.createdAt))
           .limit(1);
 
-        const unreadMessages = await db
-          .select()
-          .from(messages)
-          .where(
-            and(
-              eq(messages.conversationId, convo.id),
-              eq(messages.isRead, false),
-              eq(messages.senderId, otherUserId)
-            )
-          );
+        if (convo.isGroup && convo.groupId) {
+          const group = await this.getGroup(convo.groupId);
+          const unreadMessages = await db
+            .select()
+            .from(messages)
+            .where(
+              and(
+                eq(messages.conversationId, convo.id),
+                eq(messages.isRead, false)
+              )
+            );
 
-        return {
-          ...convo,
-          otherUser: otherUser!,
-          lastMessage: lastMessageResult[0],
-          unreadCount: unreadMessages.length,
-        };
+          return {
+            ...convo,
+            group,
+            lastMessage: lastMessageResult[0],
+            unreadCount: unreadMessages.length,
+          };
+        } else {
+          const otherUserId = convo.user1Id === userId ? convo.user2Id : convo.user1Id;
+          const otherUser = otherUserId ? await this.getUser(otherUserId) : undefined;
+
+          const unreadMessages = await db
+            .select()
+            .from(messages)
+            .where(
+              and(
+                eq(messages.conversationId, convo.id),
+                eq(messages.isRead, false),
+                eq(messages.senderId, otherUserId || '')
+              )
+            );
+
+          return {
+            ...convo,
+            otherUser,
+            lastMessage: lastMessageResult[0],
+            unreadCount: unreadMessages.length,
+          };
+        }
       })
     );
 
-    return conversationsWithUsers.sort((a, b) => {
+    return conversationsWithData.sort((a, b) => {
       const aTime = a.lastMessage?.createdAt || a.createdAt;
       const bTime = b.lastMessage?.createdAt || b.createdAt;
       return new Date(bTime!).getTime() - new Date(aTime!).getTime();

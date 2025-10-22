@@ -566,6 +566,136 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Group routes
+  app.post("/api/groups", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { name, description, memberIds, avatarColor } = req.body;
+      
+      if (!name || !memberIds || !Array.isArray(memberIds)) {
+        return res.status(400).json({ error: "Invalid group data" });
+      }
+
+      const group = await storage.createGroup({
+        name,
+        description: description || null,
+        creatorId: currentUserId,
+        avatarColor: avatarColor || "220 90% 56%",
+      });
+
+      await storage.addGroupMember({
+        groupId: group.id,
+        userId: currentUserId,
+        isAdmin: true,
+      });
+
+      for (const memberId of memberIds) {
+        if (memberId !== currentUserId) {
+          await storage.addGroupMember({
+            groupId: group.id,
+            userId: memberId,
+            isAdmin: false,
+          });
+        }
+      }
+
+      const conversation = await storage.createConversation({
+        user1Id: null,
+        user2Id: null,
+        isGroup: true,
+        groupId: group.id,
+      });
+
+      res.json({ group, conversationId: conversation.id });
+    } catch (error) {
+      console.error("Error creating group:", error);
+      res.status(500).json({ error: "Failed to create group" });
+    }
+  });
+
+  app.get("/api/groups/:groupId", async (req, res) => {
+    try {
+      const { groupId } = req.params;
+      const group = await storage.getGroup(groupId);
+      
+      if (!group) {
+        return res.status(404).json({ error: "Group not found" });
+      }
+
+      res.json(group);
+    } catch (error) {
+      console.error("Error fetching group:", error);
+      res.status(500).json({ error: "Failed to fetch group" });
+    }
+  });
+
+  app.get("/api/groups", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const groups = await storage.getUserGroups(userId);
+      res.json(groups);
+    } catch (error) {
+      console.error("Error fetching groups:", error);
+      res.status(500).json({ error: "Failed to fetch groups" });
+    }
+  });
+
+  app.post("/api/groups/:groupId/members", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { groupId } = req.params;
+      const { userId } = req.body;
+
+      if (!userId) {
+        return res.status(400).json({ error: "User ID required" });
+      }
+
+      const member = await storage.addGroupMember({
+        groupId,
+        userId,
+        isAdmin: false,
+      });
+
+      res.json(member);
+    } catch (error) {
+      console.error("Error adding group member:", error);
+      res.status(500).json({ error: "Failed to add group member" });
+    }
+  });
+
+  app.delete("/api/groups/:groupId/members/:userId", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { groupId, userId } = req.params;
+
+      await storage.removeGroupMember(groupId, userId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error removing group member:", error);
+      res.status(500).json({ error: "Failed to remove group member" });
+    }
+  });
+
   // Admin: Get database status
   app.get("/api/admin/db-status", async (_req, res) => {
     try {
