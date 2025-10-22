@@ -295,8 +295,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
             wsService.notifyNewMessage(conversation.id, currentUserId, recipientId, message);
           }
         }
+      } else if (conversation && conversation.isGroup && conversation.groupId) {
+        // For group conversations
+        const members = await storage.getGroupMembers(conversation.groupId);
+        const memberIds = members.map(m => m.id);
+        wsService.notifyGroupMessage(conversation.id, currentUserId, memberIds, message);
       }
-      // TODO: Handle group message notifications
 
       res.json(message);
     } catch (error) {

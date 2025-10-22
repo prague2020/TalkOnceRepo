@@ -126,6 +126,19 @@ class WebSocketService {
       message,
     });
   }
+
+  notifyGroupMessage(conversationId: string, senderId: string, memberIds: string[], message: any) {
+    memberIds.forEach(memberId => {
+      if (memberId !== senderId) {
+        this.sendToUser(memberId, {
+          type: "new_message",
+          conversationId,
+          senderId,
+          message,
+        });
+      }
+    });
+  }
 }
 
 export const wsService = new WebSocketService();
