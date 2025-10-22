@@ -110,14 +110,19 @@ export function CallModal({
           iceServers: [
             { urls: "stun:stun.l.google.com:19302" },
             { urls: "stun:stun1.l.google.com:19302" },
+            { urls: "stun:stun2.l.google.com:19302" },
           ],
+          iceCandidatePoolSize: 10,
         };
 
         const peerConnection = new RTCPeerConnection(configuration);
         peerConnectionRef.current = peerConnection;
+        
+        addDebugLog("Peer connection created");
 
         // Add local stream tracks to peer connection
         stream.getTracks().forEach((track) => {
+          addDebugLog(`Adding local ${track.kind} track to peer connection`);
           peerConnection.addTrack(track, stream);
         });
 
@@ -127,20 +132,25 @@ export function CallModal({
           
           // Store remote stream (ontrack fires for each track - audio and video)
           if (event.streams[0]) {
+            const stream = event.streams[0];
+            
             if (!remoteStreamRef.current) {
-              addDebugLog("Storing remote stream");
-              remoteStreamRef.current = event.streams[0];
-              
-              // Attach to video element if available
-              if (remoteVideoRef.current) {
-                addDebugLog("Attaching remote stream to video element");
-                remoteVideoRef.current.srcObject = event.streams[0];
-                remoteVideoRef.current.play().catch((err) => {
-                  addDebugLog(`Error playing remote video: ${err}`, 'error');
-                });
-              }
-              
+              addDebugLog(`Storing remote stream with ${stream.getTracks().length} tracks`);
+              remoteStreamRef.current = stream;
               setCallStatus("connected");
+            } else if (remoteStreamRef.current !== stream) {
+              // Update if it's a different stream
+              addDebugLog("Updating remote stream");
+              remoteStreamRef.current = stream;
+            }
+            
+            // Always attach stream to video element when we get a track
+            if (remoteVideoRef.current && callType === "video") {
+              addDebugLog("Attaching/updating remote stream to video element");
+              remoteVideoRef.current.srcObject = remoteStreamRef.current;
+              remoteVideoRef.current.play().catch((err) => {
+                addDebugLog(`Error playing remote video: ${err}`, 'error');
+              });
             }
           }
         };
@@ -160,10 +170,24 @@ export function CallModal({
         // Monitor connection state
         peerConnection.onconnectionstatechange = () => {
           addDebugLog(`Connection state: ${peerConnection.connectionState}`);
+          if (peerConnection.connectionState === 'failed') {
+            addDebugLog('Connection failed - network issue', 'error');
+          }
         };
 
         peerConnection.oniceconnectionstatechange = () => {
           addDebugLog(`ICE connection state: ${peerConnection.iceConnectionState}`);
+          if (peerConnection.iceConnectionState === 'failed') {
+            addDebugLog('ICE connection failed - trying to reconnect', 'error');
+          } else if (peerConnection.iceConnectionState === 'disconnected') {
+            addDebugLog('ICE connection disconnected', 'error');
+          } else if (peerConnection.iceConnectionState === 'connected') {
+            addDebugLog('ICE connection established successfully');
+          }
+        };
+
+        peerConnection.onicegatheringstatechange = () => {
+          addDebugLog(`ICE gathering state: ${peerConnection.iceGatheringState}`);
         };
 
         // If outgoing call, create and send offer
