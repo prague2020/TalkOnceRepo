@@ -45,29 +45,31 @@ export function CallModal({
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const iceCandidateQueueRef = useRef<RTCIceCandidate[]>([]);
-  const remoteStreamSetRef = useRef<boolean>(false);
 
-  // Attach local stream to video element whenever it mounts
+  // Ensure video elements always have the correct streams attached
   useEffect(() => {
+    // Attach local stream
     if (localStreamRef.current && localVideoRef.current && callType === "video") {
-      console.log("Attaching local stream to video element");
-      localVideoRef.current.srcObject = localStreamRef.current;
-      localVideoRef.current.play().catch((err) => {
-        console.error("Error playing local video:", err);
-      });
+      if (localVideoRef.current.srcObject !== localStreamRef.current) {
+        console.log("Attaching local stream to video element");
+        localVideoRef.current.srcObject = localStreamRef.current;
+        localVideoRef.current.play().catch((err) => {
+          console.error("Error playing local video:", err);
+        });
+      }
     }
-  }, [callStatus, callType]);
 
-  // Attach remote stream to video element whenever it mounts
-  useEffect(() => {
+    // Attach remote stream
     if (remoteStreamRef.current && remoteVideoRef.current && callType === "video" && callStatus === "connected") {
-      console.log("Attaching remote stream to video element");
-      remoteVideoRef.current.srcObject = remoteStreamRef.current;
-      remoteVideoRef.current.play().catch((err) => {
-        console.error("Error playing remote video:", err);
-      });
+      if (remoteVideoRef.current.srcObject !== remoteStreamRef.current) {
+        console.log("Attaching remote stream to video element");
+        remoteVideoRef.current.srcObject = remoteStreamRef.current;
+        remoteVideoRef.current.play().catch((err) => {
+          console.error("Error playing remote video:", err);
+        });
+      }
     }
-  }, [callStatus, callType]);
+  });
 
   // Initialize media and peer connection
   useEffect(() => {
@@ -116,11 +118,10 @@ export function CallModal({
             streams: event.streams.length
           });
           
-          // Store remote stream and set call status (ontrack fires for each track - audio and video)
-          if (event.streams[0] && !remoteStreamSetRef.current) {
+          // Store remote stream (ontrack fires for each track - audio and video)
+          if (event.streams[0] && !remoteStreamRef.current) {
             console.log("Storing remote stream");
             remoteStreamRef.current = event.streams[0];
-            remoteStreamSetRef.current = true;
             setCallStatus("connected");
           }
         };
@@ -183,8 +184,8 @@ export function CallModal({
       if (peerConnectionRef.current) {
         peerConnectionRef.current.close();
       }
+      localStreamRef.current = null;
       remoteStreamRef.current = null;
-      remoteStreamSetRef.current = false;
     };
   }, [open, callType, isOutgoing, otherUser.id, currentUser, sendWebSocketMessage, incomingOffer]);
 
