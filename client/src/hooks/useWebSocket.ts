@@ -27,12 +27,16 @@ export function useWebSocket({ userId, onMessage }: UseWebSocketOptions) {
 
     const connect = () => {
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      const wsUrl = `${protocol}//${window.location.host}/ws`;
+      console.log(`[WebSocket] Connecting to: ${wsUrl}`);
+      
+      const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
       ws.onopen = () => {
-        console.log("WebSocket connected");
+        console.log(`[WebSocket] Connected successfully to ${wsUrl}`);
         // Authenticate
+        console.log(`[WebSocket] Authenticating with userId: ${userId}`);
         ws.send(JSON.stringify({ type: "auth", userId }));
       };
 
@@ -46,14 +50,14 @@ export function useWebSocket({ userId, onMessage }: UseWebSocketOptions) {
       };
 
       ws.onerror = (error) => {
-        console.error("WebSocket error:", error);
+        console.error(`[WebSocket] Connection error for ${wsUrl}:`, error);
       };
 
-      ws.onclose = () => {
-        console.log("WebSocket disconnected");
+      ws.onclose = (event) => {
+        console.log(`[WebSocket] Disconnected (code: ${event.code}, reason: ${event.reason})`);
         // Attempt to reconnect after 3 seconds
         reconnectTimeoutRef.current = setTimeout(() => {
-          console.log("Attempting to reconnect WebSocket...");
+          console.log("[WebSocket] Attempting to reconnect...");
           connect();
         }, 3000);
       };

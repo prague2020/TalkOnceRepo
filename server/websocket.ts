@@ -22,7 +22,7 @@ class WebSocketService {
 
           if (message.type === "auth" && message.userId) {
             clientId = message.userId;
-            this.clients.set(clientId, { ws, userId: message.userId });
+            this.clients.set(message.userId, { ws, userId: message.userId });
             console.log(`[WebSocket] User authenticated: ${message.userId}, total clients: ${this.clients.size}`);
             
             this.broadcast({
