@@ -43,8 +43,31 @@ export function CallModal({
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  const remoteStreamRef = useRef<MediaStream | null>(null);
   const iceCandidateQueueRef = useRef<RTCIceCandidate[]>([]);
   const remoteStreamSetRef = useRef<boolean>(false);
+
+  // Attach local stream to video element whenever it mounts
+  useEffect(() => {
+    if (localStreamRef.current && localVideoRef.current && callType === "video") {
+      console.log("Attaching local stream to video element");
+      localVideoRef.current.srcObject = localStreamRef.current;
+      localVideoRef.current.play().catch((err) => {
+        console.error("Error playing local video:", err);
+      });
+    }
+  }, [callStatus, callType]);
+
+  // Attach remote stream to video element whenever it mounts
+  useEffect(() => {
+    if (remoteStreamRef.current && remoteVideoRef.current && callType === "video" && callStatus === "connected") {
+      console.log("Attaching remote stream to video element");
+      remoteVideoRef.current.srcObject = remoteStreamRef.current;
+      remoteVideoRef.current.play().catch((err) => {
+        console.error("Error playing remote video:", err);
+      });
+    }
+  }, [callStatus, callType]);
 
   // Initialize media and peer connection
   useEffect(() => {
@@ -67,14 +90,6 @@ export function CallModal({
           videoEnabled: stream.getVideoTracks()[0]?.enabled,
           videoReadyState: stream.getVideoTracks()[0]?.readyState
         });
-
-        // Attach local video stream to video element immediately
-        if (localVideoRef.current && callType === "video") {
-          localVideoRef.current.srcObject = stream;
-          localVideoRef.current.play().catch((err) => {
-            console.error("Error playing local video:", err);
-          });
-        }
 
         // Initialize WebRTC peer connection
         const configuration: RTCConfiguration = {
@@ -101,21 +116,11 @@ export function CallModal({
             streams: event.streams.length
           });
           
-          // Only set srcObject once (ontrack fires for each track - audio and video)
-          if (remoteVideoRef.current && event.streams[0] && !remoteStreamSetRef.current) {
-            console.log("Setting remote video srcObject");
-            remoteVideoRef.current.srcObject = event.streams[0];
+          // Store remote stream and set call status (ontrack fires for each track - audio and video)
+          if (event.streams[0] && !remoteStreamSetRef.current) {
+            console.log("Storing remote stream");
+            remoteStreamRef.current = event.streams[0];
             remoteStreamSetRef.current = true;
-            
-            // Play the video after a brief delay to ensure stream is ready
-            setTimeout(() => {
-              if (remoteVideoRef.current) {
-                remoteVideoRef.current.play().catch((err) => {
-                  console.error("Error playing remote video:", err);
-                });
-              }
-            }, 100);
-            
             setCallStatus("connected");
           }
         };
@@ -178,6 +183,7 @@ export function CallModal({
       if (peerConnectionRef.current) {
         peerConnectionRef.current.close();
       }
+      remoteStreamRef.current = null;
       remoteStreamSetRef.current = false;
     };
   }, [open, callType, isOutgoing, otherUser.id, currentUser, sendWebSocketMessage, incomingOffer]);
