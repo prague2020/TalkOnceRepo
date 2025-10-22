@@ -20,6 +20,7 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useWebSocket, WebSocketMessage } from "@/hooks/useWebSocket";
+import { encryptionService } from "@/lib/encryption";
 
 // Extend Window interface for WebRTC callback handlers
 declare global {
@@ -209,10 +210,31 @@ export default function Home() {
     if (!selectedConversationId || (!content && !imageUrl)) return;
 
     try {
+      let encryptedContent = content;
+      
+      // Encrypt message content if it exists and we have encryption keys
+      if (content && selectedConversation) {
+        const encryptionKeys = encryptionService.loadKeyPair();
+        
+        if (encryptionKeys) {
+          // For one-on-one chats, encrypt using the other user's public key
+          if (!selectedConversation.isGroup && selectedConversation.otherUser?.publicKey) {
+            try {
+              encryptedContent = encryptionService.encryptForUser(content, selectedConversation.otherUser.publicKey);
+            } catch (error) {
+              console.error("Encryption failed:", error);
+              // Fall back to unencrypted if encryption fails
+            }
+          }
+          // For group chats, encrypt with a group key (future enhancement)
+          // For now, group messages remain unencrypted
+        }
+      }
+
       await apiRequest("POST", "/api/messages", {
         conversationId: selectedConversationId,
         senderId: currentUser?.id,
-        content: content || null,
+        content: encryptedContent || null,
         imageUrl: imageUrl || null,
       });
 
