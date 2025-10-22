@@ -27,6 +27,15 @@ export function ConversationList({ conversations, selectedConversationId, onSele
       {conversations.map((conversation) => {
         const isActive = selectedConversationId === conversation.id;
         const hasUnread = conversation.unreadCount > 0;
+        const isGroup = conversation.isGroup && conversation.group;
+        
+        const displayName = isGroup 
+          ? conversation.group!.name 
+          : conversation.otherUser?.displayName || "Unknown";
+        const avatarColor = isGroup 
+          ? conversation.group!.avatarColor 
+          : conversation.otherUser?.avatarColor || "220 90% 56%";
+        const isOnline = isGroup ? false : (conversation.otherUser?.isOnline ?? false);
 
         return (
           <button
@@ -39,10 +48,10 @@ export function ConversationList({ conversations, selectedConversationId, onSele
             )}
           >
             <UserAvatar
-              displayName={conversation.otherUser.displayName}
-              avatarColor={conversation.otherUser.avatarColor}
+              displayName={displayName}
+              avatarColor={avatarColor}
               size="sm"
-              isOnline={conversation.otherUser.isOnline}
+              isOnline={isOnline}
             />
             <div className="flex-1 min-w-0 text-left">
               <div className="flex items-center justify-between mb-1">
@@ -50,7 +59,7 @@ export function ConversationList({ conversations, selectedConversationId, onSele
                   "font-semibold text-sm truncate",
                   hasUnread ? "text-foreground" : "text-foreground"
                 )}>
-                  {conversation.otherUser.displayName}
+                  {displayName}
                 </h3>
                 {conversation.lastMessage && (
                   <span className="text-xs text-muted-foreground ml-2 flex-shrink-0">

@@ -7,9 +7,10 @@ import { AuthModal } from "@/components/AuthModal";
 import { CallModal } from "@/components/CallModal";
 import { WalletPanel } from "@/components/WalletPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { CreateGroupDialog } from "@/components/CreateGroupDialog";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
-import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet } from "lucide-react";
+import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users } from "lucide-react";
 import { getOrCreateAnonymousUser, clearAnonymousUser } from "@/lib/anonymousUser";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ConversationWithUser, MessageWithSender, User } from "@shared/schema";
@@ -45,6 +46,7 @@ export default function Home() {
     isOutgoing: true,
   });
   const [isWalletOpen, setIsWalletOpen] = useState(false);
+  const [isCreateGroupOpen, setIsCreateGroupOpen] = useState(false);
   const { toast } = useToast();
 
   // WebSocket message handler
@@ -272,6 +274,14 @@ export default function Home() {
           <Button
             variant="ghost"
             size="icon"
+            onClick={() => setIsCreateGroupOpen(true)}
+            data-testid="button-create-group"
+          >
+            <Users className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={() => setIsWalletOpen(true)}
             data-testid="button-wallet"
           >
@@ -318,69 +328,90 @@ export default function Home() {
                   </SheetContent>
                 </Sheet>
                 
-                <button
-                  onClick={() => setSelectedUserProfile(selectedConversation.otherUser)}
-                  className="flex items-center gap-3 hover-elevate p-2 rounded-lg -ml-2"
-                  data-testid="button-open-profile"
-                >
-                  <UserAvatar
-                    displayName={selectedConversation.otherUser.displayName}
-                    avatarColor={selectedConversation.otherUser.avatarColor}
-                    size="sm"
-                    isOnline={selectedConversation.otherUser.isOnline ?? false}
-                  />
-                  <div className="text-left">
-                    <h3 className="font-semibold">{selectedConversation.otherUser.displayName}</h3>
-                    <p className="text-xs text-muted-foreground">
-                      {selectedConversation.otherUser.isOnline ? "Online" : "Offline"}
-                    </p>
+                {selectedConversation.isGroup && selectedConversation.group ? (
+                  <div className="flex items-center gap-3 p-2 -ml-2">
+                    <UserAvatar
+                      displayName={selectedConversation.group.name}
+                      avatarColor={selectedConversation.group.avatarColor}
+                      size="sm"
+                      isOnline={false}
+                    />
+                    <div className="text-left">
+                      <h3 className="font-semibold">{selectedConversation.group.name}</h3>
+                      <p className="text-xs text-muted-foreground">
+                        {selectedConversation.group.members.length} members
+                      </p>
+                    </div>
                   </div>
-                </button>
+                ) : selectedConversation.otherUser ? (
+                  <button
+                    onClick={() => setSelectedUserProfile(selectedConversation.otherUser!)}
+                    className="flex items-center gap-3 hover-elevate p-2 rounded-lg -ml-2"
+                    data-testid="button-open-profile"
+                  >
+                    <UserAvatar
+                      displayName={selectedConversation.otherUser.displayName}
+                      avatarColor={selectedConversation.otherUser.avatarColor}
+                      size="sm"
+                      isOnline={selectedConversation.otherUser.isOnline ?? false}
+                    />
+                    <div className="text-left">
+                      <h3 className="font-semibold">{selectedConversation.otherUser.displayName}</h3>
+                      <p className="text-xs text-muted-foreground">
+                        {selectedConversation.otherUser.isOnline ? "Online" : "Offline"}
+                      </p>
+                    </div>
+                  </button>
+                ) : null}
               </div>
 
               <div className="flex items-center gap-2">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setCallState({
-                    open: true,
-                    type: "voice",
-                    otherUser: {
-                      id: selectedConversation.otherUser.id,
-                      displayName: selectedConversation.otherUser.displayName,
-                      avatarColor: selectedConversation.otherUser.avatarColor,
-                    },
-                    isOutgoing: true,
-                  })}
-                  data-testid="button-voice-call"
-                >
-                  <Phone className="h-5 w-5" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setCallState({
-                    open: true,
-                    type: "video",
-                    otherUser: {
-                      id: selectedConversation.otherUser.id,
-                      displayName: selectedConversation.otherUser.displayName,
-                      avatarColor: selectedConversation.otherUser.avatarColor,
-                    },
-                    isOutgoing: true,
-                  })}
-                  data-testid="button-video-call"
-                >
-                  <Video className="h-5 w-5" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => toast({ title: "Send payment", description: "Payment feature coming soon!" })}
-                  data-testid="button-send-payment"
-                >
-                  <DollarSign className="h-5 w-5" />
-                </Button>
+                {!selectedConversation.isGroup && selectedConversation.otherUser && (
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setCallState({
+                        open: true,
+                        type: "voice",
+                        otherUser: {
+                          id: selectedConversation.otherUser!.id,
+                          displayName: selectedConversation.otherUser!.displayName,
+                          avatarColor: selectedConversation.otherUser!.avatarColor,
+                        },
+                        isOutgoing: true,
+                      })}
+                      data-testid="button-voice-call"
+                    >
+                      <Phone className="h-5 w-5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setCallState({
+                        open: true,
+                        type: "video",
+                        otherUser: {
+                          id: selectedConversation.otherUser!.id,
+                          displayName: selectedConversation.otherUser!.displayName,
+                          avatarColor: selectedConversation.otherUser!.avatarColor,
+                        },
+                        isOutgoing: true,
+                      })}
+                      data-testid="button-video-call"
+                    >
+                      <Video className="h-5 w-5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => toast({ title: "Send payment", description: "Payment feature coming soon!" })}
+                      data-testid="button-send-payment"
+                    >
+                      <DollarSign className="h-5 w-5" />
+                    </Button>
+                  </>
+                )}
               </div>
             </div>
 
@@ -388,7 +419,11 @@ export default function Home() {
               messages={messages}
               currentUserId={currentUser.id}
               conversationId={selectedConversationId!}
-              otherUserDisplayName={selectedConversation.otherUser.displayName}
+              otherUserDisplayName={
+                selectedConversation.isGroup && selectedConversation.group
+                  ? selectedConversation.group.name
+                  : selectedConversation.otherUser?.displayName || "User"
+              }
               onSendMessage={handleSendMessage}
               isLoading={messagesLoading}
             />
@@ -454,6 +489,12 @@ export default function Home() {
       <WalletPanel
         open={isWalletOpen}
         onClose={() => setIsWalletOpen(false)}
+      />
+
+      <CreateGroupDialog
+        open={isCreateGroupOpen}
+        onOpenChange={setIsCreateGroupOpen}
+        currentUserId={currentUser.id}
       />
     </div>
   );
