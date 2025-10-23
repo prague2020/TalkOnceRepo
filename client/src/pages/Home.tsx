@@ -9,10 +9,11 @@ import { CallModal } from "@/components/CallModal";
 import { WalletPanel } from "@/components/WalletPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { CreateGroupDialog } from "@/components/CreateGroupDialog";
+import { NftMarketplace } from "@/components/NftMarketplace";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock } from "lucide-react";
+import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Sparkles } from "lucide-react";
 import { getOrCreateAnonymousUser, clearAnonymousUser } from "@/lib/anonymousUser";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ConversationWithUser, MessageWithSender, User } from "@shared/schema";
@@ -50,6 +51,7 @@ export default function Home() {
   });
   const [isWalletOpen, setIsWalletOpen] = useState(false);
   const [isCreateGroupOpen, setIsCreateGroupOpen] = useState(false);
+  const [isNftMarketplaceOpen, setIsNftMarketplaceOpen] = useState(false);
   const { toast } = useToast();
 
   // WebSocket message handler
@@ -306,6 +308,14 @@ export default function Home() {
           <Button
             variant="ghost"
             size="icon"
+            onClick={() => setIsNftMarketplaceOpen(true)}
+            data-testid="button-nft-marketplace"
+          >
+            <Sparkles className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={() => setIsWalletOpen(true)}
             data-testid="button-wallet"
           >
@@ -548,6 +558,12 @@ export default function Home() {
       <CreateGroupDialog
         open={isCreateGroupOpen}
         onOpenChange={setIsCreateGroupOpen}
+        currentUserId={currentUser.id}
+      />
+
+      <NftMarketplace
+        open={isNftMarketplaceOpen}
+        onClose={() => setIsNftMarketplaceOpen(false)}
         currentUserId={currentUser.id}
       />
     </div>

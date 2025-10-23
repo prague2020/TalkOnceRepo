@@ -1,4 +1,4 @@
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 
 interface UserAvatarProps {
@@ -7,9 +7,10 @@ interface UserAvatarProps {
   size?: "sm" | "md" | "lg";
   isOnline?: boolean;
   className?: string;
+  nftImageUrl?: string | null;
 }
 
-export function UserAvatar({ displayName, avatarColor, size = "md", isOnline, className }: UserAvatarProps) {
+export function UserAvatar({ displayName, avatarColor, size = "md", isOnline, className, nftImageUrl }: UserAvatarProps) {
   const initials = displayName
     .split('_')
     .map(word => word[0])
@@ -32,6 +33,13 @@ export function UserAvatar({ displayName, avatarColor, size = "md", isOnline, cl
   return (
     <div className="relative">
       <Avatar className={cn(sizeClasses[size], className)}>
+        {nftImageUrl && (
+          <AvatarImage 
+            src={nftImageUrl} 
+            alt={displayName}
+            className="object-cover"
+          />
+        )}
         <AvatarFallback 
           style={{ backgroundColor: `hsl(${avatarColor})` }}
           className="text-white font-semibold"
