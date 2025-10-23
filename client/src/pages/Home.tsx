@@ -27,7 +27,6 @@ declare global {
   interface Window {
     handleCallAnswered?: (answer: RTCSessionDescriptionInit) => void;
     handleIceCandidate?: (candidate: RTCIceCandidateInit) => void;
-    handleTrackRestartRequest?: (trackKind: string) => void;
   }
 }
 
@@ -100,11 +99,6 @@ export default function Home() {
         title: "Call Ended",
         description: "The other user ended the call",
       });
-    } else if (message.type === "request_track_restart") {
-      // Other user is requesting us to restart a specific track
-      if (window.handleTrackRestartRequest) {
-        window.handleTrackRestartRequest(message.trackKind);
-      }
     }
   }, [toast]);
 

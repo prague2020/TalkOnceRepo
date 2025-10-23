@@ -33,12 +33,13 @@ export function CallModal({
   sendWebSocketMessage,
   incomingOffer
 }: CallModalProps) {
-  const [callStatus, setCallStatus] = useState<"calling" | "ringing" | "connected" | "ended">(
+  const [callStatus, setCallStatus] = useState<"calling" | "ringing" | "connected" | "reconnecting" | "ended">(
     isOutgoing ? "calling" : "ringing"
   );
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(false);
   const [debugLogs, setDebugLogs] = useState<Array<{ time: string; type: 'log' | 'error'; message: string }>>([]);
+  const disconnectionTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
@@ -171,17 +172,11 @@ export function CallModal({
           
           // Monitor track state
           event.track.onended = () => {
-            addDebugLog(`Remote ${event.track.kind} track ENDED - peer stopped sending`, 'error');
-            // Request peer to restart their track by sending a renegotiation signal
-            sendWebSocketMessage({
-              type: "request_track_restart",
-              recipientId: otherUser.id,
-              trackKind: event.track.kind,
-            });
+            addDebugLog(`Remote ${event.track.kind} track ENDED - continuing with remaining tracks`, 'error');
           };
           
           event.track.onmute = () => {
-            addDebugLog(`Remote ${event.track.kind} track MUTED`, 'error');
+            addDebugLog(`Remote ${event.track.kind} track MUTED - may unmute soon`, 'error');
           };
           
           event.track.onunmute = () => {
@@ -233,10 +228,35 @@ export function CallModal({
         // Monitor connection state
         peerConnection.onconnectionstatechange = () => {
           addDebugLog(`Connection state: ${peerConnection.connectionState}`);
-          if (peerConnection.connectionState === 'failed') {
-            addDebugLog('Connection FAILED - network issue', 'error');
+          
+          if (peerConnection.connectionState === 'connected') {
+            // Clear any pending disconnection timeout
+            if (disconnectionTimeoutRef.current) {
+              clearTimeout(disconnectionTimeoutRef.current);
+              disconnectionTimeoutRef.current = null;
+            }
+            setCallStatus('connected');
+            addDebugLog('Connection restored/established');
+          } else if (peerConnection.connectionState === 'failed') {
+            addDebugLog('Connection FAILED - attempting recovery', 'error');
+            setCallStatus('reconnecting');
+            // Start disconnection timeout - only give up after 30 seconds
+            if (!disconnectionTimeoutRef.current) {
+              disconnectionTimeoutRef.current = setTimeout(() => {
+                addDebugLog('Connection failed for 30s - ending call', 'error');
+                onClose();
+              }, 30000);
+            }
           } else if (peerConnection.connectionState === 'disconnected') {
-            addDebugLog('Connection DISCONNECTED - peer connection lost', 'error');
+            addDebugLog('Connection DISCONNECTED - attempting to reconnect', 'error');
+            setCallStatus('reconnecting');
+            // Start disconnection timeout - only give up after 30 seconds
+            if (!disconnectionTimeoutRef.current) {
+              disconnectionTimeoutRef.current = setTimeout(() => {
+                addDebugLog('Disconnected for 30s - ending call', 'error');
+                onClose();
+              }, 30000);
+            }
           } else if (peerConnection.connectionState === 'closed') {
             addDebugLog('Connection CLOSED', 'error');
           }
@@ -244,8 +264,17 @@ export function CallModal({
 
         peerConnection.oniceconnectionstatechange = async () => {
           addDebugLog(`ICE connection state: ${peerConnection.iceConnectionState}`);
-          if (peerConnection.iceConnectionState === 'failed') {
+          
+          if (peerConnection.iceConnectionState === 'connected' || peerConnection.iceConnectionState === 'completed') {
+            addDebugLog('ICE connection established successfully');
+            // Clear disconnection timeout if ICE is connected
+            if (disconnectionTimeoutRef.current) {
+              clearTimeout(disconnectionTimeoutRef.current);
+              disconnectionTimeoutRef.current = null;
+            }
+          } else if (peerConnection.iceConnectionState === 'failed') {
             addDebugLog('ICE connection FAILED - attempting ICE restart', 'error');
+            setCallStatus('reconnecting');
             // Attempt ICE restart
             try {
               const offer = await peerConnection.createOffer({ iceRestart: true });
@@ -264,6 +293,7 @@ export function CallModal({
             }
           } else if (peerConnection.iceConnectionState === 'disconnected') {
             addDebugLog('ICE connection DISCONNECTED - will attempt restart if not reconnected in 5s', 'error');
+            setCallStatus('reconnecting');
             // Wait 5 seconds to see if it reconnects naturally
             setTimeout(async () => {
               if (peerConnection.iceConnectionState === 'disconnected') {
@@ -284,8 +314,6 @@ export function CallModal({
                 }
               }
             }, 5000);
-          } else if (peerConnection.iceConnectionState === 'connected') {
-            addDebugLog('ICE connection established successfully');
           } else if (peerConnection.iceConnectionState === 'closed') {
             addDebugLog('ICE connection CLOSED', 'error');
           }
@@ -355,6 +383,10 @@ export function CallModal({
       if (statsIntervalRef.current) {
         clearInterval(statsIntervalRef.current);
         statsIntervalRef.current = null;
+      }
+      if (disconnectionTimeoutRef.current) {
+        clearTimeout(disconnectionTimeoutRef.current);
+        disconnectionTimeoutRef.current = null;
       }
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach(track => track.stop());
@@ -477,57 +509,16 @@ export function CallModal({
     }
   }, [addDebugLog]);
 
-  // Handle request from peer to restart a track
-  const handleTrackRestartRequest = useCallback(async (trackKind: string) => {
-    if (!peerConnectionRef.current) return;
-    
-    addDebugLog(`Peer requested ${trackKind} track restart - refreshing local ${trackKind}`, 'error');
-    
-    try {
-      // Get fresh track of the requested type
-      const constraints = trackKind === 'video' 
-        ? { video: { facingMode: "user" }, audio: false }
-        : { audio: true, video: false };
-        
-      const newStream = await navigator.mediaDevices.getUserMedia(constraints);
-      const newTrack = newStream.getTracks()[0];
-      
-      // Find and replace the track in peer connection
-      const senders = peerConnectionRef.current.getSenders();
-      const sender = senders.find(s => s.track?.kind === trackKind);
-      
-      if (sender && sender.track) {
-        addDebugLog(`Replacing ${trackKind} track with fresh one`);
-        await sender.replaceTrack(newTrack);
-        
-        // Update local stream
-        if (localStreamRef.current) {
-          const oldTrack = localStreamRef.current.getTracks().find(t => t.kind === trackKind);
-          if (oldTrack) {
-            oldTrack.stop();
-            localStreamRef.current.removeTrack(oldTrack);
-          }
-          localStreamRef.current.addTrack(newTrack);
-          addDebugLog(`Local stream updated with new ${trackKind} track`);
-        }
-      }
-    } catch (error) {
-      addDebugLog(`Failed to restart ${trackKind} track: ${error}`, 'error');
-    }
-  }, [addDebugLog]);
-
   // Expose handlers for parent component to call
   useEffect(() => {
     (window as any).handleCallAnswered = handleCallAnswered;
     (window as any).handleIceCandidate = handleIceCandidate;
-    (window as any).handleTrackRestartRequest = handleTrackRestartRequest;
     
     return () => {
       delete (window as any).handleCallAnswered;
       delete (window as any).handleIceCandidate;
-      delete (window as any).handleTrackRestartRequest;
     };
-  }, [handleCallAnswered, handleIceCandidate, handleTrackRestartRequest]);
+  }, [handleCallAnswered, handleIceCandidate]);
 
   // Cleanup when modal closes
   useEffect(() => {
@@ -665,7 +656,7 @@ export function CallModal({
             </div>
           )}
 
-          {callStatus === "connected" && (
+          {(callStatus === "connected" || callStatus === "reconnecting") && (
             <div className="w-full h-full flex flex-col">
               {callType === "video" ? (
                 <div className="flex-1 relative bg-black rounded-lg overflow-hidden">
@@ -676,6 +667,16 @@ export function CallModal({
                     className="w-full h-full object-cover"
                     data-testid="remote-video"
                   />
+                  
+                  {callStatus === "reconnecting" && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/50">
+                      <div className="text-center text-white">
+                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto mb-3"></div>
+                        <p className="text-lg font-semibold">Reconnecting...</p>
+                        <p className="text-sm text-gray-300 mt-1">Attempting to restore connection</p>
+                      </div>
+                    </div>
+                  )}
                   
                   <div className="absolute top-4 right-4 w-48 h-36 bg-gray-800 rounded-lg overflow-hidden border-2 border-white">
                     <video
@@ -689,13 +690,22 @@ export function CallModal({
                   </div>
                 </div>
               ) : (
-                <div className="flex-1 flex items-center justify-center">
+                <div className="flex-1 flex items-center justify-center relative">
                   <UserAvatar
                     displayName={otherUser.displayName}
                     avatarColor={otherUser.avatarColor}
                     size="lg"
                     isOnline={true}
                   />
+                  {callStatus === "reconnecting" && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-background/80">
+                      <div className="text-center">
+                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-3"></div>
+                        <p className="text-lg font-semibold">Reconnecting...</p>
+                        <p className="text-sm text-muted-foreground mt-1">Attempting to restore connection</p>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
