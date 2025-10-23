@@ -1,6 +1,6 @@
 import { db } from "./db";
-import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers } from "@shared/schema";
-import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers } from "@shared/schema";
+import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, nftProfilePictures, userNftOwnership } from "@shared/schema";
+import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership } from "@shared/schema";
 import { eq, and, or, desc, inArray } from "drizzle-orm";
 import crypto from "crypto";
 
@@ -51,6 +51,15 @@ export interface IStorage {
   removeGroupMember(groupId: string, userId: string): Promise<void>;
   getGroupMembers(groupId: string): Promise<User[]>;
   isGroupMember(groupId: string, userId: string): Promise<boolean>;
+
+  getAllNftProfilePictures(userId?: string): Promise<NftProfilePictureWithOwnership[]>;
+  getNftProfilePicture(id: string): Promise<NftProfilePicture | undefined>;
+  createNftProfilePicture(nft: InsertNftProfilePicture): Promise<NftProfilePicture>;
+  purchaseNft(userId: string, nftId: string): Promise<UserNftOwnership>;
+  getUserOwnedNfts(userId: string): Promise<NftProfilePicture[]>;
+  equipNft(userId: string, nftId: string | null): Promise<void>;
+  doesUserOwnNft(userId: string, nftId: string): Promise<boolean>;
+  incrementNftMintedCount(nftId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -569,6 +578,90 @@ export class DatabaseStorage implements IStorage {
       .limit(1);
 
     return result.length > 0;
+  }
+
+  async getAllNftProfilePictures(userId?: string): Promise<NftProfilePictureWithOwnership[]> {
+    const nfts = await db.select().from(nftProfilePictures);
+    
+    if (!userId) {
+      return nfts.map(nft => ({
+        ...nft,
+        isOwned: false,
+        isSoldOut: nft.totalSupply > 0 && nft.mintedCount >= nft.totalSupply,
+      }));
+    }
+
+    const ownerships = await db.select()
+      .from(userNftOwnership)
+      .where(eq(userNftOwnership.userId, userId));
+    
+    const ownedNftIds = new Set(ownerships.map(o => o.nftId));
+
+    return nfts.map(nft => ({
+      ...nft,
+      isOwned: ownedNftIds.has(nft.id),
+      isSoldOut: nft.totalSupply > 0 && nft.mintedCount >= nft.totalSupply,
+    }));
+  }
+
+  async getNftProfilePicture(id: string): Promise<NftProfilePicture | undefined> {
+    const result = await db.select().from(nftProfilePictures).where(eq(nftProfilePictures.id, id)).limit(1);
+    return result[0];
+  }
+
+  async createNftProfilePicture(nft: InsertNftProfilePicture): Promise<NftProfilePicture> {
+    const result = await db.insert(nftProfilePictures).values(nft).returning();
+    return result[0];
+  }
+
+  async purchaseNft(userId: string, nftId: string): Promise<UserNftOwnership> {
+    const result = await db.insert(userNftOwnership).values({
+      userId,
+      nftId,
+    }).returning();
+    return result[0];
+  }
+
+  async getUserOwnedNfts(userId: string): Promise<NftProfilePicture[]> {
+    const ownerships = await db.select()
+      .from(userNftOwnership)
+      .where(eq(userNftOwnership.userId, userId));
+
+    const nftIds = ownerships.map(o => o.nftId);
+    if (nftIds.length === 0) return [];
+
+    const nfts = await db.select()
+      .from(nftProfilePictures)
+      .where(inArray(nftProfilePictures.id, nftIds));
+
+    return nfts;
+  }
+
+  async equipNft(userId: string, nftId: string | null): Promise<void> {
+    await db.update(users)
+      .set({ equippedNftId: nftId })
+      .where(eq(users.id, userId));
+  }
+
+  async doesUserOwnNft(userId: string, nftId: string): Promise<boolean> {
+    const result = await db.select()
+      .from(userNftOwnership)
+      .where(and(
+        eq(userNftOwnership.userId, userId),
+        eq(userNftOwnership.nftId, nftId)
+      ))
+      .limit(1);
+
+    return result.length > 0;
+  }
+
+  async incrementNftMintedCount(nftId: string): Promise<void> {
+    const nft = await this.getNftProfilePicture(nftId);
+    if (!nft) return;
+
+    await db.update(nftProfilePictures)
+      .set({ mintedCount: nft.mintedCount + 1 })
+      .where(eq(nftProfilePictures.id, nftId));
   }
 }
 

@@ -11,6 +11,7 @@ export const users = pgTable("users", {
   isAnonymous: boolean("is_anonymous").default(true).notNull(),
   avatarColor: text("avatar_color").notNull(),
   publicKey: text("public_key"),
+  equippedNftId: varchar("equipped_nft_id"),
   lastSeen: timestamp("last_seen").defaultNow(),
   isOnline: boolean("is_online").default(false),
   createdAt: timestamp("created_at").defaultNow(),
@@ -90,6 +91,25 @@ export const qpTransactions = pgTable("qp_transactions", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const nftProfilePictures = pgTable("nft_profile_pictures", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  description: text("description"),
+  imageUrl: text("image_url").notNull(),
+  rarity: text("rarity").notNull().default("common"), // common, rare, epic, legendary
+  price: integer("price").notNull(), // price in cents
+  totalSupply: integer("total_supply").notNull().default(0), // 0 = unlimited
+  mintedCount: integer("minted_count").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const userNftOwnership = pgTable("user_nft_ownership", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  nftId: varchar("nft_id").notNull().references(() => nftProfilePictures.id),
+  purchasedAt: timestamp("purchased_at").defaultNow(),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
@@ -147,6 +167,17 @@ export const insertQpTransactionSchema = createInsertSchema(qpTransactions).omit
   nonce: true,
 });
 
+export const insertNftProfilePictureSchema = createInsertSchema(nftProfilePictures).omit({
+  id: true,
+  createdAt: true,
+  mintedCount: true,
+});
+
+export const insertUserNftOwnershipSchema = createInsertSchema(userNftOwnership).omit({
+  id: true,
+  purchasedAt: true,
+});
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type Conversation = typeof conversations.$inferSelect;
@@ -165,6 +196,10 @@ export type Group = typeof groups.$inferSelect;
 export type InsertGroup = z.infer<typeof insertGroupSchema>;
 export type GroupMember = typeof groupMembers.$inferSelect;
 export type InsertGroupMember = z.infer<typeof insertGroupMemberSchema>;
+export type NftProfilePicture = typeof nftProfilePictures.$inferSelect;
+export type InsertNftProfilePicture = z.infer<typeof insertNftProfilePictureSchema>;
+export type UserNftOwnership = typeof userNftOwnership.$inferSelect;
+export type InsertUserNftOwnership = z.infer<typeof insertUserNftOwnershipSchema>;
 
 export interface ConversationWithUser extends Conversation {
   otherUser?: User;
@@ -185,4 +220,9 @@ export interface MessageWithSender extends Message {
 export interface QpTransactionWithUsers extends QpTransaction {
   fromUser?: User;
   toUser?: User;
+}
+
+export interface NftProfilePictureWithOwnership extends NftProfilePicture {
+  isOwned?: boolean;
+  isSoldOut?: boolean;
 }

@@ -13,6 +13,12 @@ interface UseWebSocketOptions {
 export function useWebSocket({ userId, onMessage }: UseWebSocketOptions) {
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const onMessageRef = useRef(onMessage);
+
+  // Keep message handler ref updated without triggering reconnections
+  useEffect(() => {
+    onMessageRef.current = onMessage;
+  }, [onMessage]);
 
   const send = useCallback((message: WebSocketMessage) => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -43,7 +49,7 @@ export function useWebSocket({ userId, onMessage }: UseWebSocketOptions) {
       ws.onmessage = (event) => {
         try {
           const message = JSON.parse(event.data);
-          onMessage?.(message);
+          onMessageRef.current?.(message);
         } catch (error) {
           console.error("WebSocket message parse error:", error);
         }
@@ -73,7 +79,7 @@ export function useWebSocket({ userId, onMessage }: UseWebSocketOptions) {
         wsRef.current.close();
       }
     };
-  }, [userId, onMessage]);
+  }, [userId]);
 
   return { send };
 }
