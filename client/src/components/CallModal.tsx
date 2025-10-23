@@ -477,16 +477,57 @@ export function CallModal({
     }
   }, [addDebugLog]);
 
+  // Handle request from peer to restart a track
+  const handleTrackRestartRequest = useCallback(async (trackKind: string) => {
+    if (!peerConnectionRef.current) return;
+    
+    addDebugLog(`Peer requested ${trackKind} track restart - refreshing local ${trackKind}`, 'error');
+    
+    try {
+      // Get fresh track of the requested type
+      const constraints = trackKind === 'video' 
+        ? { video: { facingMode: "user" }, audio: false }
+        : { audio: true, video: false };
+        
+      const newStream = await navigator.mediaDevices.getUserMedia(constraints);
+      const newTrack = newStream.getTracks()[0];
+      
+      // Find and replace the track in peer connection
+      const senders = peerConnectionRef.current.getSenders();
+      const sender = senders.find(s => s.track?.kind === trackKind);
+      
+      if (sender && sender.track) {
+        addDebugLog(`Replacing ${trackKind} track with fresh one`);
+        await sender.replaceTrack(newTrack);
+        
+        // Update local stream
+        if (localStreamRef.current) {
+          const oldTrack = localStreamRef.current.getTracks().find(t => t.kind === trackKind);
+          if (oldTrack) {
+            oldTrack.stop();
+            localStreamRef.current.removeTrack(oldTrack);
+          }
+          localStreamRef.current.addTrack(newTrack);
+          addDebugLog(`Local stream updated with new ${trackKind} track`);
+        }
+      }
+    } catch (error) {
+      addDebugLog(`Failed to restart ${trackKind} track: ${error}`, 'error');
+    }
+  }, [addDebugLog]);
+
   // Expose handlers for parent component to call
   useEffect(() => {
     (window as any).handleCallAnswered = handleCallAnswered;
     (window as any).handleIceCandidate = handleIceCandidate;
+    (window as any).handleTrackRestartRequest = handleTrackRestartRequest;
     
     return () => {
       delete (window as any).handleCallAnswered;
       delete (window as any).handleIceCandidate;
+      delete (window as any).handleTrackRestartRequest;
     };
-  }, [handleCallAnswered, handleIceCandidate]);
+  }, [handleCallAnswered, handleIceCandidate, handleTrackRestartRequest]);
 
   // Cleanup when modal closes
   useEffect(() => {

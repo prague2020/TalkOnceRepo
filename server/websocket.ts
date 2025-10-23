@@ -77,6 +77,12 @@ class WebSocketService {
             this.sendToUser(message.recipientId, {
               type: "call_ended",
             });
+          } else if (message.type === "request_track_restart" && clientId) {
+            // Forward track restart request to the other peer
+            this.sendToUser(message.recipientId, {
+              type: "request_track_restart",
+              trackKind: message.trackKind,
+            });
           }
         } catch (error) {
           console.error("WebSocket message error:", error);
