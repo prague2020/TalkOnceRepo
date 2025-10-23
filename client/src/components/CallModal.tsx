@@ -46,6 +46,7 @@ export function CallModal({
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const iceCandidateQueueRef = useRef<RTCIceCandidate[]>([]);
+  const statsIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   // Debug logging helper
   const addDebugLog = useCallback((message: string, type: 'log' | 'error' = 'log') => {
@@ -97,10 +98,35 @@ export function CallModal({
         
         addDebugLog(`Media stream obtained: ${stream.getTracks().length} tracks`);
 
-        // Monitor local stream tracks
+        // Monitor local stream tracks and replace if they end
         stream.getTracks().forEach(track => {
-          track.onended = () => {
-            addDebugLog(`Local ${track.kind} track ENDED`, 'error');
+          track.onended = async () => {
+            addDebugLog(`Local ${track.kind} track ENDED - attempting to replace`, 'error');
+            try {
+              // Get new track of the same type
+              const newStream = await navigator.mediaDevices.getUserMedia({
+                audio: track.kind === 'audio',
+                video: track.kind === 'video' ? { facingMode: "user" } : false,
+              });
+              
+              const newTrack = newStream.getTracks()[0];
+              addDebugLog(`Replacing ${track.kind} track`);
+              
+              // Replace track in peer connection
+              const sender = peerConnectionRef.current?.getSenders().find(s => s.track?.kind === track.kind);
+              if (sender) {
+                await sender.replaceTrack(newTrack);
+                addDebugLog(`${track.kind} track replaced successfully`);
+              }
+              
+              // Update local stream
+              if (localStreamRef.current) {
+                localStreamRef.current.removeTrack(track);
+                localStreamRef.current.addTrack(newTrack);
+              }
+            } catch (error) {
+              addDebugLog(`Failed to replace ${track.kind} track: ${error}`, 'error');
+            }
           };
           track.onmute = () => {
             addDebugLog(`Local ${track.kind} track MUTED`, 'error');
@@ -145,7 +171,13 @@ export function CallModal({
           
           // Monitor track state
           event.track.onended = () => {
-            addDebugLog(`Remote ${event.track.kind} track ENDED`, 'error');
+            addDebugLog(`Remote ${event.track.kind} track ENDED - peer stopped sending`, 'error');
+            // Request peer to restart their track by sending a renegotiation signal
+            sendWebSocketMessage({
+              type: "request_track_restart",
+              recipientId: otherUser.id,
+              trackKind: event.track.kind,
+            });
           };
           
           event.track.onmute = () => {
@@ -263,6 +295,33 @@ export function CallModal({
           addDebugLog(`ICE gathering state: ${peerConnection.iceGatheringState}`);
         };
 
+        // Monitor connection quality
+        statsIntervalRef.current = setInterval(async () => {
+          if (peerConnection.connectionState === 'connected') {
+            try {
+              const stats = await peerConnection.getStats();
+              let packetsLost = 0;
+              let packetsReceived = 0;
+              
+              stats.forEach(report => {
+                if (report.type === 'inbound-rtp') {
+                  packetsLost += report.packetsLost || 0;
+                  packetsReceived += report.packetsReceived || 0;
+                }
+              });
+              
+              if (packetsReceived > 0) {
+                const lossRate = (packetsLost / (packetsLost + packetsReceived)) * 100;
+                if (lossRate > 10) {
+                  addDebugLog(`High packet loss detected: ${lossRate.toFixed(1)}%`, 'error');
+                }
+              }
+            } catch (error) {
+              // Stats collection failed, not critical
+            }
+          }
+        }, 5000);
+
         // If outgoing call, create and send offer
         if (isOutgoing) {
           addDebugLog("Creating offer...");
@@ -292,6 +351,11 @@ export function CallModal({
 
     return () => {
       // Cleanup
+      addDebugLog("Cleaning up call resources");
+      if (statsIntervalRef.current) {
+        clearInterval(statsIntervalRef.current);
+        statsIntervalRef.current = null;
+      }
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach(track => track.stop());
       }
