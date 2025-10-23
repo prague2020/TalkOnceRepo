@@ -97,6 +97,19 @@ export function CallModal({
         
         addDebugLog(`Media stream obtained: ${stream.getTracks().length} tracks`);
 
+        // Monitor local stream tracks
+        stream.getTracks().forEach(track => {
+          track.onended = () => {
+            addDebugLog(`Local ${track.kind} track ENDED`, 'error');
+          };
+          track.onmute = () => {
+            addDebugLog(`Local ${track.kind} track MUTED`, 'error');
+          };
+          track.onunmute = () => {
+            addDebugLog(`Local ${track.kind} track unmuted`);
+          };
+        });
+
         // Attach local stream to video element
         if (localVideoRef.current && callType === "video") {
           localVideoRef.current.srcObject = stream;
@@ -130,9 +143,27 @@ export function CallModal({
         peerConnection.ontrack = (event) => {
           addDebugLog(`Received remote track: ${event.track.kind}, streams: ${event.streams.length}`);
           
+          // Monitor track state
+          event.track.onended = () => {
+            addDebugLog(`Remote ${event.track.kind} track ENDED`, 'error');
+          };
+          
+          event.track.onmute = () => {
+            addDebugLog(`Remote ${event.track.kind} track MUTED`, 'error');
+          };
+          
+          event.track.onunmute = () => {
+            addDebugLog(`Remote ${event.track.kind} track unmuted`);
+          };
+          
           // Store remote stream (ontrack fires for each track - audio and video)
           if (event.streams[0]) {
             const stream = event.streams[0];
+            
+            // Monitor stream state
+            stream.addEventListener('inactive', () => {
+              addDebugLog('Remote stream became INACTIVE', 'error');
+            });
             
             if (!remoteStreamRef.current) {
               addDebugLog(`Storing remote stream with ${stream.getTracks().length} tracks`);
@@ -171,18 +202,24 @@ export function CallModal({
         peerConnection.onconnectionstatechange = () => {
           addDebugLog(`Connection state: ${peerConnection.connectionState}`);
           if (peerConnection.connectionState === 'failed') {
-            addDebugLog('Connection failed - network issue', 'error');
+            addDebugLog('Connection FAILED - network issue', 'error');
+          } else if (peerConnection.connectionState === 'disconnected') {
+            addDebugLog('Connection DISCONNECTED - peer connection lost', 'error');
+          } else if (peerConnection.connectionState === 'closed') {
+            addDebugLog('Connection CLOSED', 'error');
           }
         };
 
         peerConnection.oniceconnectionstatechange = () => {
           addDebugLog(`ICE connection state: ${peerConnection.iceConnectionState}`);
           if (peerConnection.iceConnectionState === 'failed') {
-            addDebugLog('ICE connection failed - trying to reconnect', 'error');
+            addDebugLog('ICE connection FAILED - trying to reconnect', 'error');
           } else if (peerConnection.iceConnectionState === 'disconnected') {
-            addDebugLog('ICE connection disconnected', 'error');
+            addDebugLog('ICE connection DISCONNECTED - checking connection', 'error');
           } else if (peerConnection.iceConnectionState === 'connected') {
             addDebugLog('ICE connection established successfully');
+          } else if (peerConnection.iceConnectionState === 'closed') {
+            addDebugLog('ICE connection CLOSED', 'error');
           }
         };
 

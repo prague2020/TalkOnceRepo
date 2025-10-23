@@ -1,0 +1,75 @@
+ICE connection state: checking
+index-DRp5C2ma.js:292 Connection state: connecting
+4index-DRp5C2ma.js:292 Sending ICE candidate
+index-DRp5C2ma.js:292 ICE gathering state: complete
+index-DRp5C2ma.js:292 ICE connection state: connected
+index-DRp5C2ma.js:292 ICE connection established successfully
+index-DRp5C2ma.js:292 Connection state: connected
+index-DRp5C2ma.js:292 Media stream obtained: 2 tracks
+index-DRp5C2ma.js:292 Peer connection created
+index-DRp5C2ma.js:292 Adding local audio track to peer connection
+index-DRp5C2ma.js:292 Adding local video track to peer connection
+index-DRp5C2ma.js:277 Warning: Missing `Description` or `aria-describedby={undefined}` for {DialogContent}.
+(anonymous) @ index-DRp5C2ma.js:277Understand this warning
+index-DRp5C2ma.js:292 Media stream obtained: 2 tracks
+index-DRp5C2ma.js:292 Peer connection created
+index-DRp5C2ma.js:292 Adding local audio track to peer connection
+index-DRp5C2ma.js:292 Adding local video track to peer connection
+index-DRp5C2ma.js:292 Creating offer...
+index-DRp5C2ma.js:292 Sending offer to recipient
+8index-DRp5C2ma.js:292 Sending ICE candidate
+index-DRp5C2ma.js:292 ICE gathering state: gathering
+10index-DRp5C2ma.js:292 Sending ICE candidate
+index-DRp5C2ma.js:292 ICE gathering state: complete
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:277 Warning: Missing `Description` or `aria-describedby={undefined}` for {DialogContent}.
+(anonymous) @ index-DRp5C2ma.js:277Understand this warning
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292 Media stream obtained: 2 tracks
+index-DRp5C2ma.js:292 Peer connection created
+index-DRp5C2ma.js:292 Adding local audio track to peer connection
+index-DRp5C2ma.js:292 Adding local video track to peer connection
+index-DRp5C2ma.js:292 Accepting call - setting remote description
+index-DRp5C2ma.js:292 Received remote track: audio, streams: 1
+index-DRp5C2ma.js:292 Storing remote stream with 2 tracks
+index-DRp5C2ma.js:292 Received remote track: video, streams: 1
+index-DRp5C2ma.js:292 Creating answer...
+index-DRp5C2ma.js:292 Attaching local stream to video element
+index-DRp5C2ma.js:292 Attaching remote stream to video element
+index-DRp5C2ma.js:292 Sending answer to caller
+index-DRp5C2ma.js:292 ICE gathering state: gathering
+9index-DRp5C2ma.js:292 Sending ICE candidate
+index-DRp5C2ma.js:292 ICE gathering state: complete
+index-DRp5C2ma.js:292 ICE connection state: checking
+index-DRp5C2ma.js:292 Connection state: connecting
+index-DRp5C2ma.js:292 ICE connection state: connected
+index-DRp5C2ma.js:292 ICE connection established successfully
+index-DRp5C2ma.js:292 Connection state: connected
+index-DRp5C2ma.js:292 Media stream obtained: 2 tracks
+index-DRp5C2ma.js:292 Peer connection created
+index-DRp5C2ma.js:292 Adding local audio track to peer connection
+index-DRp5C2ma.js:292 Adding local video track to peer connection
+index-DRp5C2ma.js:292 [WebSocket] Disconnected (code: 1006, reason: )
+index-DRp5C2ma.js:292 [WebSocket] Attempting to reconnect...
+index-DRp5C2ma.js:292 [WebSocket] Connecting to: wss://talkonce.replit.app/ws
+index-DRp5C2ma.js:292 [WebSocket] Connected successfully to wss://talkonce.replit.app/ws
+index-DRp5C2ma.js:292 [WebSocket] Authenticating with userId: 88375f90-57c5-488e-b38f-6294af43a569
+index-DRp5C2ma.js:292 WebSocket message received: Object
+index-DRp5C2ma.js:292
