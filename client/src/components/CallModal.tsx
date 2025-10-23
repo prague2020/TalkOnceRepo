@@ -210,12 +210,48 @@ export function CallModal({
           }
         };
 
-        peerConnection.oniceconnectionstatechange = () => {
+        peerConnection.oniceconnectionstatechange = async () => {
           addDebugLog(`ICE connection state: ${peerConnection.iceConnectionState}`);
           if (peerConnection.iceConnectionState === 'failed') {
-            addDebugLog('ICE connection FAILED - trying to reconnect', 'error');
+            addDebugLog('ICE connection FAILED - attempting ICE restart', 'error');
+            // Attempt ICE restart
+            try {
+              const offer = await peerConnection.createOffer({ iceRestart: true });
+              await peerConnection.setLocalDescription(offer);
+              addDebugLog('ICE restart offer created, sending to peer');
+              sendWebSocketMessage({
+                type: "call_offer",
+                recipientId: otherUser.id,
+                callerName: currentUser.displayName,
+                callerAvatar: currentUser.avatarColor,
+                callType,
+                offer,
+              });
+            } catch (error) {
+              addDebugLog(`ICE restart failed: ${error}`, 'error');
+            }
           } else if (peerConnection.iceConnectionState === 'disconnected') {
-            addDebugLog('ICE connection DISCONNECTED - checking connection', 'error');
+            addDebugLog('ICE connection DISCONNECTED - will attempt restart if not reconnected in 5s', 'error');
+            // Wait 5 seconds to see if it reconnects naturally
+            setTimeout(async () => {
+              if (peerConnection.iceConnectionState === 'disconnected') {
+                addDebugLog('Still disconnected after 5s, attempting ICE restart');
+                try {
+                  const offer = await peerConnection.createOffer({ iceRestart: true });
+                  await peerConnection.setLocalDescription(offer);
+                  sendWebSocketMessage({
+                    type: "call_offer",
+                    recipientId: otherUser.id,
+                    callerName: currentUser.displayName,
+                    callerAvatar: currentUser.avatarColor,
+                    callType,
+                    offer,
+                  });
+                } catch (error) {
+                  addDebugLog(`Delayed ICE restart failed: ${error}`, 'error');
+                }
+              }
+            }, 5000);
           } else if (peerConnection.iceConnectionState === 'connected') {
             addDebugLog('ICE connection established successfully');
           } else if (peerConnection.iceConnectionState === 'closed') {
