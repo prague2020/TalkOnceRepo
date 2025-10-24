@@ -75,7 +75,7 @@ export function TrustBadge({ userId, currentUserId, isOwnProfile }: TrustBadgePr
             onClick={() => setShowPurchase(true)}
             data-testid="button-purchase-badge"
           >
-            Get Badge - $10
+            Get Badge
           </Button>
         )}
       </div>
@@ -162,7 +162,7 @@ export function TrustBadge({ userId, currentUserId, isOwnProfile }: TrustBadgePr
           <DialogHeader>
             <DialogTitle>Purchase Trust Badge</DialogTitle>
             <DialogDescription>
-              Get a verified trust badge for $10 to build credibility and receive ratings from other users.
+              Get a verified trust badge to build credibility and receive ratings from other users.
             </DialogDescription>
           </DialogHeader>
 
@@ -189,7 +189,7 @@ export function TrustBadge({ userId, currentUserId, isOwnProfile }: TrustBadgePr
                 disabled={purchaseMutation.isPending}
                 data-testid="button-confirm-purchase-promoter"
               >
-                Promoter Badge - $10
+                Promoter Badge - $100
               </Button>
               <p className="text-xs text-muted-foreground text-center">
                 Track your performance on projects, earnings, and deals

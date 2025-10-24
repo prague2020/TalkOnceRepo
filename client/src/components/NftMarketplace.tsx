@@ -6,7 +6,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Sparkles, ShoppingCart, Check, Lock, User } from "lucide-react";
+import { Sparkles, ShoppingCart, Check, Lock, User, Shield } from "lucide-react";
 import type { NftProfilePictureWithOwnership } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -34,7 +34,7 @@ const rarityLabels = {
 
 export function NftMarketplace({ open, onClose, currentUserId }: NftMarketplaceProps) {
   const { toast } = useToast();
-  const [selectedTab, setSelectedTab] = useState<"marketplace" | "owned" | "profile">("profile");
+  const [selectedTab, setSelectedTab] = useState<"marketplace" | "owned" | "profile">("marketplace");
 
   const { data: allNfts = [], isLoading } = useQuery<NftProfilePictureWithOwnership[]>({
     queryKey: ["/api/nfts"],
@@ -212,15 +212,16 @@ export function NftMarketplace({ open, onClose, currentUserId }: NftMarketplaceP
 
         <Tabs value={selectedTab} onValueChange={(v) => setSelectedTab(v as any)} className="w-full">
           <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="profile" data-testid="tab-profile">
-              <User className="h-4 w-4 mr-2" />
-              Profile
-            </TabsTrigger>
             <TabsTrigger value="marketplace" data-testid="tab-marketplace">
+              <Sparkles className="h-4 w-4 mr-2" />
               Marketplace
             </TabsTrigger>
             <TabsTrigger value="owned" data-testid="tab-owned">
               My Collection
+            </TabsTrigger>
+            <TabsTrigger value="profile" data-testid="tab-profile">
+              <Shield className="h-4 w-4 mr-2" />
+              Profile
             </TabsTrigger>
           </TabsList>
 
