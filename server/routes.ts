@@ -707,6 +707,123 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Trust Badge routes
+  app.get("/api/trust-badge/:userId", async (req, res) => {
+    try {
+      const { userId } = req.params;
+      const badge = await storage.getUserTrustBadge(userId);
+      
+      if (!badge) {
+        return res.status(404).json({ error: "No trust badge found" });
+      }
+
+      res.json(badge);
+    } catch (error) {
+      console.error("Error fetching trust badge:", error);
+      res.status(500).json({ error: "Failed to fetch trust badge" });
+    }
+  });
+
+  app.post("/api/trust-badge/purchase", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { type } = req.body;
+      if (!type) {
+        return res.status(400).json({ error: "Badge type required" });
+      }
+
+      // Check if user already has a badge
+      const existingBadge = await storage.getUserTrustBadge(userId);
+      if (existingBadge) {
+        return res.status(400).json({ error: "You already have a trust badge" });
+      }
+
+      // TODO: Integrate with Stripe for $10 payment
+      // For now, just create the badge
+      const badge = await storage.purchaseTrustBadge(userId, type);
+
+      res.json(badge);
+    } catch (error) {
+      console.error("Error purchasing trust badge:", error);
+      res.status(500).json({ error: "Failed to purchase trust badge" });
+    }
+  });
+
+  app.post("/api/ratings", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { targetUserId, deliveryRating, honestyRating, professionalismRating, comment } = req.body;
+
+      if (!targetUserId || !deliveryRating || !honestyRating || !professionalismRating) {
+        return res.status(400).json({ error: "All ratings are required" });
+      }
+
+      // Check if target user has a trust badge
+      const badge = await storage.getUserTrustBadge(targetUserId);
+      if (!badge) {
+        return res.status(400).json({ error: "This user doesn't have a trust badge" });
+      }
+
+      // Check if user has already rated this person
+      const hasRated = await storage.hasUserRated(targetUserId, userId);
+      if (hasRated) {
+        return res.status(400).json({ error: "You have already rated this user" });
+      }
+
+      // Create rating
+      const rating = await storage.createUserRating({
+        targetUserId,
+        raterUserId: userId,
+        deliveryRating,
+        honestyRating,
+        professionalismRating,
+        comment: comment || null,
+      });
+
+      res.json(rating);
+    } catch (error) {
+      console.error("Error creating rating:", error);
+      res.status(500).json({ error: "Failed to create rating" });
+    }
+  });
+
+  app.get("/api/ratings/:userId", async (req, res) => {
+    try {
+      const { userId } = req.params;
+      const ratings = await storage.getUserRatings(userId);
+      res.json(ratings);
+    } catch (error) {
+      console.error("Error fetching ratings:", error);
+      res.status(500).json({ error: "Failed to fetch ratings" });
+    }
+  });
+
+  app.get("/api/promoter-stats/:userId", async (req, res) => {
+    try {
+      const { userId } = req.params;
+      const stats = await storage.getPromoterStats(userId);
+      
+      if (!stats) {
+        return res.status(404).json({ error: "No promoter stats found" });
+      }
+
+      res.json(stats);
+    } catch (error) {
+      console.error("Error fetching promoter stats:", error);
+      res.status(500).json({ error: "Failed to fetch promoter stats" });
+    }
+  });
+
   // Group routes
   app.post("/api/groups", async (req, res) => {
     try {
