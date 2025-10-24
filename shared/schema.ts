@@ -110,6 +110,35 @@ export const userNftOwnership = pgTable("user_nft_ownership", {
   purchasedAt: timestamp("purchased_at").defaultNow(),
 });
 
+export const trustBadges = pgTable("trust_badges", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().unique().references(() => users.id),
+  type: text("type").notNull().default("standard"), // standard, promoter
+  purchasedAt: timestamp("purchased_at").defaultNow(),
+  stripePaymentIntentId: text("stripe_payment_intent_id"),
+});
+
+export const userRatings = pgTable("user_ratings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  targetUserId: varchar("target_user_id").notNull().references(() => users.id),
+  raterUserId: varchar("rater_user_id").notNull().references(() => users.id),
+  deliveryRating: integer("delivery_rating").notNull(), // 1-5
+  honestyRating: integer("honesty_rating").notNull(), // 1-5
+  professionalismRating: integer("professionalism_rating").notNull(), // 1-5
+  comment: text("comment"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const promoterStats = pgTable("promoter_stats", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().unique().references(() => users.id),
+  lastProjectRating: integer("last_project_rating"), // 1-5
+  totalEarnings: decimal("total_earnings", { precision: 18, scale: 2 }).notNull().default("0.00"),
+  completedDeals: integer("completed_deals").notNull().default(0),
+  successRate: decimal("success_rate", { precision: 5, scale: 2 }).notNull().default("0.00"), // 0-100
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
@@ -178,6 +207,22 @@ export const insertUserNftOwnershipSchema = createInsertSchema(userNftOwnership)
   purchasedAt: true,
 });
 
+export const insertTrustBadgeSchema = createInsertSchema(trustBadges).omit({
+  id: true,
+  purchasedAt: true,
+  stripePaymentIntentId: true,
+});
+
+export const insertUserRatingSchema = createInsertSchema(userRatings).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertPromoterStatsSchema = createInsertSchema(promoterStats).omit({
+  id: true,
+  updatedAt: true,
+});
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type Conversation = typeof conversations.$inferSelect;
@@ -200,6 +245,12 @@ export type NftProfilePicture = typeof nftProfilePictures.$inferSelect;
 export type InsertNftProfilePicture = z.infer<typeof insertNftProfilePictureSchema>;
 export type UserNftOwnership = typeof userNftOwnership.$inferSelect;
 export type InsertUserNftOwnership = z.infer<typeof insertUserNftOwnershipSchema>;
+export type TrustBadge = typeof trustBadges.$inferSelect;
+export type InsertTrustBadge = z.infer<typeof insertTrustBadgeSchema>;
+export type UserRating = typeof userRatings.$inferSelect;
+export type InsertUserRating = z.infer<typeof insertUserRatingSchema>;
+export type PromoterStats = typeof promoterStats.$inferSelect;
+export type InsertPromoterStats = z.infer<typeof insertPromoterStatsSchema>;
 
 export interface ConversationWithUser extends Conversation {
   otherUser?: User;
@@ -225,4 +276,17 @@ export interface QpTransactionWithUsers extends QpTransaction {
 export interface NftProfilePictureWithOwnership extends NftProfilePicture {
   isOwned?: boolean;
   isSoldOut?: boolean;
+}
+
+export interface TrustBadgeWithRatings extends TrustBadge {
+  averageDeliveryRating?: number;
+  averageHonestyRating?: number;
+  averageProfessionalismRating?: number;
+  totalRatings?: number;
+  ratings?: UserRating[];
+}
+
+export interface UserWithTrustBadge extends User {
+  trustBadge?: TrustBadgeWithRatings;
+  promoterStats?: PromoterStats;
 }
