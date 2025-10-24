@@ -1,7 +1,7 @@
 import { db } from "./db";
-import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, nftProfilePictures, userNftOwnership } from "@shared/schema";
-import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership } from "@shared/schema";
-import { eq, and, or, desc, inArray } from "drizzle-orm";
+import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats } from "@shared/schema";
+import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings } from "@shared/schema";
+import { eq, and, or, desc, inArray, avg, count } from "drizzle-orm";
 import crypto from "crypto";
 
 export interface IStorage {
@@ -60,6 +60,14 @@ export interface IStorage {
   equipNft(userId: string, nftId: string | null): Promise<void>;
   doesUserOwnNft(userId: string, nftId: string): Promise<boolean>;
   incrementNftMintedCount(nftId: string): Promise<void>;
+
+  getUserTrustBadge(userId: string): Promise<TrustBadgeWithRatings | undefined>;
+  purchaseTrustBadge(userId: string, type: string, stripePaymentIntentId?: string): Promise<TrustBadge>;
+  createUserRating(rating: InsertUserRating): Promise<UserRating>;
+  getUserRatings(targetUserId: string): Promise<UserRating[]>;
+  hasUserRated(targetUserId: string, raterUserId: string): Promise<boolean>;
+  getPromoterStats(userId: string): Promise<PromoterStats | undefined>;
+  updatePromoterStats(userId: string, stats: Partial<InsertPromoterStats>): Promise<PromoterStats>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -662,6 +670,101 @@ export class DatabaseStorage implements IStorage {
     await db.update(nftProfilePictures)
       .set({ mintedCount: nft.mintedCount + 1 })
       .where(eq(nftProfilePictures.id, nftId));
+  }
+
+  async getUserTrustBadge(userId: string): Promise<TrustBadgeWithRatings | undefined> {
+    const result = await db.select()
+      .from(trustBadges)
+      .where(eq(trustBadges.userId, userId))
+      .limit(1);
+
+    if (!result[0]) return undefined;
+
+    const ratings = await db.select()
+      .from(userRatings)
+      .where(eq(userRatings.targetUserId, userId));
+
+    const totalRatings = ratings.length;
+    const averageDeliveryRating = totalRatings > 0 
+      ? ratings.reduce((sum, r) => sum + r.deliveryRating, 0) / totalRatings 
+      : 0;
+    const averageHonestyRating = totalRatings > 0 
+      ? ratings.reduce((sum, r) => sum + r.honestyRating, 0) / totalRatings 
+      : 0;
+    const averageProfessionalismRating = totalRatings > 0 
+      ? ratings.reduce((sum, r) => sum + r.professionalismRating, 0) / totalRatings 
+      : 0;
+
+    return {
+      ...result[0],
+      averageDeliveryRating,
+      averageHonestyRating,
+      averageProfessionalismRating,
+      totalRatings,
+      ratings,
+    };
+  }
+
+  async purchaseTrustBadge(userId: string, type: string, stripePaymentIntentId?: string): Promise<TrustBadge> {
+    const result = await db.insert(trustBadges)
+      .values({
+        userId,
+        type,
+        stripePaymentIntentId,
+      })
+      .returning();
+
+    return result[0];
+  }
+
+  async createUserRating(rating: InsertUserRating): Promise<UserRating> {
+    const result = await db.insert(userRatings).values(rating).returning();
+    return result[0];
+  }
+
+  async getUserRatings(targetUserId: string): Promise<UserRating[]> {
+    return await db.select()
+      .from(userRatings)
+      .where(eq(userRatings.targetUserId, targetUserId))
+      .orderBy(desc(userRatings.createdAt));
+  }
+
+  async hasUserRated(targetUserId: string, raterUserId: string): Promise<boolean> {
+    const result = await db.select()
+      .from(userRatings)
+      .where(and(
+        eq(userRatings.targetUserId, targetUserId),
+        eq(userRatings.raterUserId, raterUserId)
+      ))
+      .limit(1);
+
+    return result.length > 0;
+  }
+
+  async getPromoterStats(userId: string): Promise<PromoterStats | undefined> {
+    const result = await db.select()
+      .from(promoterStats)
+      .where(eq(promoterStats.userId, userId))
+      .limit(1);
+
+    return result[0];
+  }
+
+  async updatePromoterStats(userId: string, stats: Partial<InsertPromoterStats>): Promise<PromoterStats> {
+    const existing = await this.getPromoterStats(userId);
+
+    if (existing) {
+      const result = await db.update(promoterStats)
+        .set({ ...stats, updatedAt: new Date() })
+        .where(eq(promoterStats.userId, userId))
+        .returning();
+      return result[0];
+    } else {
+      const result = await db.insert(promoterStats)
+        .values({ userId, ...stats })
+        .returning();
+      return result[0];
+    }
   }
 }
 
