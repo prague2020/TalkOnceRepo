@@ -691,6 +691,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/nfts/resale", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { nftId, price } = req.body;
+      if (!nftId || price === undefined) {
+        return res.status(400).json({ error: "NFT ID and price required" });
+      }
+
+      const priceInCents = Math.round(price * 100);
+      if (priceInCents <= 0) {
+        return res.status(400).json({ error: "Price must be greater than 0" });
+      }
+
+      await storage.listNftForResale(userId, nftId, priceInCents);
+
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("Error listing NFT for resale:", error);
+      res.status(500).json({ error: error.message || "Failed to list NFT for resale" });
+    }
+  });
+
   app.get("/api/nfts/owned", async (req, res) => {
     try {
       const headerUserId = req.headers["x-user-id"] as string;
