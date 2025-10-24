@@ -13,7 +13,7 @@ import { NftMarketplace } from "@/components/NftMarketplace";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Sparkles } from "lucide-react";
+import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock } from "lucide-react";
 import { getOrCreateAnonymousUser, clearAnonymousUser } from "@/lib/anonymousUser";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ConversationWithUser, MessageWithSender, User } from "@shared/schema";
@@ -281,12 +281,18 @@ export default function Home() {
     <div className="h-full flex flex-col bg-secondary border-r">
       <div className="p-4 border-b flex items-center justify-between">
         <div className="flex items-center gap-3 flex-1 min-w-0">
-          <UserAvatar
-            displayName={currentUser.displayName}
-            avatarColor={currentUser.avatarColor}
-            size="sm"
-            isOnline={true}
-          />
+          <button
+            onClick={() => setIsNftMarketplaceOpen(true)}
+            className="hover-elevate active-elevate-2 rounded-full transition-all cursor-pointer"
+            data-testid="button-open-profile"
+          >
+            <UserAvatar
+              displayName={currentUser.displayName}
+              avatarColor={currentUser.avatarColor}
+              size="sm"
+              isOnline={true}
+            />
+          </button>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2">
               <h2 className="font-semibold text-sm truncate">{currentUser.displayName}</h2>
@@ -304,14 +310,6 @@ export default function Home() {
             data-testid="button-create-group"
           >
             <Users className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setIsNftMarketplaceOpen(true)}
-            data-testid="button-nft-marketplace"
-          >
-            <Sparkles className="h-4 w-4" />
           </Button>
           <Button
             variant="ghost"
