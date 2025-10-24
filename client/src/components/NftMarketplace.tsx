@@ -6,10 +6,11 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Sparkles, ShoppingCart, Check, Lock } from "lucide-react";
+import { Sparkles, ShoppingCart, Check, Lock, User } from "lucide-react";
 import type { NftProfilePictureWithOwnership } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { TrustBadge } from "./TrustBadge";
 
 interface NftMarketplaceProps {
   open: boolean;
@@ -33,7 +34,7 @@ const rarityLabels = {
 
 export function NftMarketplace({ open, onClose, currentUserId }: NftMarketplaceProps) {
   const { toast } = useToast();
-  const [selectedTab, setSelectedTab] = useState<"marketplace" | "owned">("marketplace");
+  const [selectedTab, setSelectedTab] = useState<"marketplace" | "owned" | "profile">("profile");
 
   const { data: allNfts = [], isLoading } = useQuery<NftProfilePictureWithOwnership[]>({
     queryKey: ["/api/nfts"],
@@ -210,7 +211,11 @@ export function NftMarketplace({ open, onClose, currentUserId }: NftMarketplaceP
         </DialogHeader>
 
         <Tabs value={selectedTab} onValueChange={(v) => setSelectedTab(v as any)} className="w-full">
-          <TabsList className="grid w-full grid-cols-2">
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="profile" data-testid="tab-profile">
+              <User className="h-4 w-4 mr-2" />
+              Profile
+            </TabsTrigger>
             <TabsTrigger value="marketplace" data-testid="tab-marketplace">
               Marketplace
             </TabsTrigger>
@@ -218,6 +223,18 @@ export function NftMarketplace({ open, onClose, currentUserId }: NftMarketplaceP
               My Collection
             </TabsTrigger>
           </TabsList>
+
+          <TabsContent value="profile" className="mt-4">
+            <ScrollArea className="h-[60vh]">
+              <div className="max-w-2xl mx-auto p-4 space-y-6">
+                <TrustBadge 
+                  userId={currentUserId} 
+                  currentUserId={currentUserId} 
+                  isOwnProfile={true} 
+                />
+              </div>
+            </ScrollArea>
+          </TabsContent>
 
           <TabsContent value="marketplace" className="mt-4">
             <ScrollArea className="h-[60vh]">
