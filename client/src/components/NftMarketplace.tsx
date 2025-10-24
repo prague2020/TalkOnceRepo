@@ -262,128 +262,130 @@ export function NftMarketplace({ open, onClose, currentUserId }: NftMarketplaceP
   };
 
   return (
-    <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="max-w-5xl max-h-[90vh]" data-testid="nft-marketplace-modal">
-        <DialogHeader>
-          <DialogTitle className="text-2xl flex items-center gap-2">
-            <Sparkles className="h-6 w-6 text-primary" />
-            NFT Profile Picture Marketplace
-          </DialogTitle>
-        </DialogHeader>
+    <>
+      <Dialog open={open} onOpenChange={onClose}>
+        <DialogContent className="max-w-5xl max-h-[90vh]" data-testid="nft-marketplace-modal">
+          <DialogHeader>
+            <DialogTitle className="text-2xl flex items-center gap-2">
+              <Sparkles className="h-6 w-6 text-primary" />
+              NFT Profile Picture Marketplace
+            </DialogTitle>
+          </DialogHeader>
 
-        <Tabs value={selectedTab} onValueChange={(v) => setSelectedTab(v as any)} className="w-full">
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="marketplace" data-testid="tab-marketplace">
-              <Sparkles className="h-4 w-4 mr-2" />
-              Marketplace
-            </TabsTrigger>
-            <TabsTrigger value="owned" data-testid="tab-owned">
-              My Collection
-            </TabsTrigger>
-            <TabsTrigger value="profile" data-testid="tab-profile">
-              <Shield className="h-4 w-4 mr-2" />
-              Profile
-            </TabsTrigger>
-          </TabsList>
+          <Tabs value={selectedTab} onValueChange={(v) => setSelectedTab(v as any)} className="w-full">
+            <TabsList className="grid w-full grid-cols-3">
+              <TabsTrigger value="marketplace" data-testid="tab-marketplace">
+                <Sparkles className="h-4 w-4 mr-2" />
+                Marketplace
+              </TabsTrigger>
+              <TabsTrigger value="owned" data-testid="tab-owned">
+                My Collection
+              </TabsTrigger>
+              <TabsTrigger value="profile" data-testid="tab-profile">
+                <Shield className="h-4 w-4 mr-2" />
+                Profile
+              </TabsTrigger>
+            </TabsList>
 
-          <TabsContent value="profile" className="mt-4">
-            <ScrollArea className="h-[60vh]">
-              <div className="max-w-2xl mx-auto p-4 space-y-6">
-                <TrustBadge 
-                  userId={currentUserId} 
-                  currentUserId={currentUserId} 
-                  isOwnProfile={true} 
+            <TabsContent value="profile" className="mt-4">
+              <ScrollArea className="h-[60vh]">
+                <div className="max-w-2xl mx-auto p-4 space-y-6">
+                  <TrustBadge 
+                    userId={currentUserId} 
+                    currentUserId={currentUserId} 
+                    isOwnProfile={true} 
+                  />
+                </div>
+              </ScrollArea>
+            </TabsContent>
+
+            <TabsContent value="marketplace" className="mt-4">
+              <ScrollArea className="h-[60vh]">
+                {isLoading ? (
+                  <div className="text-center py-8 text-muted-foreground">Loading NFTs...</div>
+                ) : allNfts.length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground">
+                    No NFTs available yet
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-1">
+                    {allNfts.map((nft) => renderNftCard(nft, false))}
+                  </div>
+                )}
+              </ScrollArea>
+            </TabsContent>
+
+            <TabsContent value="owned" className="mt-4">
+              <ScrollArea className="h-[60vh]">
+                {ownedNfts.length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground">
+                    You don't own any NFTs yet. Visit the marketplace to purchase!
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-1">
+                    {ownedNfts.map((nft: any) => renderNftCard(nft, true))}
+                  </div>
+                )}
+              </ScrollArea>
+            </TabsContent>
+          </Tabs>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={resaleDialogOpen} onOpenChange={setResaleDialogOpen}>
+        <DialogContent data-testid="dialog-resale-nft">
+          <DialogHeader>
+            <DialogTitle>List NFT for Sale</DialogTitle>
+            <DialogDescription>
+              Set a new price for your NFT. Once listed, it will be available on the marketplace for others to purchase.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="resale-price">Price (USD)</Label>
+              <div className="flex items-center gap-2">
+                <span className="text-muted-foreground">$</span>
+                <Input
+                  id="resale-price"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  value={resalePrice}
+                  onChange={(e) => setResalePrice(e.target.value)}
+                  placeholder="0.00"
+                  data-testid="input-resale-price"
                 />
               </div>
-            </ScrollArea>
-          </TabsContent>
-
-          <TabsContent value="marketplace" className="mt-4">
-            <ScrollArea className="h-[60vh]">
-              {isLoading ? (
-                <div className="text-center py-8 text-muted-foreground">Loading NFTs...</div>
-              ) : allNfts.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  No NFTs available yet
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-1">
-                  {allNfts.map((nft) => renderNftCard(nft, false))}
-                </div>
-              )}
-            </ScrollArea>
-          </TabsContent>
-
-          <TabsContent value="owned" className="mt-4">
-            <ScrollArea className="h-[60vh]">
-              {ownedNfts.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  You don't own any NFTs yet. Visit the marketplace to purchase!
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-1">
-                  {ownedNfts.map((nft: any) => renderNftCard(nft, true))}
-                </div>
-              )}
-            </ScrollArea>
-          </TabsContent>
-        </Tabs>
-      </DialogContent>
-    </Dialog>
-
-    <Dialog open={resaleDialogOpen} onOpenChange={setResaleDialogOpen}>
-      <DialogContent data-testid="dialog-resale-nft">
-        <DialogHeader>
-          <DialogTitle>List NFT for Sale</DialogTitle>
-          <DialogDescription>
-            Set a new price for your NFT. Once listed, it will be available on the marketplace for others to purchase.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4 py-4">
-          <div className="space-y-2">
-            <Label htmlFor="resale-price">Price (USD)</Label>
-            <div className="flex items-center gap-2">
-              <span className="text-muted-foreground">$</span>
-              <Input
-                id="resale-price"
-                type="number"
-                step="0.01"
-                min="0.01"
-                value={resalePrice}
-                onChange={(e) => setResalePrice(e.target.value)}
-                placeholder="0.00"
-                data-testid="input-resale-price"
-              />
             </div>
+
+            {selectedNftForResale && (
+              <div className="bg-muted p-3 rounded-md">
+                <p className="text-sm text-muted-foreground">
+                  Current Price: ${(selectedNftForResale.price / 100).toFixed(2)}
+                </p>
+              </div>
+            )}
           </div>
 
-          {selectedNftForResale && (
-            <div className="bg-muted p-3 rounded-md">
-              <p className="text-sm text-muted-foreground">
-                Current Price: ${(selectedNftForResale.price / 100).toFixed(2)}
-              </p>
-            </div>
-          )}
-        </div>
-
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => setResaleDialogOpen(false)}
-            disabled={resaleMutation.isPending}
-          >
-            Cancel
-          </Button>
-          <Button
-            onClick={handleConfirmResale}
-            disabled={resaleMutation.isPending}
-            data-testid="button-confirm-resale"
-          >
-            {resaleMutation.isPending ? "Listing..." : "List for Sale"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setResaleDialogOpen(false)}
+              disabled={resaleMutation.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleConfirmResale}
+              disabled={resaleMutation.isPending}
+              data-testid="button-confirm-resale"
+            >
+              {resaleMutation.isPending ? "Listing..." : "List for Sale"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
