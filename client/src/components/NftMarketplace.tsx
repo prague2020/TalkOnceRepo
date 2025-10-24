@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Sparkles, ShoppingCart, Check, Lock, User, Shield } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Sparkles, ShoppingCart, Check, Lock, User, Shield, DollarSign } from "lucide-react";
 import type { NftProfilePictureWithOwnership } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -35,6 +37,9 @@ const rarityLabels = {
 export function NftMarketplace({ open, onClose, currentUserId }: NftMarketplaceProps) {
   const { toast } = useToast();
   const [selectedTab, setSelectedTab] = useState<"marketplace" | "owned" | "profile">("marketplace");
+  const [resaleDialogOpen, setResaleDialogOpen] = useState(false);
+  const [selectedNftForResale, setSelectedNftForResale] = useState<NftProfilePictureWithOwnership | null>(null);
+  const [resalePrice, setResalePrice] = useState("");
 
   const { data: allNfts = [], isLoading } = useQuery<NftProfilePictureWithOwnership[]>({
     queryKey: ["/api/nfts"],
@@ -87,6 +92,30 @@ export function NftMarketplace({ open, onClose, currentUserId }: NftMarketplaceP
     },
   });
 
+  const resaleMutation = useMutation({
+    mutationFn: async ({ nftId, price }: { nftId: string; price: number }) => {
+      return await apiRequest("POST", "/api/nfts/resale", { nftId, price });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/nfts"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/nfts/owned"] });
+      setResaleDialogOpen(false);
+      setSelectedNftForResale(null);
+      setResalePrice("");
+      toast({
+        title: "Success!",
+        description: "NFT listed for resale on marketplace",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Listing Failed",
+        description: error.message || "Failed to list NFT for resale",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handlePurchase = (nftId: string) => {
     purchaseMutation.mutate(nftId);
   };
@@ -97,6 +126,26 @@ export function NftMarketplace({ open, onClose, currentUserId }: NftMarketplaceP
 
   const handleUnequip = () => {
     equipMutation.mutate(null);
+  };
+
+  const handleOpenResaleDialog = (nft: NftProfilePictureWithOwnership) => {
+    setSelectedNftForResale(nft);
+    setResalePrice((nft.price / 100).toFixed(2));
+    setResaleDialogOpen(true);
+  };
+
+  const handleConfirmResale = () => {
+    if (!selectedNftForResale) return;
+    const price = parseFloat(resalePrice);
+    if (isNaN(price) || price <= 0) {
+      toast({
+        title: "Invalid Price",
+        description: "Please enter a valid price greater than 0",
+        variant: "destructive",
+      });
+      return;
+    }
+    resaleMutation.mutate({ nftId: selectedNftForResale.id, price });
   };
 
   const renderNftCard = (nft: NftProfilePictureWithOwnership, showEquipButton = false) => {
@@ -151,23 +200,35 @@ export function NftMarketplace({ open, onClose, currentUserId }: NftMarketplaceP
         </CardContent>
         <CardFooter className="p-4 pt-0">
           {showEquipButton ? (
-            <div className="w-full flex gap-2">
+            <div className="w-full space-y-2">
+              <div className="flex gap-2">
+                <Button
+                  className="flex-1"
+                  onClick={() => handleEquip(nft.id)}
+                  disabled={equipMutation.isPending}
+                  data-testid={`button-equip-${nft.id}`}
+                >
+                  <Sparkles className="h-4 w-4 mr-2" />
+                  Equip
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={handleUnequip}
+                  disabled={equipMutation.isPending}
+                  data-testid="button-unequip"
+                >
+                  Unequip
+                </Button>
+              </div>
               <Button
-                className="flex-1"
-                onClick={() => handleEquip(nft.id)}
-                disabled={equipMutation.isPending}
-                data-testid={`button-equip-${nft.id}`}
+                variant="secondary"
+                className="w-full"
+                onClick={() => handleOpenResaleDialog(nft)}
+                disabled={resaleMutation.isPending}
+                data-testid={`button-resale-${nft.id}`}
               >
-                <Sparkles className="h-4 w-4 mr-2" />
-                Equip
-              </Button>
-              <Button
-                variant="outline"
-                onClick={handleUnequip}
-                disabled={equipMutation.isPending}
-                data-testid="button-unequip"
-              >
-                Unequip
+                <DollarSign className="h-4 w-4 mr-2" />
+                List for Sale
               </Button>
             </div>
           ) : (
@@ -267,6 +328,61 @@ export function NftMarketplace({ open, onClose, currentUserId }: NftMarketplaceP
             </ScrollArea>
           </TabsContent>
         </Tabs>
+      </DialogContent>
+    </Dialog>
+
+    <Dialog open={resaleDialogOpen} onOpenChange={setResaleDialogOpen}>
+      <DialogContent data-testid="dialog-resale-nft">
+        <DialogHeader>
+          <DialogTitle>List NFT for Sale</DialogTitle>
+          <DialogDescription>
+            Set a new price for your NFT. Once listed, it will be available on the marketplace for others to purchase.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-4">
+          <div className="space-y-2">
+            <Label htmlFor="resale-price">Price (USD)</Label>
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground">$</span>
+              <Input
+                id="resale-price"
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={resalePrice}
+                onChange={(e) => setResalePrice(e.target.value)}
+                placeholder="0.00"
+                data-testid="input-resale-price"
+              />
+            </div>
+          </div>
+
+          {selectedNftForResale && (
+            <div className="bg-muted p-3 rounded-md">
+              <p className="text-sm text-muted-foreground">
+                Current Price: ${(selectedNftForResale.price / 100).toFixed(2)}
+              </p>
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button
+            variant="outline"
+            onClick={() => setResaleDialogOpen(false)}
+            disabled={resaleMutation.isPending}
+          >
+            Cancel
+          </Button>
+          <Button
+            onClick={handleConfirmResale}
+            disabled={resaleMutation.isPending}
+            data-testid="button-confirm-resale"
+          >
+            {resaleMutation.isPending ? "Listing..." : "List for Sale"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
