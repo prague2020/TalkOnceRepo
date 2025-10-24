@@ -60,6 +60,7 @@ export interface IStorage {
   equipNft(userId: string, nftId: string | null): Promise<void>;
   doesUserOwnNft(userId: string, nftId: string): Promise<boolean>;
   incrementNftMintedCount(nftId: string): Promise<void>;
+  listNftForResale(userId: string, nftId: string, newPrice: number): Promise<void>;
 
   getUserTrustBadge(userId: string): Promise<TrustBadgeWithRatings | undefined>;
   purchaseTrustBadge(userId: string, type: string, stripePaymentIntentId?: string): Promise<TrustBadge>;
@@ -670,6 +671,36 @@ export class DatabaseStorage implements IStorage {
     await db.update(nftProfilePictures)
       .set({ mintedCount: nft.mintedCount + 1 })
       .where(eq(nftProfilePictures.id, nftId));
+  }
+
+  async listNftForResale(userId: string, nftId: string, newPrice: number): Promise<void> {
+    const ownsNft = await this.doesUserOwnNft(userId, nftId);
+    if (!ownsNft) {
+      throw new Error("User does not own this NFT");
+    }
+
+    await db.delete(userNftOwnership)
+      .where(and(
+        eq(userNftOwnership.userId, userId),
+        eq(userNftOwnership.nftId, nftId)
+      ));
+
+    const nft = await this.getNftProfilePicture(nftId);
+    if (nft) {
+      await db.update(nftProfilePictures)
+        .set({ 
+          price: newPrice,
+          mintedCount: Math.max(0, nft.mintedCount - 1)
+        })
+        .where(eq(nftProfilePictures.id, nftId));
+    }
+
+    await db.update(users)
+      .set({ equippedNftId: null })
+      .where(and(
+        eq(users.id, userId),
+        eq(users.equippedNftId, nftId)
+      ));
   }
 
   async getUserTrustBadge(userId: string): Promise<TrustBadgeWithRatings | undefined> {
