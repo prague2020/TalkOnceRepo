@@ -139,6 +139,20 @@ export const promoterStats = pgTable("promoter_stats", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+export const qpWithdrawals = pgTable("qp_withdrawals", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  amount: decimal("amount", { precision: 18, scale: 2 }).notNull(),
+  status: text("status").notNull().default("pending"), // pending, completed, cancelled, failed
+  withdrawalMethod: text("withdrawal_method").notNull(), // bank, paypal, crypto
+  accountDetails: text("account_details"), // encrypted/masked account info
+  blockHash: text("block_hash").notNull(),
+  previousHash: text("previous_hash"),
+  nonce: integer("nonce").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  completedAt: timestamp("completed_at"),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
@@ -223,6 +237,16 @@ export const insertPromoterStatsSchema = createInsertSchema(promoterStats).omit(
   updatedAt: true,
 });
 
+export const insertQpWithdrawalSchema = createInsertSchema(qpWithdrawals).omit({
+  id: true,
+  createdAt: true,
+  completedAt: true,
+  status: true,
+  blockHash: true,
+  previousHash: true,
+  nonce: true,
+});
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type Conversation = typeof conversations.$inferSelect;
@@ -251,6 +275,8 @@ export type UserRating = typeof userRatings.$inferSelect;
 export type InsertUserRating = z.infer<typeof insertUserRatingSchema>;
 export type PromoterStats = typeof promoterStats.$inferSelect;
 export type InsertPromoterStats = z.infer<typeof insertPromoterStatsSchema>;
+export type QpWithdrawal = typeof qpWithdrawals.$inferSelect;
+export type InsertQpWithdrawal = z.infer<typeof insertQpWithdrawalSchema>;
 
 export interface ConversationWithUser extends Conversation {
   otherUser?: User;
