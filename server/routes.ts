@@ -653,6 +653,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/nfts/owned", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const nfts = await storage.getUserOwnedNfts(userId);
+      res.json(nfts);
+    } catch (error) {
+      console.error("Error fetching owned NFTs:", error);
+      res.status(500).json({ error: "Failed to fetch owned NFTs" });
+    }
+  });
+
   app.get("/api/nfts/:id", async (req, res) => {
     try {
       const { id } = req.params;
@@ -761,22 +777,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("Error listing NFT for resale:", error);
       res.status(500).json({ error: error.message || "Failed to list NFT for resale" });
-    }
-  });
-
-  app.get("/api/nfts/owned", async (req, res) => {
-    try {
-      const headerUserId = req.headers["x-user-id"] as string;
-      const userId = await resolveUserId(headerUserId);
-      if (!userId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      const nfts = await storage.getUserOwnedNfts(userId);
-      res.json(nfts);
-    } catch (error) {
-      console.error("Error fetching owned NFTs:", error);
-      res.status(500).json({ error: "Failed to fetch owned NFTs" });
     }
   });
 
