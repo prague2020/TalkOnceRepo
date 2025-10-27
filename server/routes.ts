@@ -1169,7 +1169,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         {
           name: "Cosmic Swirl",
           description: "A mesmerizing cosmic pattern perfect for your profile",
-          imageUrl: "/attached_assets/stock_images/abstract_colorful_av_f8b4df10.jpg",
+          imageUrl: "/attached_assets/generated_images/Cosmic_swirl_nebula_avatar_ce2953a6.png",
           rarity: "common",
           price: 0, // Free!
           totalSupply: 0, // Unlimited
@@ -1177,7 +1177,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         {
           name: "Rainbow Burst",
           description: "Vibrant colors exploding in harmony",
-          imageUrl: "/attached_assets/stock_images/abstract_colorful_av_94a77421.jpg",
+          imageUrl: "/attached_assets/generated_images/Rainbow_burst_avatar_8b0516ef.png",
           rarity: "common",
           price: 0,
           totalSupply: 0,
@@ -1185,7 +1185,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         {
           name: "Neon Dreams",
           description: "Electric hues for the modern digital citizen",
-          imageUrl: "/attached_assets/stock_images/abstract_colorful_av_6bd3f26d.jpg",
+          imageUrl: "/attached_assets/generated_images/Neon_cyberpunk_avatar_7ad7345b.png",
           rarity: "rare",
           price: 0,
           totalSupply: 0,
@@ -1193,7 +1193,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         {
           name: "Azure Waves",
           description: "Calm and collected, like the ocean at dawn",
-          imageUrl: "/attached_assets/stock_images/abstract_colorful_av_21646bbf.jpg",
+          imageUrl: "/attached_assets/generated_images/Azure_waves_avatar_ad3cba21.png",
           rarity: "common",
           price: 0,
           totalSupply: 0,
@@ -1201,7 +1201,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         {
           name: "Golden Aura",
           description: "Radiate confidence with this premium look",
-          imageUrl: "/attached_assets/stock_images/abstract_colorful_av_7a468d5f.jpg",
+          imageUrl: "/attached_assets/generated_images/Golden_aura_avatar_4ad397b4.png",
           rarity: "epic",
           price: 0,
           totalSupply: 0,
