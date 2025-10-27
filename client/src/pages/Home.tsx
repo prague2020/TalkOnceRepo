@@ -10,6 +10,7 @@ import { WalletPanel } from "@/components/WalletPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { CreateGroupDialog } from "@/components/CreateGroupDialog";
 import { NftMarketplace } from "@/components/NftMarketplace";
+import { PaymentModal } from "@/components/PaymentModal";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -52,6 +53,7 @@ export default function Home() {
   const [isWalletOpen, setIsWalletOpen] = useState(false);
   const [isCreateGroupOpen, setIsCreateGroupOpen] = useState(false);
   const [isNftMarketplaceOpen, setIsNftMarketplaceOpen] = useState(false);
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const { toast } = useToast();
 
   // WebSocket message handler
@@ -467,7 +469,7 @@ export default function Home() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      onClick={() => toast({ title: "Send payment", description: "Payment feature coming soon!" })}
+                      onClick={() => setIsPaymentModalOpen(true)}
                       data-testid="button-send-payment"
                     >
                       <DollarSign className="h-5 w-5" />
@@ -564,6 +566,14 @@ export default function Home() {
         onClose={() => setIsNftMarketplaceOpen(false)}
         currentUserId={currentUser.id}
       />
+
+      {selectedConversation && selectedConversation.otherUser && (
+        <PaymentModal
+          open={isPaymentModalOpen}
+          onOpenChange={setIsPaymentModalOpen}
+          recipientUser={selectedConversation.otherUser}
+        />
+      )}
     </div>
   );
 }
