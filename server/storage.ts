@@ -1,6 +1,6 @@
 import { db } from "./db";
-import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats } from "@shared/schema";
-import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings } from "@shared/schema";
+import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats, qpWithdrawals } from "@shared/schema";
+import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings, QpWithdrawal, InsertQpWithdrawal } from "@shared/schema";
 import { eq, and, or, desc, inArray, avg, count } from "drizzle-orm";
 import crypto from "crypto";
 
@@ -43,6 +43,9 @@ export interface IStorage {
   sendMoney(fromUserId: string, toUserId: string, amount: string): Promise<QpTransaction>;
   getTransactionHistory(userId: string, limit?: number): Promise<QpTransactionWithUsers[]>;
   getAllTransactions(): Promise<QpTransactionWithUsers[]>;
+  createWithdrawal(userId: string, amount: string, withdrawalMethod: string, accountDetails?: string): Promise<QpWithdrawal>;
+  getWithdrawalHistory(userId: string, limit?: number): Promise<QpWithdrawal[]>;
+  updateWithdrawalStatus(id: string, status: string): Promise<QpWithdrawal>;
 
   createGroup(group: InsertGroup): Promise<Group>;
   getGroup(id: string): Promise<GroupWithMembers | undefined>;
@@ -505,6 +508,58 @@ export class DatabaseStorage implements IStorage {
     }
 
     return results;
+  }
+
+  async createWithdrawal(userId: string, amount: string, withdrawalMethod: string, accountDetails?: string): Promise<QpWithdrawal> {
+    const wallet = await this.getOrCreateWallet(userId);
+    
+    if (parseFloat(wallet.balance) < parseFloat(amount)) {
+      throw new Error('Insufficient balance for withdrawal');
+    }
+
+    const lastTx = await this.getLastTransaction();
+    const previousHash = lastTx?.blockHash || '0';
+    const nonce = Math.floor(Math.random() * 1000000);
+    const blockHash = this.generateBlockHash(`WITHDRAW:${userId}:${amount}:${withdrawalMethod}`, previousHash, nonce);
+
+    await db.update(wallets)
+      .set({ balance: (parseFloat(wallet.balance) - parseFloat(amount)).toFixed(2) })
+      .where(eq(wallets.userId, userId));
+
+    const withdrawal = await db.insert(qpWithdrawals).values({
+      userId,
+      amount,
+      withdrawalMethod,
+      accountDetails,
+      blockHash,
+      previousHash,
+      nonce,
+      status: 'pending',
+    }).returning();
+
+    return withdrawal[0];
+  }
+
+  async getWithdrawalHistory(userId: string, limit: number = 10): Promise<QpWithdrawal[]> {
+    const withdrawals = await db.select()
+      .from(qpWithdrawals)
+      .where(eq(qpWithdrawals.userId, userId))
+      .orderBy(desc(qpWithdrawals.createdAt))
+      .limit(limit);
+
+    return withdrawals;
+  }
+
+  async updateWithdrawalStatus(id: string, status: string): Promise<QpWithdrawal> {
+    const result = await db.update(qpWithdrawals)
+      .set({ 
+        status,
+        completedAt: status === 'completed' ? new Date() : undefined
+      })
+      .where(eq(qpWithdrawals.id, id))
+      .returning();
+
+    return result[0];
   }
 
   async createGroup(insertGroup: InsertGroup): Promise<Group> {
