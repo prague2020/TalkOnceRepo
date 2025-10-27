@@ -279,8 +279,8 @@ export type QpWithdrawal = typeof qpWithdrawals.$inferSelect;
 export type InsertQpWithdrawal = z.infer<typeof insertQpWithdrawalSchema>;
 
 export interface ConversationWithUser extends Conversation {
-  otherUser?: User;
-  group?: Group & { members: User[] };
+  otherUser?: UserWithNft;
+  group?: Group & { members: UserWithNft[] };
   lastMessage?: Message;
   unreadCount: number;
 }
@@ -291,7 +291,7 @@ export interface GroupWithMembers extends Group {
 }
 
 export interface MessageWithSender extends Message {
-  sender: User;
+  sender: UserWithNft;
 }
 
 export interface QpTransactionWithUsers extends QpTransaction {
@@ -315,4 +315,8 @@ export interface TrustBadgeWithRatings extends TrustBadge {
 export interface UserWithTrustBadge extends User {
   trustBadge?: TrustBadgeWithRatings;
   promoterStats?: PromoterStats;
+}
+
+export interface UserWithNft extends User {
+  nftImageUrl?: string | null;
 }
