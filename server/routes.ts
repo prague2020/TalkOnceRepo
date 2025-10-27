@@ -1164,8 +1164,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // Create free NFT profile pictures
-      const freeNfts = [
+      // Create NFT profile pictures (free and paid)
+      const allNfts = [
+        // FREE NFTs (price: 0)
         {
           name: "Cosmic Swirl",
           description: "A mesmerizing cosmic pattern perfect for your profile",
@@ -1206,17 +1207,67 @@ export async function registerRoutes(app: Express): Promise<Server> {
           price: 0,
           totalSupply: 0,
         },
+        // PAID NFTs
+        {
+          name: "Quantum Flux",
+          description: "Harness the power of quantum mechanics",
+          imageUrl: "/attached_assets/stock_images/abstract_colorful_av_f8b4df10.jpg",
+          rarity: "rare",
+          price: 500, // $5.00
+          totalSupply: 100,
+        },
+        {
+          name: "Crystal Matrix",
+          description: "Crystalline structures from another dimension",
+          imageUrl: "/attached_assets/stock_images/abstract_colorful_av_94a77421.jpg",
+          rarity: "rare",
+          price: 750, // $7.50
+          totalSupply: 50,
+        },
+        {
+          name: "Void Walker",
+          description: "Step into the void and emerge transformed",
+          imageUrl: "/attached_assets/stock_images/abstract_colorful_av_6bd3f26d.jpg",
+          rarity: "epic",
+          price: 1500, // $15.00
+          totalSupply: 25,
+        },
+        {
+          name: "Stellar Genesis",
+          description: "Witness the birth of a star",
+          imageUrl: "/attached_assets/stock_images/abstract_colorful_av_21646bbf.jpg",
+          rarity: "epic",
+          price: 2000, // $20.00
+          totalSupply: 20,
+        },
+        {
+          name: "Ethereal Crown",
+          description: "Crowned with otherworldly energy",
+          imageUrl: "/attached_assets/stock_images/abstract_colorful_av_7a468d5f.jpg",
+          rarity: "legendary",
+          price: 5000, // $50.00
+          totalSupply: 10,
+        },
+        {
+          name: "Omega Singularity",
+          description: "The rarest of them all - pure quantum essence",
+          imageUrl: "/attached_assets/stock_images/abstract_colorful_av_f8b4df10.jpg",
+          rarity: "legendary",
+          price: 10000, // $100.00
+          totalSupply: 5,
+        },
       ];
 
       let nftCount = 0;
-      for (const nftData of freeNfts) {
+      for (const nftData of allNfts) {
         try {
           const existingNfts = await storage.getAllNftProfilePictures();
           const exists = existingNfts.some(nft => nft.name === nftData.name);
           
           if (!exists) {
             await storage.createNftProfilePicture(nftData);
-            logs.push(`✅ Created free NFT: ${nftData.name}`);
+            const priceLabel = nftData.price === 0 ? "free" : `$${(nftData.price / 100).toFixed(2)}`;
+            logs.push(`✅ Created NFT: ${nftData.name} (${nftData.rarity}, ${priceLabel})`);
             nftCount++;
           } else {
             logs.push(`✓ NFT already exists: ${nftData.name}`);
