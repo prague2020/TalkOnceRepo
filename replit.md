@@ -83,11 +83,14 @@ Preferred communication style: Simple, everyday language.
 ### Data Model
 
 **Core Entities**
-- **Users**: Tracks display name, email (optional for anonymous), password hash (for authenticated users), avatar color, online status, isAnonymous flag, last seen timestamp
+- **Users**: Tracks display name, email (optional for anonymous), password hash (for authenticated users), avatar color, online status, isAnonymous flag, last seen timestamp, equipped NFT ID for profile picture
 - **Conversations**: Many-to-many relationship between two users (user1Id, user2Id)
 - **Messages**: Belongs to conversation, contains senderId, content (text), optional imageUrl, read status
-- **Payments**: Tracks payment transactions between users with Stripe integration (payment intent ID, status, amount)
+- **Payments**: Tracks payment transactions between users with QP (Quantum Points) transfers (currently mock interface)
 - **Friend Requests**: Tracks friend connections between users with status (pending, accepted, declined)
+- **NFT Profile Pictures**: One-of-a-kind profile pictures with rarity levels (common, rare, epic, legendary), pricing, and supply tracking
+- **User NFT Ownership**: Tracks which NFTs users own and when they purchased them
+- **QP Withdrawals**: Withdrawal requests for Quantum Points with blockchain hash verification
 
 **Key Relationships**
 - One conversation per unique user pair (no duplicate conversations)
