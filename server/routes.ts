@@ -593,6 +593,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/wallet/withdraw", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { amount, withdrawalMethod, accountDetails } = req.body;
+
+      if (!amount || parseFloat(amount) <= 0) {
+        return res.status(400).json({ error: "Invalid amount" });
+      }
+
+      if (!withdrawalMethod) {
+        return res.status(400).json({ error: "Withdrawal method is required" });
+      }
+
+      const withdrawal = await storage.createWithdrawal(userId, amount, withdrawalMethod, accountDetails);
+      const wallet = await storage.getOrCreateWallet(userId);
+
+      res.json({ withdrawal, wallet });
+    } catch (error: any) {
+      console.error("Error creating withdrawal:", error);
+      res.status(500).json({ error: error.message || "Failed to create withdrawal" });
+    }
+  });
+
+  app.get("/api/wallet/withdrawals", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : 10;
+      const withdrawals = await storage.getWithdrawalHistory(userId, limit);
+
+      res.json(withdrawals);
+    } catch (error) {
+      console.error("Error fetching withdrawals:", error);
+      res.status(500).json({ error: "Failed to fetch withdrawals" });
+    }
+  });
+
   // NFT Profile Picture Marketplace routes
   app.get("/api/nfts", async (req, res) => {
     try {
