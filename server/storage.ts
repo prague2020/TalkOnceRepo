@@ -74,6 +74,30 @@ export interface IStorage {
   updatePromoterStats(userId: string, stats: Partial<InsertPromoterStats>): Promise<PromoterStats>;
 }
 
+export class DatabaseStorage implements IStorage {
+  private async getUserWithNft(id: string): Promise<UserWithNft | undefined> {
+    const result = await db
+      .select({
+        user: users,
+        nft: nftProfilePictures,
+      })
+      .from(users)
+      .leftJoin(nftProfilePictures, eq(users.equippedNftId, nftProfilePictures.id))
+      .where(eq(users.id, id))
+      .limit(1);
+
+    if (!result[0]) return undefined;
+
+    return {
+      ...result[0].user,
+      nftImageUrl: result[0].nft?.imageUrl || null,
+    };
+  }
+
+  async getUser(id: string): Promise<User | undefined> {
+    const result = await db.select().from(users).where(eq(users.id, id)).limit(1);
+    return result[0];
+  }
 
   async createUser(insertUser: InsertUser): Promise<User> {
     const result = await db.insert(users).values(insertUser).returning();
