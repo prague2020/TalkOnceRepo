@@ -7,10 +7,11 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Wallet, Plus, Send, Clock, Network } from "lucide-react";
+import { Wallet, Plus, Send, Clock, Network, ArrowDownToLine } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { Wallet as WalletType, QpTransactionWithUsers, User } from "@shared/schema";
+import type { Wallet as WalletType, QpTransactionWithUsers, User, QpWithdrawal } from "@shared/schema";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { format } from "date-fns";
 import { SendMoneyModal } from "@/components/SendMoneyModal";
 
@@ -22,6 +23,9 @@ interface WalletPanelProps {
 export function WalletPanel({ open, onClose }: WalletPanelProps) {
   const [loadAmount, setLoadAmount] = useState("");
   const [isSendMoneyOpen, setIsSendMoneyOpen] = useState(false);
+  const [withdrawAmount, setWithdrawAmount] = useState("");
+  const [withdrawMethod, setWithdrawMethod] = useState("");
+  const [accountDetails, setAccountDetails] = useState("");
   const { toast } = useToast();
 
   const { data: wallet, isLoading: walletLoading } = useQuery<WalletType>({
@@ -36,6 +40,11 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
 
   const { data: blockchain = [], isLoading: blockchainLoading } = useQuery<QpTransactionWithUsers[]>({
     queryKey: ["/api/wallet/blockchain"],
+    enabled: open,
+  });
+
+  const { data: withdrawals = [], isLoading: withdrawalsLoading } = useQuery<QpWithdrawal[]>({
+    queryKey: ["/api/wallet/withdrawals"],
     enabled: open,
   });
 
@@ -62,6 +71,35 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     },
   });
 
+  const withdrawMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("POST", "/api/wallet/withdraw", { 
+        amount: withdrawAmount,
+        withdrawalMethod: withdrawMethod,
+        accountDetails: accountDetails || undefined,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/wallet"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/wallet/transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/wallet/withdrawals"] });
+      toast({
+        title: "Success",
+        description: `Withdrawal request for ${withdrawAmount} QP has been submitted`,
+      });
+      setWithdrawAmount("");
+      setWithdrawMethod("");
+      setAccountDetails("");
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to process withdrawal",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleLoadMoney = () => {
     if (!loadAmount || parseFloat(loadAmount) <= 0) {
       toast({
@@ -72,6 +110,28 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
       return;
     }
     loadMoneyMutation.mutate(loadAmount);
+  };
+
+  const handleWithdraw = () => {
+    if (!withdrawAmount || parseFloat(withdrawAmount) <= 0) {
+      toast({
+        title: "Invalid Amount",
+        description: "Please enter a valid amount",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!withdrawMethod) {
+      toast({
+        title: "Method Required",
+        description: "Please select a withdrawal method",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    withdrawMutation.mutate();
   };
 
   return (
@@ -102,10 +162,14 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
             </Card>
 
             <Tabs defaultValue="load">
-              <TabsList className="grid w-full grid-cols-3">
+              <TabsList className="grid w-full grid-cols-4">
                 <TabsTrigger value="load" data-testid="tab-load-money">
                   <Plus className="w-4 h-4 mr-1" />
-                  Load Money
+                  Load
+                </TabsTrigger>
+                <TabsTrigger value="withdraw" data-testid="tab-withdraw">
+                  <ArrowDownToLine className="w-4 h-4 mr-1" />
+                  Withdraw
                 </TabsTrigger>
                 <TabsTrigger value="history" data-testid="tab-transaction-history">
                   <Clock className="w-4 h-4 mr-1" />
@@ -148,6 +212,97 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
                     <Send className="w-4 h-4 mr-2" />
                     Send to Friend
                   </Button>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="withdraw" className="space-y-4">
+                <div className="space-y-3">
+                  <div className="space-y-2">
+                    <Label htmlFor="withdraw-amount">Amount (QP)</Label>
+                    <Input
+                      id="withdraw-amount"
+                      type="number"
+                      placeholder="0.00"
+                      value={withdrawAmount}
+                      onChange={(e) => setWithdrawAmount(e.target.value)}
+                      data-testid="input-withdraw-amount"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="withdraw-method">Withdrawal Method</Label>
+                    <Select value={withdrawMethod} onValueChange={setWithdrawMethod}>
+                      <SelectTrigger id="withdraw-method" data-testid="select-withdraw-method">
+                        <SelectValue placeholder="Select method" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="bank">Bank Transfer</SelectItem>
+                        <SelectItem value="paypal">PayPal</SelectItem>
+                        <SelectItem value="crypto">Cryptocurrency</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="account-details">Account Details (Optional)</Label>
+                    <Input
+                      id="account-details"
+                      type="text"
+                      placeholder="e.g., account number, email, wallet address"
+                      value={accountDetails}
+                      onChange={(e) => setAccountDetails(e.target.value)}
+                      data-testid="input-account-details"
+                    />
+                  </div>
+                  <Button
+                    onClick={handleWithdraw}
+                    disabled={withdrawMutation.isPending}
+                    className="w-full"
+                    data-testid="button-withdraw"
+                  >
+                    <ArrowDownToLine className="w-4 h-4 mr-2" />
+                    {withdrawMutation.isPending ? "Processing..." : "Request Withdrawal"}
+                  </Button>
+
+                  <div className="pt-4 border-t">
+                    <h3 className="text-sm font-semibold mb-3">Withdrawal History</h3>
+                    {withdrawalsLoading ? (
+                      <div className="text-center py-4 text-muted-foreground text-sm">Loading...</div>
+                    ) : withdrawals.length === 0 ? (
+                      <div className="text-center py-4 text-muted-foreground text-sm">No withdrawals yet</div>
+                    ) : (
+                      <div className="space-y-2">
+                        {withdrawals.map((withdrawal) => (
+                          <Card key={withdrawal.id} data-testid={`withdrawal-${withdrawal.id}`}>
+                            <CardContent className="p-3 flex items-center justify-between gap-3">
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-2 mb-1">
+                                  <Badge variant={
+                                    withdrawal.status === "completed" ? "default" :
+                                    withdrawal.status === "pending" ? "secondary" :
+                                    withdrawal.status === "failed" ? "destructive" :
+                                    "outline"
+                                  }>
+                                    {withdrawal.status}
+                                  </Badge>
+                                  <span className="text-xs text-muted-foreground">
+                                    {format(new Date(withdrawal.createdAt!), "MMM d, h:mm a")}
+                                  </span>
+                                </div>
+                                <p className="text-sm text-muted-foreground truncate">
+                                  {withdrawal.withdrawalMethod === "bank" ? "Bank Transfer" :
+                                   withdrawal.withdrawalMethod === "paypal" ? "PayPal" :
+                                   withdrawal.withdrawalMethod === "crypto" ? "Cryptocurrency" :
+                                   withdrawal.withdrawalMethod}
+                                </p>
+                              </div>
+                              <div className="text-lg font-semibold whitespace-nowrap">
+                                {withdrawal.amount} QP
+                              </div>
+                            </CardContent>
+                          </Card>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </TabsContent>
 
