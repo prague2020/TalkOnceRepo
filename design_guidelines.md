@@ -1,146 +1,188 @@
-# Design Guidelines: Anonymous Messaging & Payment Platform
+# Design Guidelines: TalkOnce Marketing Landing Page
 
 ## Design Approach
-**Reference-Based Approach** drawing from modern messaging applications:
-- **Primary References**: Discord (community feel), Telegram (clean messaging), Slack (productivity focus)
-- **Key Principle**: Prioritize communication clarity and interaction speed over visual decoration
-- **Philosophy**: Every pixel serves the conversation - no distracting elements
+**Reference-Based Approach** drawing from modern tech product marketing:
+- **Primary References**: Discord's landing page (bold typography, dark aesthetic), Telegram's security messaging (trust indicators), Linear (clean sections, subtle animations)
+- **Key Principle**: Communicate security and trust through confident design without overwhelming visuals
+- **Philosophy**: Professional minimalism with purposeful visual elements that reinforce quantum-resistant encryption messaging
 
 ## Core Design Elements
 
-### A. Color Palette
-
-**Dark Mode (Primary)**
-- Background Primary: 222 13% 9% (deep slate, main canvas)
-- Background Secondary: 222 13% 11% (sidebar, raised surfaces)
-- Background Tertiary: 222 13% 14% (message bubbles - received)
-- Accent Primary: 220 90% 56% (brand blue for CTAs, links, sent messages)
-- Accent Secondary: 168 76% 42% (teal for online status, success states)
-- Text Primary: 210 40% 98% (main text)
-- Text Secondary: 215 20% 65% (timestamps, metadata)
-- Border Subtle: 217 19% 20% (dividers, message separators)
-
-**Light Mode (Secondary)**
-- Background Primary: 0 0% 100%
-- Background Secondary: 220 14% 96%
-- Background Tertiary: 220 13% 91%
-- Accent Primary: 220 90% 56% (consistent across modes)
-- Text Primary: 222 47% 11%
-- Text Secondary: 215 16% 47%
-
-### B. Typography
+### A. Typography
 **Font Stack**: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif
-- **Display (User Names)**: 16px, font-semibold (600)
-- **Body (Messages)**: 15px, font-normal (400), line-height-relaxed
-- **Metadata (Timestamps)**: 12px, font-medium (500)
-- **Input Text**: 15px, font-normal (400)
-- **Button Text**: 14px, font-semibold (600)
+
+- **Hero Headline**: 56px (text-5xl lg:text-6xl), font-bold (700), tracking-tight, line-height-none
+- **Section Headlines**: 36px (text-4xl), font-bold (700), tracking-tight
+- **Feature Titles**: 20px (text-xl), font-semibold (600)
+- **Body Copy**: 16px (text-base), font-normal (400), line-height-relaxed (1.625)
+- **Metadata/Labels**: 14px (text-sm), font-medium (500), tracking-wide, uppercase
+- **CTA Buttons**: 16px (text-base), font-semibold (600)
+
+### B. Color Palette (Dark Mode Primary)
+
+**Backgrounds**
+- Primary: `#0a0e1a` (deep navy, almost black)
+- Secondary: `#111827` (slate for cards/sections)
+- Tertiary: `#1e293b` (elevated surfaces)
+
+**Accents & Brand**
+- Primary (CTAs): `#3b82f6` (vibrant blue)
+- Security Accent: `#8b5cf6` (purple for encryption badges)
+- Success/Trust: `#14b8a6` (teal for verified indicators)
+- Gradient Overlay: Linear from `#3b82f6` to `#8b5cf6` (45deg)
+
+**Text**
+- Primary: `#f8fafc` (near white, high contrast)
+- Secondary: `#94a3b8` (muted slate for descriptions)
+- Tertiary: `#64748b` (timestamps, fine print)
+
+**Borders & Dividers**
+- Subtle: `#1e293b` (barely visible separators)
+- Accent: `#3b82f6` with 20% opacity for glows
 
 ### C. Layout System
-**Spacing Primitives**: Use tailwind units of **2, 3, 4, 6, 8** exclusively
-- Component padding: p-4
-- Section spacing: gap-6, space-y-6
-- Tight groupings: gap-2, gap-3
-- Large separations: gap-8, py-8
+**Spacing Primitives**: Tailwind units of **4, 6, 8, 12, 16, 20, 24**
+- Section padding: `py-20 lg:py-32` (generous breathing room)
+- Container max-width: `max-w-7xl` for most sections, `max-w-6xl` for text-heavy
+- Grid gaps: `gap-8 lg:gap-12` for feature cards
+- Card padding: `p-8`
+- Element spacing: `space-y-6` for stacked content
 
-**Layout Structure**:
-- Sidebar: Fixed 280px width (w-70), collapsible on mobile
-- Main chat area: flex-1 with max-w-4xl constraint
-- Right panel (profiles/settings): 320px when active
-- Message bubbles: max-w-lg for readability
+**Responsive Breakpoints**
+- Mobile: Base (single column)
+- Tablet: `md:` (2 columns where appropriate)
+- Desktop: `lg:` (3-4 columns for feature grids)
 
-### D. Component Library
+### D. Section Specifications
 
-**Navigation Sidebar**
-- Background: bg-secondary with subtle border-r
-- Contact list items: Hover state with bg-tertiary transition
-- Active conversation: bg-accent/10 with left border indicator (border-l-4)
-- Avatar thumbnails: 40px circle with online status dot (8px, absolute positioned)
-- Unread badge: Small pill (h-5, px-2) with count, positioned absolute top-right
+#### 1. Hero Section (Full Viewport Height)
+**Layout**: Centered content with large hero image
+- Container: `min-h-screen flex items-center justify-center relative`
+- Content wrapper: `max-w-4xl text-center z-10`
+- Headline + subheadline + CTA cluster vertically stacked with `space-y-8`
+- Two CTAs side-by-side: Primary "Start Chatting" (bg-blue-500, blurred backdrop), Secondary "Sign In" (border, blurred backdrop)
+- Button styling: `backdrop-blur-md bg-white/10 border border-white/20` for glass effect
 
-**Chat Interface**
-- Message bubbles (sent): bg-accent-primary, text-white, rounded-2xl rounded-br-md, p-3, ml-auto
-- Message bubbles (received): bg-tertiary, text-primary, rounded-2xl rounded-bl-md, p-3, mr-auto
-- Timestamp: text-xs, text-secondary, mt-1, positioned below bubble
-- Typing indicator: Three animated dots (w-2 h-2), gap-1, subtle bounce animation
-- Message input: Fixed bottom bar (h-16), bg-secondary, border-t, with attachment and send buttons
+**Image**: Full-screen background
+- Dark gradient overlay (top to bottom: `from-black/60 via-black/40 to-black/70`)
+- Suggested imagery: Abstract encryption visualization, network nodes, or quantum computing aesthetic
+- Position: `absolute inset-0 z-0`
+- Subtle parallax effect on scroll
 
-**User Profiles (Right Panel)**
-- Profile header: Large avatar (96px), name, online status, last seen
-- Action buttons section: Grid of 2 columns, gap-3
-  - Send Message: Primary button, full visual weight
-  - Send Money: Accent button (teal), icon + text
-  - Share Image: Outline button with icon
-- Profile info cards: Subtle bg-tertiary, rounded-lg, p-4, space-y-3
+#### 2. Security Features Section
+**Layout**: 2x2 grid on desktop, single column mobile
+- Section background: `bg-secondary` with top border glow (`border-t border-accent/20`)
+- Feature cards: `bg-tertiary rounded-2xl p-8` with hover lift (`hover:translate-y-[-4px] transition-transform`)
+- Each card: Icon (64px, accent gradient fill), Title, Description
+- Icons: Use shield, lock, fingerprint, key symbols from Heroicons
 
-**Image Sharing**
-- Thumbnail grid: 2-3 columns, gap-2, aspect-square, rounded-lg
-- Full view modal: Centered overlay, dark backdrop (bg-black/90), max-h-screen
-- Upload button: Dashed border, hover state with bg-tertiary/50
+#### 3. Key Features Grid
+**Layout**: 3-column grid (6 total features)
+- Cards: `bg-secondary/50 backdrop-blur rounded-xl p-6 border border-subtle`
+- Icon + Title + Short description (2-3 lines)
+- Consistent icon size: 48px, teal accent color
+- Grid: `grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6`
 
-**Payment Modal**
-- Clean centered modal (max-w-md), bg-secondary, rounded-xl, p-6
-- Amount input: Large text (text-3xl), centered, border-b focus state
-- Currency toggle: Segmented control (Crypto/Fiat)
-- Confirm button: Full-width, bg-accent, prominent shadow
+#### 4. How It Works Section
+**Layout**: Numbered steps in horizontal timeline
+- 3-step process cards
+- Large step numbers (96px, gradient text from blue to purple)
+- Step cards: `bg-tertiary rounded-xl p-8` connected by dotted lines
+- Desktop: Horizontal flow, Mobile: Vertical stack
+- Each step: Number, Title, Description, Small supporting icon
 
-**Status Indicators**
-- Online: 8px circle, bg-green-500, ring-2 ring-background
-- Away: bg-yellow-500
-- Offline: bg-gray-500
-- Typing: Animated ellipsis, text-secondary
+#### 5. Trust Section
+**Layout**: Split 50/50 (Image left, content right on desktop)
+- Background: `bg-primary` (darker for contrast)
+- Content column: Trust badges, security certifications, testimonial quote
+- Badge grid: 2x2 or 3 across showing: "Quantum-Resistant", "End-to-End Encrypted", "Zero-Knowledge", "Open Source"
+- Each badge: Small icon, label, minimal card style
+- Image: Lock/security visualization or abstract encrypted data flow
 
-**Form Inputs**
-- Background: bg-tertiary (darker in dark mode)
-- Border: 1px, border-subtle, focus:border-accent transition
-- Padding: px-4 py-3
-- Rounded: rounded-lg consistently
-- Placeholder: text-secondary
+#### 6. Footer
+**Layout**: Multi-column footer with newsletter signup
+- 4 columns on desktop: Logo/tagline, Product links, Company links, Social/Contact
+- Newsletter row above columns: Full-width input + button combo
+- Background: `bg-secondary border-t border-subtle`
+- Social icons: Horizontal row, 24px each, subtle hover states
+- Fine print at bottom: Privacy, Terms, Copyright centered
 
-### E. Interaction Patterns
+### E. Component Library
 
-**Message Sending**
-- Enter to send (no animation needed - instant)
-- Shift+Enter for new line
-- Sent messages appear immediately (optimistic UI)
+**CTA Buttons (on Images)**
+- Primary: `bg-blue-500/80 backdrop-blur-lg border border-white/20 px-8 py-4 rounded-full`
+- Secondary: `bg-white/10 backdrop-blur-lg border border-white/30 px-8 py-4 rounded-full`
+- Text: White, semibold, 16px
+- No custom hover states (inherit default)
 
-**Real-time Updates**
-- New message: Subtle slide-in from bottom (150ms ease-out)
-- Typing indicator: Fade in/out (200ms)
-- Online status changes: Color transition (300ms)
+**Feature Cards**
+- Background: `bg-tertiary` or `bg-secondary/50`
+- Border: 1px subtle or none
+- Rounded: `rounded-xl` or `rounded-2xl`
+- Padding: `p-6` to `p-8`
+- Shadow on hover: `hover:shadow-xl hover:shadow-blue-500/10`
 
-**Image Upload**
-- Click to upload or drag-drop zone
-- Thumbnail preview before send
-- Progress indicator (linear, accent color)
+**Section Headers**
+- Label above headline: Small, uppercase, tracking-wide, accent color
+- Headline: Large, bold, centered or left-aligned
+- Description: Text-secondary, max-w-2xl, centered below headline
+- Spacing: `space-y-4`
 
-**Hover States** (Desktop only)
-- Message options (delete, react): Fade in on message hover
-- Contact items: Subtle bg shift (100ms)
-- Buttons: Standard scale-[0.98] on active
+**Trust Badges**
+- Small cards: `bg-tertiary/50 border border-accent/20 rounded-lg px-4 py-3`
+- Icon + Text inline
+- Subtle glow effect: `shadow-lg shadow-purple-500/5`
 
-## Special Considerations
+### F. Images
 
-**Anonymous User Identity**
-- Auto-generated avatar: Colored circles with initials or abstract patterns
-- Display name: "User_[random4digits]" editable on first interaction
-- Persistent ID: Stored in localStorage, seamless across sessions
+**Hero Background**
+- Type: Abstract tech visualization (quantum particles, encryption grid, neural network)
+- Treatment: Dark overlay gradient, slight blur (1-2px)
+- Dimensions: Full viewport, cover positioning
+- Fallback: Deep gradient from `#0a0e1a` to `#1e1b4b`
 
-**Mobile Responsiveness**
-- Sidebar becomes full-screen overlay with slide-in animation
-- Message input remains fixed at bottom (safe-area-inset-bottom)
-- Profile panel slides up from bottom as sheet
-- Touch-optimized tap targets (min 44px height)
+**Trust Section Image**
+- Type: Isometric security illustration or 3D lock visualization
+- Style: Geometric, modern, matching purple/blue color scheme
+- Placement: Left side on desktop, above content on mobile
+- Dimensions: Square aspect ratio preferred
 
-**Accessibility**
-- Maintain WCAG AAA contrast ratios for all text
-- Focus indicators on all interactive elements (ring-2 ring-accent)
-- Screen reader announcements for new messages
-- Keyboard navigation for all features (Tab, Arrow keys for message history)
+**Feature Section Icons**
+- Source: Heroicons (shield-check, lock-closed, key, finger-print, globe-alt, bolt)
+- Style: Outline variant, 48-64px
+- Color: Gradient from blue to purple or solid teal
 
-**No Distracting Animations**
-- Avoid: Message send animations, elaborate transitions, particle effects
-- Use: Functional animations only (loading states, status changes)
-- Duration: Keep all transitions under 300ms
+### G. Animations (Minimal, Purposeful)
 
-This design creates a professional, Discord-like messaging experience optimized for anonymous real-time communication with integrated payment features. The interface prioritizes conversation clarity while maintaining modern visual appeal through thoughtful use of color, spacing, and typography.
+**Scroll-triggered (Subtle)**
+- Feature cards: Fade up on scroll into view (stagger by 100ms)
+- Trust badges: Gentle scale-in
+- Step numbers: Count-up animation on view
+
+**Hover States**
+- Cards: Translate Y -4px, shadow increase (200ms ease)
+- CTA buttons: Standard scale [0.98] on press
+- Links: Underline slide-in from left
+
+**Background Effects**
+- Hero: Subtle gradient shift on mouse move (very gentle)
+- Section backgrounds: No animations
+
+### H. Accessibility & Quality
+
+- All text maintains WCAG AAA contrast on dark backgrounds
+- Focus indicators: `ring-2 ring-blue-500 ring-offset-2 ring-offset-background`
+- Skip to main content link
+- Semantic HTML5 sections
+- Alt text for all images describing security/encryption themes
+- Reduced motion media query respects user preferences
+
+## Mobile Considerations
+
+- Hero text: Reduce to 40px (text-4xl), adjust spacing to py-12
+- Feature grids: Stack to single column, maintain padding
+- CTA buttons: Full-width on mobile below sm breakpoint
+- Footer: Stack columns vertically with space-y-8
+- Trust section: Image above content, both full-width
+
+This creates a premium, security-focused landing page that balances modern aesthetics with professional trustworthiness, using the dark theme and tech-forward visual language to reinforce TalkOnce's quantum-resistant encryption positioning.
