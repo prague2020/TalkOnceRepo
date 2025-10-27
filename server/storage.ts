@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats, qpWithdrawals } from "@shared/schema";
 import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings, QpWithdrawal, InsertQpWithdrawal } from "@shared/schema";
-import { eq, and, or, desc, asc, inArray, avg, count } from "drizzle-orm";
+import { eq, and, or, desc, inArray, avg, count } from "drizzle-orm";
 import crypto from "crypto";
 
 export interface IStorage {
@@ -645,7 +645,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAllNftProfilePictures(userId?: string): Promise<NftProfilePictureWithOwnership[]> {
-    const nfts = await db.select().from(nftProfilePictures).orderBy(asc(nftProfilePictures.price));
+    const nfts = await db.select().from(nftProfilePictures);
     
     if (!userId) {
       return nfts.map(nft => ({
