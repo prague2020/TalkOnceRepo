@@ -51,6 +51,7 @@ export function CallModal({
   const sendWebSocketMessageRef = useRef(sendWebSocketMessage);
   const currentUserRef = useRef(currentUser);
   const otherUserRef = useRef(otherUser);
+  const hasInitializedRef = useRef(false);
   
   // Keep refs updated
   useEffect(() => {
@@ -94,7 +95,18 @@ export function CallModal({
 
   // Initialize media and peer connection
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      hasInitializedRef.current = false;
+      return;
+    }
+    
+    // Prevent re-initialization if already initialized
+    if (hasInitializedRef.current) {
+      addDebugLog("Skipping re-initialization - already initialized");
+      return;
+    }
+    
+    hasInitializedRef.current = true;
 
     const initializeMedia = async () => {
       try {

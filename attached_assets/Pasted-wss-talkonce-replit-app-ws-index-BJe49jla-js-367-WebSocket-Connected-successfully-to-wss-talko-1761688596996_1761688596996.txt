@@ -1,0 +1,72 @@
+wss://talkonce.replit.app/ws
+index-BJe49jla.js:367 [WebSocket] Connected successfully to wss://talkonce.replit.app/ws
+index-BJe49jla.js:367 [WebSocket] Authenticating with userId: 88375f90-57c5-488e-b38f-6294af43a569
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:347 Warning: Missing `Description` or `aria-describedby={undefined}` for {DialogContent}.
+(anonymous) @ index-BJe49jla.js:347Understand this warning
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:362 Media stream obtained: 2 tracks
+index-BJe49jla.js:362 Peer connection created
+index-BJe49jla.js:362 Adding local audio track to peer connection
+index-BJe49jla.js:362 Adding local video track to peer connection
+index-BJe49jla.js:367 WebSocket message received: Object
+index-BJe49jla.js:362 Accepting call - setting remote description
+index-BJe49jla.js:362 [CallModal] Incoming offer: Object
+index-BJe49jla.js:362 Received remote track: audio, streams: 1, readyState: live
+index-BJe49jla.js:362 [CallModal] ontrack event: RTCTrackEvent
+index-BJe49jla.js:362 [CallModal] Remote track: MediaStreamTrack
+index-BJe49jla.js:362 [CallModal] Remote streams: Array(1)
+index-BJe49jla.js:362 [CallModal] Remote stream tracks: Array(2)
+index-BJe49jla.js:362 Storing remote stream with 2 tracks
+index-BJe49jla.js:362 [CallModal] Not attaching remote video: Object
+index-BJe49jla.js:362 Received remote track: video, streams: 1, readyState: live
+index-BJe49jla.js:362 [CallModal] ontrack event: RTCTrackEvent
+index-BJe49jla.js:362 [CallModal] Remote track: MediaStreamTrack
+index-BJe49jla.js:362 [CallModal] Remote streams: Array(1)
+index-BJe49jla.js:362 [CallModal] Remote stream tracks: Array(2)
+index-BJe49jla.js:362 [CallModal] Not attaching remote video: Object
+index-BJe49jla.js:362 Remote audio track unmuted
+index-BJe49jla.js:362 Remote video track unmuted
+index-BJe49jla.js:362 [CallModal] Remote description set: RTCSessionDescription
+index-BJe49jla.js:362 Processing 0 queued ICE candidates
+index-BJe49jla.js:362 Creating answer...
+index-BJe49jla.js:362 Attaching local stream to video element
+index-BJe49jla.js:362 Attaching remote stream to video element
+index-BJe49jla.js:362 [CallModal] Created answer: Object
+index-BJe49jla.js:362 [CallModal] Local description set: RTCSessionDescription
+index-BJe49jla.js:362 Sending answer to caller
+index-BJe49jla.js:362 ICE gathering state: gathering
+9index-BJe49jla.js:362 Sending ICE candidate
+index-BJe49jla.js:362 ICE gathering state: complete
+index-BJe49jla.js:362 Remote video track MUTED - may unmute soon
+(anonymous) @ index-BJe49jla.js:362Understand this error
+index-BJe49jla.js:362 Stopped audio track
+index-BJe49jla.js:362 Stopped video track
+index-BJe49jla.js:362 Cleaning up call resources
+index-BJe49jla.js:362 Remote audio track ENDED - continuing with remaining tracks
+(anonymous) @ index-BJe49jla.js:362Understand this error
+index-BJe49jla.js:362 Remote video track ENDED - continuing with remaining tracks
+(anonymous) @ index-BJe49jla.js:362Understand this error
+index-BJe49jla.js:362 Error playing remote video: AbortError: The play() request was interrupted because the media was removed from the document. https://goo.gl/LdLk22
+(anonymous) @ index-BJe49jla.js:362Understand this error
+2index-BJe49jla.js:362 Remote stream became INACTIVE
+(anonymous) @ index-BJe49jla.js:362Understand this error
+index-BJe49jla.js:367 WebSocket message received: Object
