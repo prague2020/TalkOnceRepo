@@ -1,0 +1,192 @@
+eer connection created
+index-DDhVf3GO.js:362 Adding local audio track to peer connection
+index-DDhVf3GO.js:362 Adding local video track to peer connection
+index-DDhVf3GO.js:362 Creating offer...
+index-DDhVf3GO.js:362 [CallModal] Created offer: Object
+index-DDhVf3GO.js:362 [CallModal] Local description set: RTCSessionDescription
+index-DDhVf3GO.js:362 Sending offer to recipient
+8index-DDhVf3GO.js:362 Sending ICE candidate
+index-DDhVf3GO.js:362 ICE gathering state: gathering
+10index-DDhVf3GO.js:362 Sending ICE candidate
+index-DDhVf3GO.js:362 ICE gathering state: complete
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:362 Received answer, setting remote description
+index-DDhVf3GO.js:362 [CallModal] Received answer: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:362 [CallModal] Received ICE candidate: Object
+index-DDhVf3GO.js:362 Queueing ICE candidate (no remote description yet)
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:362 [CallModal] Received ICE candidate: Object
+index-DDhVf3GO.js:362 Queueing ICE candidate (no remote description yet)
+index-DDhVf3GO.js:362 Received remote track: audio, streams: 1, readyState: live
+index-DDhVf3GO.js:362 [CallModal] ontrack event: RTCTrackEvent
+index-DDhVf3GO.js:362 [CallModal] Remote track: MediaStreamTrack
+index-DDhVf3GO.js:362 [CallModal] Remote streams: Array(1)
+index-DDhVf3GO.js:362 [CallModal] Remote stream tracks: Array(2)
+index-DDhVf3GO.js:362 Storing remote stream with 2 tracks
+index-DDhVf3GO.js:362 [CallModal] Not attaching remote video: Object
+index-DDhVf3GO.js:362 Received remote track: video, streams: 1, readyState: live
+index-DDhVf3GO.js:362 [CallModal] ontrack event: RTCTrackEvent
+index-DDhVf3GO.js:362 [CallModal] Remote track: MediaStreamTrack
+index-DDhVf3GO.js:362 [CallModal] Remote streams: Array(1)
+index-DDhVf3GO.js:362 [CallModal] Remote stream tracks: Array(2)
+index-DDhVf3GO.js:362 [CallModal] Not attaching remote video: Object
+index-DDhVf3GO.js:362 Remote audio track unmuted
+index-DDhVf3GO.js:362 Remote video track unmuted
+index-DDhVf3GO.js:362 [CallModal] Remote description set: RTCSessionDescription
+index-DDhVf3GO.js:362 Processing 2 queued ICE candidates
+index-DDhVf3GO.js:362 [CallModal] Adding queued ICE candidate: RTCIceCandidate
+index-DDhVf3GO.js:362 Attaching local stream to video element
+index-DDhVf3GO.js:362 Attaching remote stream to video element
+index-DDhVf3GO.js:362 [CallModal] Adding queued ICE candidate: RTCIceCandidate
+index-DDhVf3GO.js:362 ICE connection state: checking
+index-DDhVf3GO.js:362 Connection state: connecting
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:362 [CallModal] Received ICE candidate: Object
+index-DDhVf3GO.js:362 Adding ICE candidate
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:362 [CallModal] Received ICE candidate: Object
+index-DDhVf3GO.js:362 Adding ICE candidate
+index-DDhVf3GO.js:362 ICE connection state: disconnected
+index-DDhVf3GO.js:362 ICE connection DISCONNECTED - will attempt restart if not reconnected in 5s
+(anonymous) @ index-DDhVf3GO.js:362Understand this error
+index-DDhVf3GO.js:362 Attaching local stream to video element
+index-DDhVf3GO.js:362 Connection state: failed
+index-DDhVf3GO.js:362 Connection FAILED - attempting recovery
+(anonymous) @ index-DDhVf3GO.js:362Understand this error
+index-DDhVf3GO.js:362 Stopped audio track
+index-DDhVf3GO.js:362 Stopped video track
+index-DDhVf3GO.js:362 Cleaning up call resources
+index-DDhVf3GO.js:362 Remote audio track ENDED - continuing with remaining tracks
+(anonymous) @ index-DDhVf3GO.js:362Understand this error
+index-DDhVf3GO.js:362 Remote video track ENDED - continuing with remaining tracks
+(anonymous) @ index-DDhVf3GO.js:362Understand this error
+index-DDhVf3GO.js:362 Error playing remote video: AbortError: The play() request was interrupted because the media was removed from the document. https://goo.gl/LdLk22
+(anonymous) @ index-DDhVf3GO.js:362Understand this error
+2index-DDhVf3GO.js:362 Remote stream became INACTIVE
+(anonymous) @ index-DDhVf3GO.js:362Understand this error
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 [WebSocket] Disconnected (code: 1006, reason: )
+index-DDhVf3GO.js:367 [WebSocket] Attempting to reconnect...
+index-DDhVf3GO.js:367 [WebSocket] Connecting to: wss://talkonce.replit.app/ws
+index-DDhVf3GO.js:367 [WebSocket] Connected successfully to wss://talkonce.replit.app/ws
+index-DDhVf3GO.js:367 [WebSocket] Authenticating with userId: 88375f90-57c5-488e-b38f-6294af43a569
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:347 Warning: Missing `Description` or `aria-describedby={undefined}` for {DialogContent}.
+(anonymous) @ index-DDhVf3GO.js:347Understand this warning
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:362 Media stream obtained: 2 tracks
+index-DDhVf3GO.js:362 Peer connection created
+index-DDhVf3GO.js:362 Adding local audio track to peer connection
+index-DDhVf3GO.js:362 Adding local video track to peer connection
+index-DDhVf3GO.js:362 Creating offer...
+index-DDhVf3GO.js:362 [CallModal] Created offer: Object
+index-DDhVf3GO.js:362 [CallModal] Local description set: RTCSessionDescription
+index-DDhVf3GO.js:362 Sending offer to recipient
+8index-DDhVf3GO.js:362 Sending ICE candidate
+index-DDhVf3GO.js:362 ICE gathering state: gathering
+10index-DDhVf3GO.js:362 Sending ICE candidate
+index-DDhVf3GO.js:362 ICE gathering state: complete
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:362 Stopped audio track
+index-DDhVf3GO.js:362 Stopped video track
+index-DDhVf3GO.js:362 Cleaning up call resources
+index-DDhVf3GO.js:347 Warning: Missing `Description` or `aria-describedby={undefined}` for {DialogContent}.
+(anonymous) @ index-DDhVf3GO.js:347Understand this warning
+index-DDhVf3GO.js:362 Media stream obtained: 2 tracks
+index-DDhVf3GO.js:362 Peer connection created
+index-DDhVf3GO.js:362 Adding local audio track to peer connection
+index-DDhVf3GO.js:362 Adding local video track to peer connection
+index-DDhVf3GO.js:362 Creating offer...
+index-DDhVf3GO.js:362 [CallModal] Created offer: Object
+index-DDhVf3GO.js:362 [CallModal] Local description set: RTCSessionDescription
+index-DDhVf3GO.js:362 Sending offer to recipient
+8index-DDhVf3GO.js:362 Sending ICE candidate
+index-DDhVf3GO.js:362 ICE gathering state: gathering
+10index-DDhVf3GO.js:362 Sending ICE candidate
+index-DDhVf3GO.js:362 ICE gathering state: complete
+index-DDhVf3GO.js:362 Stopped audio track
+index-DDhVf3GO.js:362 Stopped video track
+index-DDhVf3GO.js:362 Cleaning up call resources
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:347 Warning: Missing `Description` or `aria-describedby={undefined}` for {DialogContent}.
+(anonymous) @ index-DDhVf3GO.js:347Understand this warning
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:367 WebSocket message received: Object
+index-DDhVf3GO.js:362 Media stream obtained: 2 tracks
+index-DDhVf3GO.js:362 Peer connection created
+index-DDhVf3GO.js:362 Adding local audio track to peer connection
+index-DDhVf3GO.js:362 Adding local video track to peer connection
+index-DDhVf3GO.js:362 Accepting call - setting remote description
+index-DDhVf3GO.js:362 [CallModal] Incoming offer: Object
+index-DDhVf3GO.js:362 Received remote track: audio, streams: 1, readyState: live
+index-DDhVf3GO.js:362 [CallModal] ontrack event: RTCTrackEvent
+index-DDhVf3GO.js:362 [CallModal] Remote track: MediaStreamTrack
+index-DDhVf3GO.js:362 [CallModal] Remote streams: Array(1)
+index-DDhVf3GO.js:362 [CallModal] Remote stream tracks: Array(2)
+index-DDhVf3GO.js:362 Storing remote stream with 2 tracks
+index-DDhVf3GO.js:362 [CallModal] Not attaching remote video: Object
+index-DDhVf3GO.js:362 Received remote track: video, streams: 1, readyState: live
+index-DDhVf3GO.js:362 [CallModal] ontrack event: RTCTrackEvent
+index-DDhVf3GO.js:362 [CallModal] Remote track: MediaStreamTrack
+index-DDhVf3GO.js:362 [CallModal] Remote streams: Array(1)
+index-DDhVf3GO.js:362 [CallModal] Remote stream tracks: Array(2)
+index-DDhVf3GO.js:362 [CallModal] Not attaching remote video: Object
+index-DDhVf3GO.js:362 Remote audio track unmuted
+index-DDhVf3GO.js:362 Remote video track unmuted
+index-DDhVf3GO.js:362 [CallModal] Remote description set: RTCSessionDescription
+index-DDhVf3GO.js:362 Processing 0 queued ICE candidates
+index-DDhVf3GO.js:362 Creating answer...
+index-DDhVf3GO.js:362 Attaching local stream to video element
+index-DDhVf3GO.js:362 Attaching remote stream to video element
+index-DDhVf3GO.js:362 [CallModal] Created answer: Object
+index-DDhVf3GO.js:362 [CallModal] Local description set: RTCSessionDescription
+index-DDhVf3GO.js:362 Sending answer to caller
+index-DDhVf3GO.js:362 ICE gathering state: gathering
+9index-DDhVf3GO.js:362 Sending ICE candidate
+index-DDhVf3GO.js:362 ICE gathering state: complete
+index-DDhVf3GO.js:362 Remote video track MUTED - may unmute soon
+(anonymous) @ index-DDhVf3GO.js:362Understand this error
+index-DDhVf3GO.js:362 Stopped audio track
+index-DDhVf3GO.js:362 Stopped video track
+index-DDhVf3GO.js:362 Cleaning up call resources
+index-DDhVf3GO.js:362 Remote audio track ENDED - continuing with remaining tracks
+(anonymous) @ index-DDhVf3GO.js:362Understand this error
+index-DDhVf3GO.js:362 Remote video track ENDED - continuing with remaining tracks
+(anonymous) @ index-DDhVf3GO.js:362Understand this error
+index-DDhVf3GO.js:362 Error playing remote video: AbortError: The play() request was interrupted because the media was removed from the document. https://goo.gl/LdLk22
+(anonymous) @ index-DDhVf3GO.js:362Understand this error
+2index-DDhVf3GO.js:362 Remote stream became INACTIVE
+(anonymous) @ index-DDhVf3GO.js:362Understand this error
+index-DDhVf3GO.js:367 [WebSocket] Disconnected (code: 1006, reason: )
+index-DDhVf3GO.js:367 [WebSocket] Attempting to reconnect...
+index-DDhVf3GO.js:367 [WebSocket] Connecting to: wss://talkonce.replit.app/ws
+index-DDhVf3GO.js:367 [WebSocket] Connected successfully to wss://talkonce.replit.app/ws
+index-DDhVf3GO.js:367 [WebSocket] Authenticating with userId: 88375f90-57c5-488e-b38f-6294af43a569
