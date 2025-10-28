@@ -169,7 +169,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       await storage.updateUserOnlineStatus(user.id, true);
 
-      const { passwordHash: _, ...userWithoutPassword } = user;
+      // Fetch user with NFT data
+      const userWithNft = await storage.getUserWithNft(user.id);
+      const { passwordHash: _, ...userWithoutPassword } = userWithNft || user;
       res.json(userWithoutPassword);
     } catch (error) {
       console.error("Error in login:", error);
