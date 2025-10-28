@@ -178,7 +178,10 @@ export function CallModal({
 
         // Handle incoming remote stream
         peerConnection.ontrack = (event) => {
-          addDebugLog(`Received remote track: ${event.track.kind}, streams: ${event.streams.length}`);
+          addDebugLog(`Received remote track: ${event.track.kind}, streams: ${event.streams.length}, readyState: ${event.track.readyState}`);
+          console.log('[CallModal] ontrack event:', event);
+          console.log('[CallModal] Remote track:', event.track);
+          console.log('[CallModal] Remote streams:', event.streams);
           
           // Monitor track state
           event.track.onended = () => {
@@ -196,6 +199,7 @@ export function CallModal({
           // Store remote stream (ontrack fires for each track - audio and video)
           if (event.streams[0]) {
             const stream = event.streams[0];
+            console.log('[CallModal] Remote stream tracks:', stream.getTracks());
             
             // Monitor stream state
             stream.addEventListener('inactive', () => {
@@ -215,11 +219,22 @@ export function CallModal({
             // Always attach stream to video element when we get a track
             if (remoteVideoRef.current && callType === "video") {
               addDebugLog("Attaching/updating remote stream to video element");
+              console.log('[CallModal] Attaching remote stream to video element:', remoteVideoRef.current);
               remoteVideoRef.current.srcObject = remoteStreamRef.current;
               remoteVideoRef.current.play().catch((err) => {
                 addDebugLog(`Error playing remote video: ${err}`, 'error');
+                console.error('[CallModal] Error playing remote video:', err);
+              });
+            } else {
+              console.log('[CallModal] Not attaching remote video:', {
+                hasVideoRef: !!remoteVideoRef.current,
+                callType,
+                isVideo: callType === "video"
               });
             }
+          } else {
+            console.error('[CallModal] ontrack event has no streams!');
+            addDebugLog('WARNING: Received track with no associated stream', 'error');
           }
         };
 
@@ -365,6 +380,8 @@ export function CallModal({
           addDebugLog("Creating offer...");
           const offer = await peerConnection.createOffer();
           await peerConnection.setLocalDescription(offer);
+          console.log('[CallModal] Created offer:', offer);
+          console.log('[CallModal] Local description set:', peerConnection.localDescription);
           
           addDebugLog("Sending offer to recipient");
           sendWebSocketMessageRef.current({
@@ -415,9 +432,12 @@ export function CallModal({
 
     try {
       addDebugLog("Accepting call - setting remote description");
+      console.log('[CallModal] Incoming offer:', incomingOffer);
       await peerConnectionRef.current.setRemoteDescription(new RTCSessionDescription(incomingOffer));
+      console.log('[CallModal] Remote description set:', peerConnectionRef.current.remoteDescription);
       
       // Process any queued ICE candidates
+      addDebugLog(`Processing ${iceCandidateQueueRef.current.length} queued ICE candidates`);
       while (iceCandidateQueueRef.current.length > 0) {
         const candidate = iceCandidateQueueRef.current.shift();
         if (candidate) {
@@ -428,6 +448,8 @@ export function CallModal({
       addDebugLog("Creating answer...");
       const answer = await peerConnectionRef.current.createAnswer();
       await peerConnectionRef.current.setLocalDescription(answer);
+      console.log('[CallModal] Created answer:', answer);
+      console.log('[CallModal] Local description set:', peerConnectionRef.current.localDescription);
       
       addDebugLog("Sending answer to caller");
       sendWebSocketMessageRef.current({
@@ -439,6 +461,7 @@ export function CallModal({
       setCallStatus("connected");
     } catch (error) {
       addDebugLog(`Error accepting call: ${error}`, 'error');
+      console.error('[CallModal] Error accepting call:', error);
     }
   }, [otherUser.id, sendWebSocketMessage, incomingOffer, addDebugLog]);
 
@@ -483,13 +506,16 @@ export function CallModal({
     
     try {
       addDebugLog("Received answer, setting remote description");
+      console.log('[CallModal] Received answer:', answer);
       await peerConnectionRef.current.setRemoteDescription(new RTCSessionDescription(answer));
+      console.log('[CallModal] Remote description set:', peerConnectionRef.current.remoteDescription);
       
       // Process any queued ICE candidates
       addDebugLog(`Processing ${iceCandidateQueueRef.current.length} queued ICE candidates`);
       while (iceCandidateQueueRef.current.length > 0) {
         const candidate = iceCandidateQueueRef.current.shift();
         if (candidate) {
+          console.log('[CallModal] Adding queued ICE candidate:', candidate);
           await peerConnectionRef.current.addIceCandidate(candidate);
         }
       }
@@ -497,6 +523,7 @@ export function CallModal({
       setCallStatus("connected");
     } catch (error) {
       addDebugLog(`Error handling answer: ${error}`, 'error');
+      console.error('[CallModal] Error handling answer:', error);
     }
   }, [addDebugLog]);
 
@@ -505,6 +532,7 @@ export function CallModal({
     if (!peerConnectionRef.current) return;
 
     try {
+      console.log('[CallModal] Received ICE candidate:', candidate);
       // If we have a remote description, add the candidate immediately
       if (peerConnectionRef.current.remoteDescription) {
         addDebugLog("Adding ICE candidate");
@@ -516,6 +544,7 @@ export function CallModal({
       }
     } catch (error) {
       addDebugLog(`Error adding ICE candidate: ${error}`, 'error');
+      console.error('[CallModal] Error adding ICE candidate:', error);
     }
   }, [addDebugLog]);
 
@@ -572,8 +601,15 @@ export function CallModal({
     }
   };
 
+  const handleDialogClose = useCallback((isOpen: boolean) => {
+    if (!isOpen) {
+      // When dialog is closed via X or Escape, end the call properly
+      handleEndCall();
+    }
+  }, [handleEndCall]);
+
   return (
-    <Dialog open={open} onOpenChange={onClose}>
+    <Dialog open={open} onOpenChange={handleDialogClose}>
       <DialogContent className="max-w-4xl h-[80vh]" data-testid="call-modal">
         <DialogHeader>
           <DialogTitle>

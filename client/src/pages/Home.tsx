@@ -562,7 +562,7 @@ export default function Home() {
         onContinueAnonymous={handleContinueAnonymous}
       />
 
-      {callState.type && callState.otherUser && currentUser && (
+      {callState.open && callState.type && callState.otherUser && currentUser && (
         <CallModal
           open={callState.open}
           onClose={() => setCallState({ open: false, type: null, otherUser: null, isOutgoing: true })}
