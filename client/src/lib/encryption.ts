@@ -1,4 +1,4 @@
-import * as kyber from 'pqc-kyber';
+import { ml_kem768 } from '@noble/post-quantum/ml-kem';
 import CryptoJS from 'crypto-js';
 
 export interface KeyPair {
@@ -12,14 +12,14 @@ export class EncryptionService {
   private sharedSecrets: Map<string, Uint8Array> = new Map();
 
   generateKeyPair(): KeyPair {
-    const keys = kyber.keypair();
+    const keys = ml_kem768.keygen();
     
-    this.publicKey = keys.pubkey;
-    this.privateKey = keys.secret;
+    this.publicKey = keys.publicKey;
+    this.privateKey = keys.secretKey;
     
     return { 
-      publicKey: keys.pubkey, 
-      privateKey: keys.secret 
+      publicKey: keys.publicKey, 
+      privateKey: keys.secretKey 
     };
   }
 
@@ -36,8 +36,7 @@ export class EncryptionService {
     }
 
     try {
-      const encapsulated = kyber.encapsulate(otherUserPublicKey);
-      const sharedSecret = encapsulated.sharedSecret;
+      const { cipherText, sharedSecret } = ml_kem768.encapsulate(otherUserPublicKey);
       
       this.sharedSecrets.set(pubKeyStr, sharedSecret);
       
@@ -54,7 +53,7 @@ export class EncryptionService {
     }
 
     try {
-      const sharedSecret = kyber.decapsulate(ciphertext, this.privateKey);
+      const sharedSecret = ml_kem768.decapsulate(ciphertext, this.privateKey);
       return sharedSecret;
     } catch (error) {
       console.error('Error decapsulating:', error);
@@ -85,20 +84,32 @@ export class EncryptionService {
     }
   }
 
-  encryptForUser(message: string, recipientPublicKey: Uint8Array): { encrypted: string; ciphertext: string } {
-    const sharedSecret = this.deriveSharedSecret(recipientPublicKey);
+  encryptForUser(message: string, recipientPublicKeyBase64: string): string {
+    const recipientPublicKey = this.base64ToUint8Array(recipientPublicKeyBase64);
+    const { cipherText, sharedSecret } = ml_kem768.encapsulate(recipientPublicKey);
     const encrypted = this.encryptMessage(message, sharedSecret);
     
-    const encapsulated = kyber.encapsulate(recipientPublicKey);
-    const ciphertext = this.uint8ArrayToBase64(encapsulated.ciphertext);
-    
-    return { encrypted, ciphertext };
+    // Return format: "ciphertext:encrypted" - both base64 encoded
+    const ciphertextBase64 = this.uint8ArrayToBase64(cipherText);
+    return `${ciphertextBase64}:${encrypted}`;
   }
 
-  decryptFromUser(encryptedMessage: string, ciphertext: string): string {
-    const ciphertextBytes = this.base64ToUint8Array(ciphertext);
-    const sharedSecret = this.decapsulateSharedSecret(ciphertextBytes);
-    return this.decryptMessage(encryptedMessage, sharedSecret);
+  decryptFromUser(encryptedData: string): string {
+    try {
+      // Parse format: "ciphertext:encrypted"
+      const parts = encryptedData.split(':');
+      if (parts.length !== 2) {
+        throw new Error('Invalid encrypted message format');
+      }
+
+      const [ciphertextBase64, encrypted] = parts;
+      const ciphertext = this.base64ToUint8Array(ciphertextBase64);
+      const sharedSecret = this.decapsulateSharedSecret(ciphertext);
+      return this.decryptMessage(encrypted, sharedSecret);
+    } catch (error) {
+      console.error('Decryption error:', error);
+      return '[Encrypted message - unable to decrypt]';
+    }
   }
 
   clearSharedSecrets() {
