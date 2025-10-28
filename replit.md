@@ -124,6 +124,23 @@ Preferred communication style: Simple, everyday language.
 - Custom protocol for event types and message structure
 - No external WebSocket framework (Socket.io not used)
 
+**Quantum-Resistant Encryption** (October 28, 2025)
+- **@noble/post-quantum**: Pure JavaScript implementation of NIST-standardized post-quantum cryptography
+- **ML-KEM-768** (FIPS 203): Key encapsulation mechanism for secure key exchange - quantum-resistant replacement for classical ECDH
+- **Algorithm**: CRYSTALS-Kyber finalized standard with 256-bit quantum security
+- **Key Features**:
+  - Pure JavaScript (no WebAssembly required) - works in all browsers without vite.config.ts modifications
+  - End-to-end encrypted messages for one-on-one chats
+  - Each message encrypted with unique shared secret derived from ML-KEM encapsulation
+  - Public keys stored in database (text field, ~1184 bytes for ML-KEM-768)
+  - Private keys stored in browser localStorage
+  - Encrypted message format: `"ciphertext:encrypted"` where ciphertext is base64-encoded KEM ciphertext
+  - AES-256 symmetric encryption for message content using KEM-derived shared secret
+  - Group chats currently unencrypted (future enhancement)
+- **Performance**: ~3,000+ ops/sec for key encapsulation/decapsulation on modern hardware
+- **Security**: Resistant to attacks by both classical and quantum computers per NIST FIPS 203 standard
+- **Migration Note**: Old messages encrypted with previous SHA256-based system are undecryptable - users need to regenerate keys
+
 **Development Tools**
 - **Replit-specific plugins**: Runtime error overlay, cartographer (code mapping), dev banner
 - **TypeScript**: Strict mode enabled with path aliases for clean imports
