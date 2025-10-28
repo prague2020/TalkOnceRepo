@@ -48,6 +48,16 @@ export function CallModal({
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const iceCandidateQueueRef = useRef<RTCIceCandidate[]>([]);
   const statsIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const sendWebSocketMessageRef = useRef(sendWebSocketMessage);
+  const currentUserRef = useRef(currentUser);
+  const otherUserRef = useRef(otherUser);
+  
+  // Keep refs updated
+  useEffect(() => {
+    sendWebSocketMessageRef.current = sendWebSocketMessage;
+    currentUserRef.current = currentUser;
+    otherUserRef.current = otherUser;
+  }, [sendWebSocketMessage, currentUser, otherUser]);
 
   // Debug logging helper
   const addDebugLog = useCallback((message: string, type: 'log' | 'error' = 'log') => {
@@ -301,11 +311,11 @@ export function CallModal({
                 try {
                   const offer = await peerConnection.createOffer({ iceRestart: true });
                   await peerConnection.setLocalDescription(offer);
-                  sendWebSocketMessage({
+                  sendWebSocketMessageRef.current({
                     type: "call_offer",
-                    recipientId: otherUser.id,
-                    callerName: currentUser.displayName,
-                    callerAvatar: currentUser.avatarColor,
+                    recipientId: otherUserRef.current.id,
+                    callerName: currentUserRef.current.displayName,
+                    callerAvatar: currentUserRef.current.avatarColor,
                     callType,
                     offer,
                   });
@@ -357,11 +367,11 @@ export function CallModal({
           await peerConnection.setLocalDescription(offer);
           
           addDebugLog("Sending offer to recipient");
-          sendWebSocketMessage({
+          sendWebSocketMessageRef.current({
             type: "call_offer",
-            recipientId: otherUser.id,
-            callerName: currentUser.displayName,
-            callerAvatar: currentUser.avatarColor,
+            recipientId: otherUserRef.current.id,
+            callerName: currentUserRef.current.displayName,
+            callerAvatar: currentUserRef.current.avatarColor,
             callType,
             offer,
           });
@@ -397,7 +407,7 @@ export function CallModal({
       localStreamRef.current = null;
       remoteStreamRef.current = null;
     };
-  }, [open, callType, isOutgoing, otherUser.id, currentUser, sendWebSocketMessage, incomingOffer, addDebugLog]);
+  }, [open, callType, isOutgoing]);
 
   // Handle accepting incoming call
   const handleAcceptCall = useCallback(async () => {
@@ -420,9 +430,9 @@ export function CallModal({
       await peerConnectionRef.current.setLocalDescription(answer);
       
       addDebugLog("Sending answer to caller");
-      sendWebSocketMessage({
+      sendWebSocketMessageRef.current({
         type: "call_answer",
-        callerId: otherUser.id,
+        callerId: otherUserRef.current.id,
         answer,
       });
       
@@ -442,12 +452,12 @@ export function CallModal({
       });
     }
     
-    sendWebSocketMessage({
+    sendWebSocketMessageRef.current({
       type: "call_reject",
-      callerId: otherUser.id,
+      callerId: otherUserRef.current.id,
     });
     onClose();
-  }, [otherUser.id, sendWebSocketMessage, onClose, addDebugLog]);
+  }, [onClose, addDebugLog]);
 
   // Handle ending call
   const handleEndCall = useCallback(() => {
@@ -459,13 +469,13 @@ export function CallModal({
       });
     }
     
-    sendWebSocketMessage({
+    sendWebSocketMessageRef.current({
       type: "call_end",
-      recipientId: otherUser.id,
+      recipientId: otherUserRef.current.id,
     });
     setCallStatus("ended");
     onClose();
-  }, [otherUser.id, sendWebSocketMessage, onClose, addDebugLog]);
+  }, [onClose, addDebugLog]);
 
   // Handle receiving answer from remote peer
   const handleCallAnswered = useCallback(async (answer: RTCSessionDescriptionInit) => {
