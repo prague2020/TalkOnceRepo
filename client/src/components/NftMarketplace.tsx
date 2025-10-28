@@ -18,6 +18,7 @@ interface NftMarketplaceProps {
   open: boolean;
   onClose: () => void;
   currentUserId: string;
+  onNftEquipped?: () => void | Promise<void>;
 }
 
 const rarityColors = {
@@ -34,7 +35,7 @@ const rarityLabels = {
   legendary: "Legendary",
 };
 
-export function NftMarketplace({ open, onClose, currentUserId }: NftMarketplaceProps) {
+export function NftMarketplace({ open, onClose, currentUserId, onNftEquipped }: NftMarketplaceProps) {
   const { toast } = useToast();
   const [selectedTab, setSelectedTab] = useState<"marketplace" | "owned" | "profile">("marketplace");
   const [resaleDialogOpen, setResaleDialogOpen] = useState(false);
@@ -76,16 +77,18 @@ export function NftMarketplace({ open, onClose, currentUserId }: NftMarketplaceP
     mutationFn: async (nftId: string | null) => {
       return await apiRequest("POST", "/api/nfts/equip", { nftId });
     },
-    onSuccess: (_data, nftId) => {
+    onSuccess: async (_data, nftId) => {
       queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+      
+      // Call the callback to refetch current user data
+      if (onNftEquipped) {
+        await onNftEquipped();
+      }
+      
       toast({
         title: "Profile Updated",
-        description: nftId ? "NFT equipped as profile picture - refreshing..." : "Reverted to default avatar - refreshing...",
+        description: nftId ? "NFT equipped as profile picture" : "Reverted to default avatar",
       });
-      // Reload to show updated profile picture everywhere
-      setTimeout(() => {
-        window.location.reload();
-      }, 500);
     },
     onError: (error: any) => {
       toast({

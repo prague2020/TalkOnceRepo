@@ -33,7 +33,15 @@ declare global {
 }
 
 export default function Home() {
-  const [currentUser, setCurrentUser] = useState<{ id: string; displayName: string; avatarColor: string; isAnonymous?: boolean; email?: string | null } | null>(null);
+  const [currentUser, setCurrentUser] = useState<{ 
+    id: string; 
+    displayName: string; 
+    avatarColor: string; 
+    isAnonymous?: boolean; 
+    email?: string | null;
+    equippedNftId?: string | null;
+    nftImageUrl?: string | null;
+  } | null>(null);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [selectedUserProfile, setSelectedUserProfile] = useState<User | null>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -177,6 +185,22 @@ export default function Home() {
     setIsAuthModalOpen(false);
   };
 
+  const refetchCurrentUser = useCallback(async () => {
+    if (!currentUser) return;
+    
+    try {
+      const validatedUser = await apiRequest("POST", "/api/auth/validate", {
+        userId: currentUser.id
+      });
+      
+      // Update both state and localStorage
+      localStorage.setItem("authUser", JSON.stringify(validatedUser));
+      setCurrentUser(validatedUser);
+    } catch (error) {
+      console.error("Failed to refetch user:", error);
+    }
+  }, [currentUser]);
+
   const handleLogout = async () => {
     // Delete anonymous user from database if logged in as anonymous
     if (currentUser?.isAnonymous) {
@@ -291,6 +315,7 @@ export default function Home() {
             <UserAvatar
               displayName={currentUser.displayName}
               avatarColor={currentUser.avatarColor}
+              nftImageUrl={currentUser.nftImageUrl}
               size="sm"
               isOnline={true}
             />
@@ -566,6 +591,7 @@ export default function Home() {
         open={isNftMarketplaceOpen}
         onClose={() => setIsNftMarketplaceOpen(false)}
         currentUserId={currentUser.id}
+        onNftEquipped={refetchCurrentUser}
       />
 
       {selectedConversation && selectedConversation.otherUser && (
