@@ -242,7 +242,7 @@ export class DatabaseStorage implements IStorage {
           };
         } else {
           const otherUserId = convo.user1Id === userId ? convo.user2Id : convo.user1Id;
-          const otherUser = otherUserId ? await this.getUser(otherUserId) : undefined;
+          const otherUser = otherUserId ? await this.getUserWithNft(otherUserId) : undefined;
 
           const unreadMessages = await db
             .select()
@@ -286,7 +286,7 @@ export class DatabaseStorage implements IStorage {
 
     const messagesWithSenders = await Promise.all(
       msgs.map(async (msg) => {
-        const sender = await this.getUser(msg.senderId);
+        const sender = await this.getUserWithNft(msg.senderId);
         return {
           ...msg,
           sender: sender!,
