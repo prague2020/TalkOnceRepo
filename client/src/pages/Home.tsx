@@ -248,7 +248,9 @@ export default function Home() {
           // For one-on-one chats, encrypt using the other user's public key
           if (!selectedConversation.isGroup && selectedConversation.otherUser?.publicKey) {
             try {
+              console.log("[Encrypt] Encrypting with recipient publicKey:", selectedConversation.otherUser.publicKey.substring(0, 20) + "...");
               encryptedContent = encryptionService.encryptForUser(content, selectedConversation.otherUser.publicKey);
+              console.log("[Encrypt] encrypted content:", encryptedContent.substring(0, 30) + "...");
             } catch (error) {
               console.error("Encryption failed:", error);
               // Fall back to unencrypted if encryption fails

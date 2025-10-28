@@ -28,11 +28,16 @@ export function MessageBubble({ message, isOwnMessage, recipientPublicKey }: Mes
     // For own messages, decrypt using recipient's public key
     if (isOwnMessage && recipientPublicKey) {
       try {
+        console.log("[Decrypt Own] recipientPublicKey:", recipientPublicKey.substring(0, 20) + "...");
+        console.log("[Decrypt Own] message content:", message.content.substring(0, 30) + "...");
         const decrypted = encryptionService.decryptFromUser(message.content, recipientPublicKey);
+        console.log("[Decrypt Own] SUCCESS - decrypted:", decrypted);
         // Successfully decrypted our own message
         return { decryptedContent: decrypted, isEncrypted: true };
       } catch (error) {
         console.error("Failed to decrypt own message:", error);
+        console.error("recipientPublicKey:", recipientPublicKey);
+        console.error("message.content:", message.content);
         // Return original if decryption fails (might be unencrypted message)
         return { decryptedContent: message.content, isEncrypted: false };
       }
