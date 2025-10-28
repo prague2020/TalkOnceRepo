@@ -1,0 +1,55 @@
+wss://talkonce.replit.app/ws
+index-tjgziI8z.js:367 [WebSocket] Authenticating with userId: 88375f90-57c5-488e-b38f-6294af43a569
+index-tjgziI8z.js:367 WebSocket message received: Object
+index-tjgziI8z.js:360 Decryption error: Error: Malformed UTF-8 data
+    at Object.stringify (index-tjgziI8z.js:347:45288)
+    at o.init.toString (index-tjgziI8z.js:347:44047)
+    at AD.decryptMessage (index-tjgziI8z.js:360:35240)
+    at AD.decryptFromUser (index-tjgziI8z.js:360:35715)
+    at index-tjgziI8z.js:360:37190
+    at Object.useMemo (index-tjgziI8z.js:38:23321)
+    at Ne.useMemo (index-tjgziI8z.js:9:6223)
+    at jD (index-tjgziI8z.js:360:36499)
+    at Cp (index-tjgziI8z.js:38:16998)
+    at yw (index-tjgziI8z.js:40:44030)
+decryptMessage @ index-tjgziI8z.js:360Understand this error
+index-tjgziI8z.js:360 [Decrypt Own] recipientPublicKey: 86e10b7c1d0aafe023e6...
+index-tjgziI8z.js:360 [Decrypt Own] message content: U2FsdGVkX1+LotR/om+ZcFi3XHCfsQ...
+index-tjgziI8z.js:360 [Decrypt Own] SUCCESS - decrypted: What
+index-tjgziI8z.js:360 Decryption error: Error: Decryption failed
+    at AD.decryptMessage (index-tjgziI8z.js:360:35274)
+    at AD.decryptFromUser (index-tjgziI8z.js:360:35715)
+    at index-tjgziI8z.js:360:37190
+    at Object.useMemo (index-tjgziI8z.js:38:23321)
+    at Ne.useMemo (index-tjgziI8z.js:9:6223)
+    at jD (index-tjgziI8z.js:360:36499)
+    at Cp (index-tjgziI8z.js:38:16998)
+    at yw (index-tjgziI8z.js:40:44030)
+    at xw (index-tjgziI8z.js:40:39766)
+    at oN (index-tjgziI8z.js:40:39694)
+decryptMessage @ index-tjgziI8z.js:360Understand this error
+index-tjgziI8z.js:360 [Decrypt Own] recipientPublicKey: 86e10b7c1d0aafe023e6...
+index-tjgziI8z.js:360 [Decrypt Own] message content: U2FsdGVkX19JcE7JxBIOc+VhoTcQq8...
+index-tjgziI8z.js:360 [Decrypt Own] SUCCESS - decrypted: 4r3r34r
+index-tjgziI8z.js:367 [Encrypt] Encrypting with recipient publicKey: 86e10b7c1d0aafe023e6...
+index-tjgziI8z.js:367 [Encrypt] encrypted content: U2FsdGVkX19Taelsn8onOGUBDUWveU...
+index-tjgziI8z.js:360 [Decrypt Own] recipientPublicKey: 86e10b7c1d0aafe023e6...
+index-tjgziI8z.js:360 [Decrypt Own] message content: U2FsdGVkX19Taelsn8onOGUBDUWveU...
+index-tjgziI8z.js:360 [Decrypt Own] SUCCESS - decrypted: Why isn't this working?
+index-tjgziI8z.js:367 [Encrypt] Encrypting with recipient publicKey: 86e10b7c1d0aafe023e6...
+index-tjgziI8z.js:367 [Encrypt] encrypted content: U2FsdGVkX1/4BuvMGP9WOGB6uHVaea...
+index-tjgziI8z.js:360 [Decrypt Own] recipientPublicKey: 86e10b7c1d0aafe023e6...
+index-tjgziI8z.js:360 [Decrypt Own] message content: U2FsdGVkX1/4BuvMGP9WOGB6uHVaea...
+index-tjgziI8z.js:360 [Decrypt Own] SUCCESS - decrypted: I don't know
+index-tjgziI8z.js:367 WebSocket message received: Object
+index-tjgziI8z.js:360 Decryption error: Error: Decryption failed
+    at AD.decryptMessage (index-tjgziI8z.js:360:35274)
+    at AD.decryptFromUser (index-tjgziI8z.js:360:35715)
+    at index-tjgziI8z.js:360:37190
+    at Object.useMemo (index-tjgziI8z.js:38:23321)
+    at Ne.useMemo (index-tjgziI8z.js:9:6223)
+    at jD (index-tjgziI8z.js:360:36499)
+    at Cp (index-tjgziI8z.js:38:16998)
+    at yw (index-tjgziI8z.js:40:44030)
+    at xw (index-tjgziI8z.js:40:39766)
+    at oN (index-tjgziI8z.js:40:39694)

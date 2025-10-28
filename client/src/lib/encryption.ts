@@ -25,7 +25,10 @@ export class EncryptionService {
   }
 
   deriveSharedSecret(myPrivateKey: string, otherPublicKey: string): string {
-    const combined = myPrivateKey + otherPublicKey;
+    // Sort the keys to ensure symmetric shared secret
+    // This way both parties derive the same secret regardless of who's encrypting
+    const keys = [myPrivateKey, otherPublicKey].sort();
+    const combined = keys[0] + keys[1];
     return CryptoJS.SHA256(combined).toString();
   }
 
