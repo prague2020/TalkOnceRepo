@@ -57,22 +57,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "User ID required" });
       }
 
-      const user = await storage.getUser(userId);
-      if (!user) {
+      const userWithNft = await storage.getUserWithNft(userId);
+      if (!userWithNft) {
         return res.status(404).json({ error: "User not found" });
       }
 
       // Update online status and last seen
-      await storage.updateUserOnlineStatus(user.id, true);
+      await storage.updateUserOnlineStatus(userWithNft.id, true);
 
       // CRITICAL: Add user back to in-memory maps so subsequent API calls work
       const localUserId = req.headers["x-user-id"] as string;
       if (localUserId) {
-        userIdToLocalId.set(user.id, localUserId);
-        localIdToUserId.set(localUserId, user.id);
+        userIdToLocalId.set(userWithNft.id, localUserId);
+        localIdToUserId.set(localUserId, userWithNft.id);
       }
 
-      const { passwordHash, ...userWithoutPassword } = user;
+      const { passwordHash, ...userWithoutPassword } = userWithNft;
       res.json(userWithoutPassword);
     } catch (error) {
       console.error("Error validating user:", error);
