@@ -19,46 +19,30 @@ export function MessageBubble({ message, isOwnMessage, recipientPublicKey }: Mes
   const { decryptedContent, isEncrypted } = useMemo(() => {
     if (!message.content) return { decryptedContent: null, isEncrypted: false };
     
+    // Check if message is in encrypted format (contains ":")
+    if (!message.content.includes(':')) {
+      // Not encrypted, return as-is
+      return { decryptedContent: message.content, isEncrypted: false };
+    }
+
     // Try to decrypt the message
     const encryptionKeys = encryptionService.loadKeyPair();
     if (!encryptionKeys) {
       return { decryptedContent: message.content, isEncrypted: false };
     }
 
-    // For own messages, decrypt using recipient's public key
-    if (isOwnMessage && recipientPublicKey) {
-      try {
-        console.log("[Decrypt Own] recipientPublicKey:", recipientPublicKey.substring(0, 20) + "...");
-        console.log("[Decrypt Own] message content:", message.content.substring(0, 30) + "...");
-        const decrypted = encryptionService.decryptFromUser(message.content, recipientPublicKey);
-        console.log("[Decrypt Own] SUCCESS - decrypted:", decrypted);
-        // Successfully decrypted our own message
-        return { decryptedContent: decrypted, isEncrypted: true };
-      } catch (error) {
-        console.error("Failed to decrypt own message:", error);
-        console.error("recipientPublicKey:", recipientPublicKey);
-        console.error("message.content:", message.content);
-        // Return original if decryption fails (might be unencrypted message)
-        return { decryptedContent: message.content, isEncrypted: false };
-      }
+    try {
+      console.log("[Decrypt] Attempting to decrypt:", message.content.substring(0, 30) + "...");
+      const decrypted = encryptionService.decryptFromUser(message.content);
+      console.log("[Decrypt] SUCCESS - decrypted:", decrypted);
+      // Successfully decrypted
+      return { decryptedContent: decrypted, isEncrypted: true };
+    } catch (error) {
+      console.error("Failed to decrypt message:", error);
+      // Return original if decryption fails
+      return { decryptedContent: message.content, isEncrypted: false };
     }
-
-    // For received messages, decrypt using sender's public key
-    if (!isOwnMessage && message.sender.publicKey) {
-      try {
-        const decrypted = encryptionService.decryptFromUser(message.content, message.sender.publicKey);
-        // Successfully decrypted - message was encrypted
-        return { decryptedContent: decrypted, isEncrypted: true };
-      } catch (error) {
-        console.error("Decryption failed:", error);
-        // Return original if decryption fails (might be unencrypted message)
-        return { decryptedContent: message.content, isEncrypted: false };
-      }
-    }
-
-    // No public key available, return as-is
-    return { decryptedContent: message.content, isEncrypted: false };
-  }, [message.content, message.sender.publicKey, isOwnMessage, recipientPublicKey]);
+  }, [message.content]);
 
   return (
     <div
