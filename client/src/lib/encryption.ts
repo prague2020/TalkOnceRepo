@@ -1,45 +1,77 @@
+import * as kyber from 'pqc-kyber';
 import CryptoJS from 'crypto-js';
 
 export interface KeyPair {
-  publicKey: string;
-  privateKey: string;
+  publicKey: Uint8Array;
+  privateKey: Uint8Array;
 }
 
 export class EncryptionService {
-  private privateKey: string | null = null;
-  private publicKey: string | null = null;
+  private privateKey: Uint8Array | null = null;
+  private publicKey: Uint8Array | null = null;
+  private sharedSecrets: Map<string, Uint8Array> = new Map();
 
   generateKeyPair(): KeyPair {
-    const privateKey = CryptoJS.lib.WordArray.random(32).toString();
-    const publicKey = CryptoJS.SHA256(privateKey).toString();
+    const keys = kyber.keypair();
     
-    this.privateKey = privateKey;
+    this.publicKey = keys.pubkey;
+    this.privateKey = keys.secret;
+    
+    return { 
+      publicKey: keys.pubkey, 
+      privateKey: keys.secret 
+    };
+  }
+
+  setKeyPair(publicKey: Uint8Array, privateKey: Uint8Array) {
     this.publicKey = publicKey;
-    
-    return { publicKey, privateKey };
-  }
-
-  setPrivateKey(privateKey: string) {
     this.privateKey = privateKey;
-    this.publicKey = CryptoJS.SHA256(privateKey).toString();
   }
 
-  deriveSharedSecret(myPrivateKey: string, otherPublicKey: string): string {
-    // Sort the keys to ensure symmetric shared secret
-    // This way both parties derive the same secret regardless of who's encrypting
-    const keys = [myPrivateKey, otherPublicKey].sort();
-    const combined = keys[0] + keys[1];
-    return CryptoJS.SHA256(combined).toString();
+  deriveSharedSecret(otherUserPublicKey: Uint8Array): Uint8Array {
+    const pubKeyStr = this.uint8ArrayToBase64(otherUserPublicKey);
+    
+    if (this.sharedSecrets.has(pubKeyStr)) {
+      return this.sharedSecrets.get(pubKeyStr)!;
+    }
+
+    try {
+      const encapsulated = kyber.encapsulate(otherUserPublicKey);
+      const sharedSecret = encapsulated.sharedSecret;
+      
+      this.sharedSecrets.set(pubKeyStr, sharedSecret);
+      
+      return sharedSecret;
+    } catch (error) {
+      console.error('Error encapsulating:', error);
+      throw new Error('Failed to derive shared secret');
+    }
   }
 
-  encryptMessage(message: string, sharedSecret: string): string {
-    const encrypted = CryptoJS.AES.encrypt(message, sharedSecret).toString();
+  decapsulateSharedSecret(ciphertext: Uint8Array): Uint8Array {
+    if (!this.privateKey) {
+      throw new Error('Private key not set');
+    }
+
+    try {
+      const sharedSecret = kyber.decapsulate(ciphertext, this.privateKey);
+      return sharedSecret;
+    } catch (error) {
+      console.error('Error decapsulating:', error);
+      throw new Error('Failed to decapsulate shared secret');
+    }
+  }
+
+  encryptMessage(message: string, sharedSecret: Uint8Array): string {
+    const secretBase64 = this.uint8ArrayToBase64(sharedSecret);
+    const encrypted = CryptoJS.AES.encrypt(message, secretBase64).toString();
     return encrypted;
   }
 
-  decryptMessage(encryptedMessage: string, sharedSecret: string): string {
+  decryptMessage(encryptedMessage: string, sharedSecret: Uint8Array): string {
     try {
-      const decrypted = CryptoJS.AES.decrypt(encryptedMessage, sharedSecret);
+      const secretBase64 = this.uint8ArrayToBase64(sharedSecret);
+      const decrypted = CryptoJS.AES.decrypt(encryptedMessage, secretBase64);
       const plaintext = decrypted.toString(CryptoJS.enc.Utf8);
       
       if (!plaintext) {
@@ -53,35 +85,59 @@ export class EncryptionService {
     }
   }
 
-  encryptForUser(message: string, recipientPublicKey: string): string {
-    if (!this.privateKey) {
-      throw new Error('Private key not set');
-    }
-    const sharedSecret = this.deriveSharedSecret(this.privateKey, recipientPublicKey);
-    return this.encryptMessage(message, sharedSecret);
+  encryptForUser(message: string, recipientPublicKey: Uint8Array): { encrypted: string; ciphertext: string } {
+    const sharedSecret = this.deriveSharedSecret(recipientPublicKey);
+    const encrypted = this.encryptMessage(message, sharedSecret);
+    
+    const encapsulated = kyber.encapsulate(recipientPublicKey);
+    const ciphertext = this.uint8ArrayToBase64(encapsulated.ciphertext);
+    
+    return { encrypted, ciphertext };
   }
 
-  decryptFromUser(encryptedMessage: string, senderPublicKey: string): string {
-    if (!this.privateKey) {
-      throw new Error('Private key not set');
-    }
-    const sharedSecret = this.deriveSharedSecret(this.privateKey, senderPublicKey);
+  decryptFromUser(encryptedMessage: string, ciphertext: string): string {
+    const ciphertextBytes = this.base64ToUint8Array(ciphertext);
+    const sharedSecret = this.decapsulateSharedSecret(ciphertextBytes);
     return this.decryptMessage(encryptedMessage, sharedSecret);
   }
 
+  clearSharedSecrets() {
+    this.sharedSecrets.clear();
+  }
+
+  private uint8ArrayToBase64(buffer: Uint8Array): string {
+    const binary = String.fromCharCode(...Array.from(buffer));
+    return btoa(binary);
+  }
+
+  private base64ToUint8Array(base64: string): Uint8Array {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  }
+
   storeKeyPair(keyPair: KeyPair) {
-    localStorage.setItem('encryption_private_key', keyPair.privateKey);
-    localStorage.setItem('encryption_public_key', keyPair.publicKey);
+    const publicKeyBase64 = this.uint8ArrayToBase64(keyPair.publicKey);
+    const privateKeyBase64 = this.uint8ArrayToBase64(keyPair.privateKey);
+    
+    localStorage.setItem('encryption_private_key', privateKeyBase64);
+    localStorage.setItem('encryption_public_key', publicKeyBase64);
     
     this.publicKey = keyPair.publicKey;
     this.privateKey = keyPair.privateKey;
   }
 
   loadKeyPair(): KeyPair | null {
-    const privateKey = localStorage.getItem('encryption_private_key');
-    const publicKey = localStorage.getItem('encryption_public_key');
+    const privateKeyBase64 = localStorage.getItem('encryption_private_key');
+    const publicKeyBase64 = localStorage.getItem('encryption_public_key');
     
-    if (privateKey && publicKey) {
+    if (privateKeyBase64 && publicKeyBase64) {
+      const privateKey = this.base64ToUint8Array(privateKeyBase64);
+      const publicKey = this.base64ToUint8Array(publicKeyBase64);
+      
       this.privateKey = privateKey;
       this.publicKey = publicKey;
       
@@ -91,12 +147,13 @@ export class EncryptionService {
     return null;
   }
 
-  getPublicKey(): string | null {
+  getPublicKey(): Uint8Array | null {
     return this.publicKey;
   }
 
   getPublicKeyBase64(): string | null {
-    return this.publicKey;
+    if (!this.publicKey) return null;
+    return this.uint8ArrayToBase64(this.publicKey);
   }
 
   clearKeyPair() {
@@ -104,6 +161,7 @@ export class EncryptionService {
     localStorage.removeItem('encryption_public_key');
     this.privateKey = null;
     this.publicKey = null;
+    this.clearSharedSecrets();
   }
 }
 
