@@ -152,7 +152,7 @@ export default function LandingPage() {
                 </span>
               </h1>
               <p className="text-xl text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-                Quantum-resistant encryption. Zero-knowledge architecture. Your conversations, truly private.
+                Quantum-resistant encryption. Zero-knowledge architecture. Start chatting instantly - no email required.
               </p>
             </div>
 
@@ -261,7 +261,7 @@ export default function LandingPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
             {[
-              { num: "01", title: "Choose Your Mode", description: "Sign up with email or start chatting anonymously - your choice", icon: Users },
+              { num: "01", title: "Start Instantly", description: "Jump right in anonymously or optionally create an account - no email required", icon: Users },
               { num: "02", title: "Add Friends", description: "Connect with friends using our secure friend request system", icon: MessageSquare },
               { num: "03", title: "Chat Securely", description: "Everything is encrypted automatically - just talk naturally", icon: Shield },
             ].map((step, index) => (
