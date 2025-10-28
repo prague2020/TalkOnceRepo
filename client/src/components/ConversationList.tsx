@@ -53,6 +53,7 @@ export function ConversationList({ conversations, selectedConversationId, onSele
               avatarColor={avatarColor}
               size="sm"
               isOnline={isOnline}
+              nftImageUrl={conversation.otherUser?.nftImageUrl}
             />
             <div className="flex-1 min-w-0 text-left">
               <div className="flex items-center justify-between mb-1">

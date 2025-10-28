@@ -410,6 +410,7 @@ export default function Home() {
                       avatarColor={selectedConversation.otherUser.avatarColor}
                       size="sm"
                       isOnline={selectedConversation.otherUser.isOnline ?? false}
+                      nftImageUrl={selectedConversation.otherUser.nftImageUrl}
                     />
                     <div className="text-left">
                       <div className="flex items-center gap-2">
