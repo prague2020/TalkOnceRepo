@@ -72,10 +72,11 @@ export interface IStorage {
   hasUserRated(targetUserId: string, raterUserId: string): Promise<boolean>;
   getPromoterStats(userId: string): Promise<PromoterStats | undefined>;
   updatePromoterStats(userId: string, stats: Partial<InsertPromoterStats>): Promise<PromoterStats>;
+  getUserWithNft(id: string): Promise<UserWithNft | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
-  private async getUserWithNft(id: string): Promise<UserWithNft | undefined> {
+  async getUserWithNft(id: string): Promise<UserWithNft | undefined> {
     const result = await db
       .select({
         user: users,
