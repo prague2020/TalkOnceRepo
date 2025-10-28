@@ -514,6 +514,7 @@ export default function Home() {
                   ? selectedConversation.group.name
                   : selectedConversation.otherUser?.displayName || "User"
               }
+              otherUserPublicKey={selectedConversation.otherUser?.publicKey || undefined}
               onSendMessage={handleSendMessage}
               isLoading={messagesLoading}
             />

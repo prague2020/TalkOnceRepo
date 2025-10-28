@@ -10,6 +10,7 @@ interface ChatAreaProps {
   currentUserId: string;
   conversationId: string;
   otherUserDisplayName: string;
+  otherUserPublicKey?: string;
   onSendMessage: (content: string, imageUrl?: string) => void;
   isTyping?: boolean;
   isLoading?: boolean;
@@ -20,6 +21,7 @@ export function ChatArea({
   currentUserId,
   conversationId,
   otherUserDisplayName,
+  otherUserPublicKey,
   onSendMessage,
   isTyping,
   isLoading,
@@ -59,6 +61,7 @@ export function ChatArea({
                 key={message.id}
                 message={message}
                 isOwnMessage={message.senderId === currentUserId}
+                recipientPublicKey={otherUserPublicKey}
               />
             ))}
             {isTyping && <TypingIndicator />}

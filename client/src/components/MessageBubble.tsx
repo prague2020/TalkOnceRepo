@@ -9,9 +9,10 @@ import { Lock } from "lucide-react";
 interface MessageBubbleProps {
   message: MessageWithSender;
   isOwnMessage: boolean;
+  recipientPublicKey?: string;
 }
 
-export function MessageBubble({ message, isOwnMessage }: MessageBubbleProps) {
+export function MessageBubble({ message, isOwnMessage, recipientPublicKey }: MessageBubbleProps) {
   const [imageModalOpen, setImageModalOpen] = useState(false);
 
   // Decrypt message content if encrypted and track encryption status
@@ -24,13 +25,21 @@ export function MessageBubble({ message, isOwnMessage }: MessageBubbleProps) {
       return { decryptedContent: message.content, isEncrypted: false };
     }
 
-    // If this is our own message, it's already decrypted
-    if (isOwnMessage) {
-      return { decryptedContent: message.content, isEncrypted: false };
+    // For own messages, decrypt using recipient's public key
+    if (isOwnMessage && recipientPublicKey) {
+      try {
+        const decrypted = encryptionService.decryptFromUser(message.content, recipientPublicKey);
+        // Successfully decrypted our own message
+        return { decryptedContent: decrypted, isEncrypted: true };
+      } catch (error) {
+        console.error("Failed to decrypt own message:", error);
+        // Return original if decryption fails (might be unencrypted message)
+        return { decryptedContent: message.content, isEncrypted: false };
+      }
     }
 
-    // Decrypt using sender's public key
-    if (message.sender.publicKey) {
+    // For received messages, decrypt using sender's public key
+    if (!isOwnMessage && message.sender.publicKey) {
       try {
         const decrypted = encryptionService.decryptFromUser(message.content, message.sender.publicKey);
         // Successfully decrypted - message was encrypted
@@ -44,7 +53,7 @@ export function MessageBubble({ message, isOwnMessage }: MessageBubbleProps) {
 
     // No public key available, return as-is
     return { decryptedContent: message.content, isEncrypted: false };
-  }, [message.content, message.sender.publicKey, isOwnMessage]);
+  }, [message.content, message.sender.publicKey, isOwnMessage, recipientPublicKey]);
 
   return (
     <div
