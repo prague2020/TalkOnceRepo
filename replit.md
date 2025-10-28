@@ -6,6 +6,30 @@ AnonChat is an anonymous real-time messaging application that enables users to c
 
 The application is built as a full-stack TypeScript application using a modern React frontend with Express.js backend, PostgreSQL database via Neon, and real-time communication through WebSockets.
 
+## ⚠️ CRITICAL - DO NOT MODIFY
+
+**The following features are production-stable and must NOT be changed without explicit user request:**
+
+### 1. Quantum-Resistant Encryption (ML-KEM-768)
+- **Location**: `client/src/lib/encryption.ts`
+- **Package**: `@noble/post-quantum` (pure JavaScript, no WebAssembly)
+- **DO NOT**: Replace with SHA256, crypto-js only, or any non-quantum-resistant solution
+- **DO NOT**: Modify the encryption algorithm or key exchange mechanism
+- **Current Status**: ✅ Working - tested and verified October 28, 2025
+- **Why**: User explicitly required quantum-proof encryption as core requirement
+- **If broken**: Messages will not decrypt, security compromised
+
+### 2. Video/Voice Calling (WebRTC)
+- **Location**: `client/src/components/CallModal.tsx`
+- **Critical Pattern**: Uses refs for `sendWebSocketMessage`, `currentUser`, `otherUser` callbacks
+- **DO NOT**: Modify the useEffect dependencies or ref pattern
+- **DO NOT**: Change how peer connections are initialized
+- **Current Status**: ✅ Working - stable as of October 28, 2025
+- **Why**: Prevents peer connection re-initialization bugs
+- **If broken**: Video calls will fail to connect or disconnect randomly
+
+**Before modifying either feature, ALWAYS ask the user first.**
+
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.
