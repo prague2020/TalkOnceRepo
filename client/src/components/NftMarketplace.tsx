@@ -80,8 +80,12 @@ export function NftMarketplace({ open, onClose, currentUserId }: NftMarketplaceP
       queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
       toast({
         title: "Profile Updated",
-        description: nftId ? "NFT equipped as profile picture" : "Reverted to default avatar",
+        description: nftId ? "NFT equipped as profile picture - refreshing..." : "Reverted to default avatar - refreshing...",
       });
+      // Reload to show updated profile picture everywhere
+      setTimeout(() => {
+        window.location.reload();
+      }, 500);
     },
     onError: (error: any) => {
       toast({
