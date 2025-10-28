@@ -1166,15 +1166,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // Create free NFT profile pictures
-      const freeNfts = [
+      // Create all NFT profile pictures (free and paid)
+      const allNfts = [
+        // Free NFTs
         {
           name: "Stellar Bot",
           description: "A friendly robot from the stars",
           imageUrl: "https://api.dicebear.com/7.x/bottts/svg?seed=stellarbot",
           rarity: "common",
-          price: 0, // Free!
-          totalSupply: 0, // Unlimited
+          price: 0,
+          totalSupply: 0,
         },
         {
           name: "Pixel Pal",
@@ -1208,17 +1209,59 @@ export async function registerRoutes(app: Express): Promise<Server> {
           price: 0,
           totalSupply: 0,
         },
+        // Paid NFTs
+        {
+          name: "Quantum Nexus",
+          description: "Limited edition quantum-themed avatar",
+          imageUrl: "https://api.dicebear.com/7.x/bottts/svg?seed=quantumnexus",
+          rarity: "rare",
+          price: 500, // $5.00
+          totalSupply: 100,
+        },
+        {
+          name: "Cyber Phoenix",
+          description: "Rare cyberpunk phoenix rising",
+          imageUrl: "https://api.dicebear.com/7.x/bottts/svg?seed=cyberphoenix",
+          rarity: "epic",
+          price: 1000, // $10.00
+          totalSupply: 50,
+        },
+        {
+          name: "Diamond Core",
+          description: "Ultra-rare crystalline masterpiece",
+          imageUrl: "https://api.dicebear.com/7.x/bottts/svg?seed=diamondcore",
+          rarity: "legendary",
+          price: 2500, // $25.00
+          totalSupply: 10,
+        },
+        {
+          name: "Shadow Ninja",
+          description: "Stealth mode activated",
+          imageUrl: "https://api.dicebear.com/7.x/bottts/svg?seed=shadowninja",
+          rarity: "epic",
+          price: 750, // $7.50
+          totalSupply: 75,
+        },
+        {
+          name: "Cosmic Dragon",
+          description: "Mythical space dragon",
+          imageUrl: "https://api.dicebear.com/7.x/bottts/svg?seed=cosmicdragon",
+          rarity: "legendary",
+          price: 5000, // $50.00
+          totalSupply: 5,
+        },
       ];
 
       let nftCount = 0;
-      for (const nftData of freeNfts) {
+      for (const nftData of allNfts) {
         try {
           const existingNfts = await storage.getAllNftProfilePictures();
           const exists = existingNfts.some(nft => nft.name === nftData.name);
           
           if (!exists) {
             await storage.createNftProfilePicture(nftData);
-            logs.push(`✅ Created free NFT: ${nftData.name}`);
+            const type = nftData.price === 0 ? "free" : "paid";
+            logs.push(`✅ Created ${type} NFT: ${nftData.name} (${nftData.rarity})`);
             nftCount++;
           } else {
             logs.push(`✓ NFT already exists: ${nftData.name}`);
