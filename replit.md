@@ -6,6 +6,15 @@ AnonChat is an anonymous real-time messaging application that enables users to c
 
 The application is built as a full-stack TypeScript application using a modern React frontend with Express.js backend, PostgreSQL database via Neon, and real-time communication through WebSockets.
 
+## Recent Updates (October 28, 2025)
+
+### Fixed Critical Video Calling Bug
+- **Issue**: Remote video wasn't displaying on most devices due to React lifecycle bug
+- **Root Cause**: useEffect cleanup running prematurely when props changed, stopping tracks immediately after connection
+- **Solution**: Added `hasInitializedRef` flag to prevent re-initialization during active calls
+- **Result**: Both local and remote video now display correctly on all devices
+- **Note**: Browser caching can prevent fixes from deploying - requires hard refresh (Ctrl+Shift+R)
+
 ## ⚠️ CRITICAL - DO NOT MODIFY
 
 **The following features are production-stable and must NOT be changed without explicit user request:**
@@ -27,6 +36,7 @@ The application is built as a full-stack TypeScript application using a modern R
 - **Current Status**: ✅ Working - stable as of October 28, 2025
 - **Why**: Prevents peer connection re-initialization bugs
 - **If broken**: Video calls will fail to connect or disconnect randomly
+- **Latest Fix**: hasInitializedRef prevents re-initialization during active calls
 
 **Before modifying either feature, ALWAYS ask the user first.**
 
