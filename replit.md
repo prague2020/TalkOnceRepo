@@ -2,13 +2,40 @@
 
 ## Overview
 
-AnonChat is an anonymous real-time messaging application that enables users to communicate without traditional signup processes. The platform supports text messaging, instant image sharing, and integrated payment functionality through Stripe. Users are automatically assigned anonymous identities with randomly generated display names and avatar colors, stored locally in browser storage for persistence across sessions.
+AnonChat is the world's most secure anonymous messaging platform with true privacy. Built to compete with Telegram and Signal but better - featuring quantum-resistant end-to-end encryption (ML-KEM-768 + AES-256), zero personal data collection, and crypto-native payments. The platform supports real-time messaging, instant image sharing, WebRTC video/voice calling, Stories (like Telegram), ephemeral messages (like Snapchat), NFT marketplace for profile pictures, and integrated QP cryptocurrency wallet.
 
-The application is built as a full-stack TypeScript application using a modern React frontend with Express.js backend, PostgreSQL database via Neon, and real-time communication through WebSockets.
+Users can chat completely anonymously OR sign up with email for persistent accounts - no phone number required. All messages automatically disappear after 3 days whether you log in or not, ensuring true privacy.
 
-## Recent Updates (October 28, 2025)
+The application is built as a full-stack TypeScript application using React + Express.js, PostgreSQL via Neon, WebSocket real-time communication, and includes a public marketing website showcasing our privacy-first approach.
 
-### Fixed Critical Video Calling Bug
+## Recent Updates (November 7, 2025)
+
+### NEW: Stories Feature (Like Telegram, But Better!)
+- **24-Hour Stories**: Post text or image stories that disappear after 24 hours
+- **Free Tier**: 3 stories per day for free users (vs Telegram's 1 day)
+- **VIP Tier**: Unlimited stories for VIP users (5+ stories)
+- **Circular Avatars**: Instagram/Telegram-style story rings at top of chat list
+- **Gradient Indicators**: Unviewed stories show colorful gradient ring
+- **View Counts**: See how many people viewed your story
+- **Auto-progression**: Stories auto-advance every 5 seconds
+- **Progress Bars**: Visual indicators showing story timeline
+- **Swipe Navigation**: Navigate between stories with left/right buttons
+
+### NEW: Public Marketing Website
+- **Hero Section**: Compelling value proposition highlighting quantum encryption
+- **Features Showcase**: Cards for E2EE, anonymity, payments, Stories
+- **How It Works**: Step-by-step guide for new users
+- **Conversion-Focused**: Clear CTAs driving users to sign up
+- **Dark Theme**: Matches Discord/Telegram aesthetic
+- **Route**: `/landing` for marketing, `/` for app
+
+### EXISTING: Auto-Delete Messages (3 Days)
+- All messages automatically disappear after 3 days
+- Server-side cleanup job runs every 5 minutes
+- Happens whether you log in or not - guaranteed privacy
+- Can't be disabled - privacy by default
+
+### Fixed Critical Video Calling Bug (October 28, 2025)
 - **Issue**: Remote video wasn't displaying on most devices due to React lifecycle bug
 - **Root Cause**: useEffect cleanup running prematurely when props changed, stopping tracks immediately after connection
 - **Solution**: Added `hasInitializedRef` flag to prevent re-initialization during active calls
@@ -117,10 +144,12 @@ Preferred communication style: Simple, everyday language.
 ### Data Model
 
 **Core Entities**
-- **Users**: Tracks display name, email (optional for anonymous), password hash (for authenticated users), avatar color, online status, isAnonymous flag, last seen timestamp, equipped NFT ID for profile picture
-- **Conversations**: Many-to-many relationship between two users (user1Id, user2Id)
-- **Messages**: Belongs to conversation, contains senderId, content (text), optional imageUrl, read status
-- **Payments**: Tracks payment transactions between users with QP (Quantum Points) transfers (currently mock interface)
+- **Users**: Tracks display name, email (optional for anonymous), password hash (for authenticated users), avatar color, online status, isAnonymous flag, isVip flag, last seen timestamp, equipped NFT ID for profile picture
+- **Conversations**: Many-to-many relationship between two users (user1Id, user2Id) or group chats
+- **Messages**: Belongs to conversation, contains senderId, content (text), optional imageUrl, read status, isEphemeral flag, timerSeconds, expiresAt timestamp
+- **Stories**: User-posted stories with mediaUrl or textContent, backgroundColor, viewCount, expiresAt (24 hours)
+- **Story Views**: Tracks which users viewed which stories
+- **Payments**: Tracks payment transactions between users with QP (Quantum Points) transfers
 - **Friend Requests**: Tracks friend connections between users with status (pending, accepted, declined)
 - **NFT Profile Pictures**: One-of-a-kind profile pictures with rarity levels (common, rare, epic, legendary), pricing, and supply tracking
 - **User NFT Ownership**: Tracks which NFTs users own and when they purchased them
