@@ -1,7 +1,7 @@
 import { db } from "./db";
-import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats, qpWithdrawals } from "@shared/schema";
-import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings, QpWithdrawal, InsertQpWithdrawal, UserWithNft } from "@shared/schema";
-import { eq, and, or, desc, inArray, avg, count } from "drizzle-orm";
+import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats, qpWithdrawals, stories, storyViews } from "@shared/schema";
+import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings, QpWithdrawal, InsertQpWithdrawal, UserWithNft, Story, InsertStory, StoryView, InsertStoryView, StoryWithUser } from "@shared/schema";
+import { eq, and, or, desc, inArray, avg, count, sql as drizzleSql, lt } from "drizzle-orm";
 import crypto from "crypto";
 
 export interface IStorage {
@@ -73,6 +73,18 @@ export interface IStorage {
   getPromoterStats(userId: string): Promise<PromoterStats | undefined>;
   updatePromoterStats(userId: string, stats: Partial<InsertPromoterStats>): Promise<PromoterStats>;
   getUserWithNft(id: string): Promise<UserWithNft | undefined>;
+
+  createStory(story: InsertStory): Promise<Story>;
+  getUserActiveStories(userId: string): Promise<StoryWithUser[]>;
+  getAllActiveStories(viewerId: string): Promise<StoryWithUser[]>;
+  getStory(id: string): Promise<StoryWithUser | undefined>;
+  markStoryAsViewed(storyId: string, viewerId: string): Promise<void>;
+  deleteExpiredStories(): Promise<number>;
+  getUserStoryCountToday(userId: string): Promise<number>;
+  updateUserVipStatus(userId: string, isVip: boolean): Promise<void>;
+  
+  deleteExpiredMessages(): Promise<number>;
+  deleteOldMessages(): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -871,6 +883,175 @@ export class DatabaseStorage implements IStorage {
         .returning();
       return result[0];
     }
+  }
+
+  async createStory(story: InsertStory): Promise<Story> {
+    const result = await db.insert(stories).values(story).returning();
+    return result[0];
+  }
+
+  async getUserActiveStories(userId: string): Promise<StoryWithUser[]> {
+    const now = new Date();
+    const result = await db
+      .select({
+        story: stories,
+        user: users,
+        nft: nftProfilePictures,
+      })
+      .from(stories)
+      .innerJoin(users, eq(stories.userId, users.id))
+      .leftJoin(nftProfilePictures, eq(users.equippedNftId, nftProfilePictures.id))
+      .where(and(
+        eq(stories.userId, userId),
+        drizzleSql`${stories.expiresAt} > ${now}`
+      ))
+      .orderBy(desc(stories.createdAt));
+
+    return result.map(r => ({
+      ...r.story,
+      user: {
+        ...r.user,
+        nftImageUrl: r.nft?.imageUrl || null,
+      },
+    }));
+  }
+
+  async getAllActiveStories(viewerId: string): Promise<StoryWithUser[]> {
+    const now = new Date();
+    const result = await db
+      .select({
+        story: stories,
+        user: users,
+        nft: nftProfilePictures,
+        viewed: drizzleSql<number>`COUNT(CASE WHEN ${storyViews.viewerId} = ${viewerId} THEN 1 END)`.as('viewed_count'),
+      })
+      .from(stories)
+      .innerJoin(users, eq(stories.userId, users.id))
+      .leftJoin(nftProfilePictures, eq(users.equippedNftId, nftProfilePictures.id))
+      .leftJoin(storyViews, eq(stories.id, storyViews.storyId))
+      .where(drizzleSql`${stories.expiresAt} > ${now}`)
+      .groupBy(stories.id, users.id, nftProfilePictures.id)
+      .orderBy(desc(stories.createdAt));
+
+    return result.map(r => ({
+      ...r.story,
+      user: {
+        ...r.user,
+        nftImageUrl: r.nft?.imageUrl || null,
+      },
+      hasViewed: r.viewed > 0,
+    }));
+  }
+
+  async getStory(id: string): Promise<StoryWithUser | undefined> {
+    const result = await db
+      .select({
+        story: stories,
+        user: users,
+        nft: nftProfilePictures,
+      })
+      .from(stories)
+      .innerJoin(users, eq(stories.userId, users.id))
+      .leftJoin(nftProfilePictures, eq(users.equippedNftId, nftProfilePictures.id))
+      .where(eq(stories.id, id))
+      .limit(1);
+
+    if (!result[0]) return undefined;
+
+    const viewers = await db
+      .select({
+        viewer: users,
+        nft: nftProfilePictures,
+      })
+      .from(storyViews)
+      .innerJoin(users, eq(storyViews.viewerId, users.id))
+      .leftJoin(nftProfilePictures, eq(users.equippedNftId, nftProfilePictures.id))
+      .where(eq(storyViews.storyId, id));
+
+    return {
+      ...result[0].story,
+      user: {
+        ...result[0].user,
+        nftImageUrl: result[0].nft?.imageUrl || null,
+      },
+      viewers: viewers.map(v => ({
+        ...v.viewer,
+        nftImageUrl: v.nft?.imageUrl || null,
+      })),
+    };
+  }
+
+  async markStoryAsViewed(storyId: string, viewerId: string): Promise<void> {
+    const existingView = await db
+      .select()
+      .from(storyViews)
+      .where(and(
+        eq(storyViews.storyId, storyId),
+        eq(storyViews.viewerId, viewerId)
+      ))
+      .limit(1);
+
+    if (existingView.length === 0) {
+      await db.insert(storyViews).values({ storyId, viewerId });
+      await db
+        .update(stories)
+        .set({ viewCount: drizzleSql`${stories.viewCount} + 1` })
+        .where(eq(stories.id, storyId));
+    }
+  }
+
+  async deleteExpiredStories(): Promise<number> {
+    const now = new Date();
+    const result = await db
+      .delete(stories)
+      .where(lt(stories.expiresAt, now))
+      .returning();
+    return result.length;
+  }
+
+  async getUserStoryCountToday(userId: string): Promise<number> {
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+
+    const result = await db
+      .select({ count: drizzleSql<number>`count(*)` })
+      .from(stories)
+      .where(and(
+        eq(stories.userId, userId),
+        drizzleSql`${stories.createdAt} >= ${startOfDay}`
+      ));
+
+    return Number(result[0]?.count || 0);
+  }
+
+  async updateUserVipStatus(userId: string, isVip: boolean): Promise<void> {
+    await db
+      .update(users)
+      .set({ isVip })
+      .where(eq(users.id, userId));
+  }
+
+  async deleteExpiredMessages(): Promise<number> {
+    const now = new Date();
+    const result = await db
+      .delete(messages)
+      .where(and(
+        eq(messages.isEphemeral, true),
+        lt(messages.expiresAt, now)
+      ))
+      .returning();
+    return result.length;
+  }
+
+  async deleteOldMessages(): Promise<number> {
+    const threeDaysAgo = new Date();
+    threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
+
+    const result = await db
+      .delete(messages)
+      .where(lt(messages.createdAt, threeDaysAgo))
+      .returning();
+    return result.length;
   }
 }
 

@@ -12,6 +12,7 @@ export const users = pgTable("users", {
   avatarColor: text("avatar_color").notNull(),
   publicKey: text("public_key"),
   equippedNftId: varchar("equipped_nft_id"),
+  isVip: boolean("is_vip").default(false).notNull(),
   lastSeen: timestamp("last_seen").defaultNow(),
   isOnline: boolean("is_online").default(false),
   createdAt: timestamp("created_at").defaultNow(),
@@ -50,6 +51,9 @@ export const messages = pgTable("messages", {
   content: text("content"),
   imageUrl: text("image_url"),
   isRead: boolean("is_read").default(false),
+  isEphemeral: boolean("is_ephemeral").default(false).notNull(),
+  timerSeconds: integer("timer_seconds"),
+  expiresAt: timestamp("expires_at"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -153,6 +157,24 @@ export const qpWithdrawals = pgTable("qp_withdrawals", {
   completedAt: timestamp("completed_at"),
 });
 
+export const stories = pgTable("stories", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  mediaUrl: text("media_url"),
+  textContent: text("text_content"),
+  backgroundColor: text("background_color").default("#000000"),
+  viewCount: integer("view_count").notNull().default(0),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const storyViews = pgTable("story_views", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  storyId: varchar("story_id").notNull().references(() => stories.id),
+  viewerId: varchar("viewer_id").notNull().references(() => users.id),
+  viewedAt: timestamp("viewed_at").defaultNow(),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
@@ -247,6 +269,17 @@ export const insertQpWithdrawalSchema = createInsertSchema(qpWithdrawals).omit({
   nonce: true,
 });
 
+export const insertStorySchema = createInsertSchema(stories).omit({
+  id: true,
+  createdAt: true,
+  viewCount: true,
+});
+
+export const insertStoryViewSchema = createInsertSchema(storyViews).omit({
+  id: true,
+  viewedAt: true,
+});
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type Conversation = typeof conversations.$inferSelect;
@@ -277,6 +310,10 @@ export type PromoterStats = typeof promoterStats.$inferSelect;
 export type InsertPromoterStats = z.infer<typeof insertPromoterStatsSchema>;
 export type QpWithdrawal = typeof qpWithdrawals.$inferSelect;
 export type InsertQpWithdrawal = z.infer<typeof insertQpWithdrawalSchema>;
+export type Story = typeof stories.$inferSelect;
+export type InsertStory = z.infer<typeof insertStorySchema>;
+export type StoryView = typeof storyViews.$inferSelect;
+export type InsertStoryView = z.infer<typeof insertStoryViewSchema>;
 
 export interface ConversationWithUser extends Conversation {
   otherUser?: UserWithNft;
@@ -319,4 +356,10 @@ export interface UserWithTrustBadge extends User {
 
 export interface UserWithNft extends User {
   nftImageUrl?: string | null;
+}
+
+export interface StoryWithUser extends Story {
+  user: UserWithNft;
+  hasViewed?: boolean;
+  viewers?: UserWithNft[];
 }
