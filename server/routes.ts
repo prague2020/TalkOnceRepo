@@ -938,7 +938,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ error: "Unauthorized" });
       }
 
-      const { name, description, memberIds, avatarColor } = req.body;
+      const { name, description, memberIds, avatarColor, isChannelMode, joinFee } = req.body;
       
       if (!name || !memberIds || !Array.isArray(memberIds)) {
         return res.status(400).json({ error: "Invalid group data" });
@@ -949,6 +949,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         description: description || null,
         creatorId: currentUserId,
         avatarColor: avatarColor || "220 90% 56%",
+        isChannelMode: isChannelMode || false,
+        joinFee: joinFee || "0.00",
       });
 
       await storage.addGroupMember({

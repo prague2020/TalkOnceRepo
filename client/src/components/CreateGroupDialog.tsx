@@ -15,8 +15,9 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { UserAvatar } from "@/components/UserAvatar";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { User } from "@shared/schema";
-import { Users } from "lucide-react";
+import { Users, DollarSign, Volume2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { Switch } from "@/components/ui/switch";
 
 interface CreateGroupDialogProps {
   open: boolean;
@@ -27,6 +28,8 @@ interface CreateGroupDialogProps {
 export function CreateGroupDialog({ open, onOpenChange, currentUserId }: CreateGroupDialogProps) {
   const [groupName, setGroupName] = useState("");
   const [selectedFriends, setSelectedFriends] = useState<string[]>([]);
+  const [isChannelMode, setIsChannelMode] = useState(false);
+  const [joinFee, setJoinFee] = useState("0");
   const { toast } = useToast();
 
   const { data: friends = [] } = useQuery<User[]>({
@@ -35,7 +38,12 @@ export function CreateGroupDialog({ open, onOpenChange, currentUserId }: CreateG
   });
 
   const createGroupMutation = useMutation({
-    mutationFn: async (data: { name: string; memberIds: string[] }) => {
+    mutationFn: async (data: { 
+      name: string; 
+      memberIds: string[];
+      isChannelMode?: boolean;
+      joinFee?: string;
+    }) => {
       const response = await apiRequest("POST", "/api/groups", data);
       return response;
     },
@@ -47,6 +55,8 @@ export function CreateGroupDialog({ open, onOpenChange, currentUserId }: CreateG
       });
       setGroupName("");
       setSelectedFriends([]);
+      setIsChannelMode(false);
+      setJoinFee("0");
       onOpenChange(false);
     },
     onError: (error: Error) => {
@@ -85,9 +95,21 @@ export function CreateGroupDialog({ open, onOpenChange, currentUserId }: CreateG
       return;
     }
 
+    const feeValue = parseFloat(joinFee);
+    if (isNaN(feeValue) || feeValue < 0) {
+      toast({
+        title: "Error",
+        description: "Join fee must be a valid positive number",
+        variant: "destructive",
+      });
+      return;
+    }
+
     createGroupMutation.mutate({
       name: groupName.trim(),
       memberIds: [currentUserId, ...selectedFriends],
+      isChannelMode,
+      joinFee: feeValue.toFixed(2),
     });
   };
 
@@ -112,6 +134,49 @@ export function CreateGroupDialog({ open, onOpenChange, currentUserId }: CreateG
               maxLength={50}
             />
           </div>
+
+          <div className="space-y-4 p-4 rounded-lg border">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Volume2 className="h-4 w-4 text-muted-foreground" />
+                <div>
+                  <Label htmlFor="channel-mode" className="cursor-pointer">
+                    Channel Mode
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    Only admins can post messages
+                  </p>
+                </div>
+              </div>
+              <Switch
+                id="channel-mode"
+                checked={isChannelMode}
+                onCheckedChange={setIsChannelMode}
+                data-testid="switch-channel-mode"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <DollarSign className="h-4 w-4 text-muted-foreground" />
+                <Label htmlFor="join-fee">Join Fee (QP)</Label>
+              </div>
+              <Input
+                id="join-fee"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0.00"
+                value={joinFee}
+                onChange={(e) => setJoinFee(e.target.value)}
+                data-testid="input-join-fee"
+              />
+              <p className="text-xs text-muted-foreground">
+                Amount users must pay to join (0 for free)
+              </p>
+            </div>
+          </div>
+
           <div className="space-y-2">
             <Label>Select Friends</Label>
             <ScrollArea className="h-64 rounded-md border p-4 bg-background">
