@@ -983,6 +983,64 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Join a group (with payment if required)
+  app.post("/api/groups/:groupId/join", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { groupId } = req.params;
+
+      // Get group details
+      const group = await storage.getGroup(groupId);
+      if (!group) {
+        return res.status(404).json({ error: "Group not found" });
+      }
+
+      // Check if user is already a member
+      const isAlreadyMember = await storage.isGroupMember(groupId, currentUserId);
+      if (isAlreadyMember) {
+        return res.status(400).json({ error: "Already a member of this group" });
+      }
+
+      // Check if there's a join fee
+      const joinFee = parseFloat(group.joinFee as string);
+      if (joinFee > 0) {
+        // Verify user has enough balance
+        const userBalance = parseFloat(await storage.getWalletBalance(currentUserId));
+        if (userBalance < joinFee) {
+          return res.status(400).json({ 
+            error: "Insufficient QP balance",
+            required: joinFee,
+            current: userBalance
+          });
+        }
+
+        // Transfer QP from user to group creator
+        await storage.sendMoney(currentUserId, group.creatorId, joinFee.toFixed(2));
+      }
+
+      // Add user to group
+      const member = await storage.addGroupMember({
+        groupId,
+        userId: currentUserId,
+        isAdmin: false,
+      });
+
+      res.json({ 
+        success: true, 
+        member,
+        paidAmount: joinFee 
+      });
+    } catch (error) {
+      console.error("Error joining group:", error);
+      res.status(500).json({ error: "Failed to join group" });
+    }
+  });
+
   app.post("/api/groups/:groupId/members", async (req, res) => {
     try {
       const headerUserId = req.headers["x-user-id"] as string;
