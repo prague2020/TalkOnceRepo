@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Alert, AlertCircle } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import type { ErrorReport } from "@shared/schema";
 
 export default function AdminErrorReports() {
@@ -21,7 +21,7 @@ export default function AdminErrorReports() {
   return (
     <div className="container mx-auto p-6 max-w-7xl">
       <div className="flex items-center gap-3 mb-6">
-        <Alert className="h-10 w-10 text-destructive" />
+        <AlertCircle className="h-10 w-10 text-destructive" />
         <div>
           <h1 className="text-3xl font-bold">Error Reports</h1>
           <p className="text-muted-foreground">Remote debugging logs from users</p>
