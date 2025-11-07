@@ -20,17 +20,41 @@ export function CreateStoryDialog({ open, onOpenChange }: CreateStoryDialogProps
   const [textContent, setTextContent] = useState("");
   const [backgroundColor, setBackgroundColor] = useState("#000000");
   const [mediaUrl, setMediaUrl] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
   const { toast } = useToast();
+
+  const handleGetUploadParameters = async () => {
+    try {
+      const response = await apiRequest<{ method: "PUT"; url: string }>(
+        "POST",
+        "/api/object-storage/upload-url",
+        { fileType: "image/jpeg" }
+      );
+      return response;
+    } catch (error) {
+      toast({
+        title: "Upload failed",
+        description: "Could not get upload URL",
+        variant: "destructive",
+      });
+      throw error;
+    }
+  };
+
+  const handleUploadComplete = (result: any) => {
+    setIsUploading(false);
+    if (result?.url) {
+      setMediaUrl(result.url);
+      toast({
+        title: "Image uploaded",
+        description: "Image is ready for your story",
+      });
+    }
+  };
 
   const createStoryMutation = useMutation({
     mutationFn: async (data: { textContent?: string; mediaUrl?: string; backgroundColor?: string }) => {
-      return apiRequest("/api/stories", {
-        method: "POST",
-        body: JSON.stringify(data),
-        headers: {
-          "Content-Type": "application/json",
-        },
-      });
+      return apiRequest("POST", "/api/stories", data);
     },
     onSuccess: () => {
       toast({
@@ -139,10 +163,18 @@ export function CreateStoryDialog({ open, onOpenChange }: CreateStoryDialogProps
           ) : (
             <div>
               <Label>Story Image</Label>
-              <ObjectUploader
-                onUploadComplete={setMediaUrl}
-                acceptedFileTypes={["image/*"]}
-              />
+              <div className="mt-2">
+                <ObjectUploader
+                  maxNumberOfFiles={1}
+                  maxFileSize={10485760}
+                  onGetUploadParameters={handleGetUploadParameters}
+                  onComplete={handleUploadComplete}
+                  onUploadStart={() => setIsUploading(true)}
+                >
+                  <Image className="h-4 w-4 mr-2" />
+                  {isUploading ? "Uploading..." : "Upload Image"}
+                </ObjectUploader>
+              </div>
               {mediaUrl && (
                 <img
                   src={mediaUrl}
