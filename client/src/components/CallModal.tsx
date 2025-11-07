@@ -2,7 +2,10 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
-import { Phone, PhoneOff, Mic, MicOff, Video, VideoOff } from "lucide-react";
+import { Phone, PhoneOff, Mic, MicOff, Video, VideoOff, Bug } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
+import { errorCollector } from "@/lib/errorCollector";
 
 interface CallModalProps {
   open: boolean;
@@ -39,7 +42,9 @@ export function CallModal({
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(false);
   const [debugLogs, setDebugLogs] = useState<Array<{ time: string; type: 'log' | 'error'; message: string }>>([]);
+  const [isSubmittingBugReport, setIsSubmittingBugReport] = useState(false);
   const disconnectionTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const { toast } = useToast();
   
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
@@ -70,6 +75,51 @@ export function CallModal({
       console.log(message);
     }
   }, []);
+
+  // Submit bug report with video call debug logs
+  const handleSubmitBugReport = useCallback(async () => {
+    setIsSubmittingBugReport(true);
+    try {
+      const browserInfo = errorCollector.getBrowserInfo();
+      const consoleErrors = errorCollector.getErrorsAsString();
+      
+      // Format debug logs for submission
+      const debugLogsFormatted = debugLogs
+        .map(log => `[${log.time}] ${log.type === 'error' ? 'ERROR' : 'LOG'}: ${log.message}`)
+        .join('\n');
+
+      const combinedDebugLogs = `=== Video Call Debug Logs ===\n${debugLogsFormatted}\n\n=== Console Errors ===\n${consoleErrors}`;
+
+      await apiRequest("/api/error-reports", {
+        method: "POST",
+        body: JSON.stringify({
+          consoleErrors: consoleErrors || "No console errors",
+          debugLogs: combinedDebugLogs,
+          url: window.location.href,
+          userAgent: navigator.userAgent,
+          browserName: browserInfo.browserName,
+          browserVersion: browserInfo.browserVersion,
+          deviceType: browserInfo.deviceType,
+        }),
+      });
+
+      toast({
+        title: "Bug report submitted",
+        description: "Thank you! Video call debug logs sent to admin.",
+      });
+
+      errorCollector.clearErrors();
+    } catch (error) {
+      console.error("Failed to submit bug report:", error);
+      toast({
+        title: "Failed to submit report",
+        description: "Please try again later.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSubmittingBugReport(false);
+    }
+  }, [debugLogs, toast]);
 
   // Attach local stream when video element mounts or stream changes
   useEffect(() => {
@@ -815,6 +865,19 @@ export function CallModal({
                 </div>
               ))
             )}
+          </div>
+          <div className="mt-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleSubmitBugReport}
+              disabled={isSubmittingBugReport || debugLogs.length === 0}
+              className="w-full gap-2"
+              data-testid="button-report-video-bug"
+            >
+              <Bug className="h-4 w-4" />
+              {isSubmittingBugReport ? "Sending..." : "Report Video Call Issue"}
+            </Button>
           </div>
         </div>
       </DialogContent>
