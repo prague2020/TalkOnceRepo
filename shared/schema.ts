@@ -175,6 +175,19 @@ export const storyViews = pgTable("story_views", {
   viewedAt: timestamp("viewed_at").defaultNow(),
 });
 
+export const errorReports = pgTable("error_reports", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id),
+  userAgent: text("user_agent"),
+  consoleErrors: text("console_errors").notNull(),
+  debugLogs: text("debug_logs"),
+  url: text("url"),
+  deviceType: text("device_type"),
+  browserName: text("browser_name"),
+  browserVersion: text("browser_version"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
@@ -280,6 +293,11 @@ export const insertStoryViewSchema = createInsertSchema(storyViews).omit({
   viewedAt: true,
 });
 
+export const insertErrorReportSchema = createInsertSchema(errorReports).omit({
+  id: true,
+  createdAt: true,
+});
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type Conversation = typeof conversations.$inferSelect;
@@ -314,6 +332,8 @@ export type Story = typeof stories.$inferSelect;
 export type InsertStory = z.infer<typeof insertStorySchema>;
 export type StoryView = typeof storyViews.$inferSelect;
 export type InsertStoryView = z.infer<typeof insertStoryViewSchema>;
+export type ErrorReport = typeof errorReports.$inferSelect;
+export type InsertErrorReport = z.infer<typeof insertErrorReportSchema>;
 
 export interface ConversationWithUser extends Conversation {
   otherUser?: UserWithNft;
