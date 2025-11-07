@@ -24,6 +24,8 @@ export const groups = pgTable("groups", {
   description: text("description"),
   creatorId: varchar("creator_id").notNull().references(() => users.id),
   avatarColor: text("avatar_color").notNull(),
+  isChannelMode: boolean("is_channel_mode").default(false).notNull(), // Only admins can post
+  joinFee: decimal("join_fee", { precision: 18, scale: 2 }).default("0.00").notNull(), // QP cost to join
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -31,7 +33,9 @@ export const groupMembers = pgTable("group_members", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   groupId: varchar("group_id").notNull().references(() => groups.id),
   userId: varchar("user_id").notNull().references(() => users.id),
-  isAdmin: boolean("is_admin").default(false),
+  isAdmin: boolean("is_admin").default(false).notNull(),
+  isMuted: boolean("is_muted").default(false).notNull(), // Can't send messages
+  isBanned: boolean("is_banned").default(false).notNull(), // Kicked out
   joinedAt: timestamp("joined_at").defaultNow(),
 });
 
