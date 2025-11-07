@@ -11,6 +11,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { CreateGroupDialog } from "@/components/CreateGroupDialog";
 import { NftMarketplace } from "@/components/NftMarketplace";
 import { PaymentModal } from "@/components/PaymentModal";
+import { StoriesBar } from "@/components/StoriesBar";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -360,6 +361,8 @@ export default function Home() {
           <ThemeToggle />
         </div>
       </div>
+
+      <StoriesBar />
 
       <Tabs defaultValue="conversations" className="flex-1 flex flex-col overflow-hidden">
         <TabsList className="mx-4 mt-2 grid w-auto grid-cols-2">
