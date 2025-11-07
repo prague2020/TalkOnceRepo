@@ -8,6 +8,7 @@ import { AuthModal } from "@/components/AuthModal";
 import { CallModal } from "@/components/CallModal";
 import { WalletPanel } from "@/components/WalletPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { ReportBugButton } from "@/components/ReportBugButton";
 import { CreateGroupDialog } from "@/components/CreateGroupDialog";
 import { NftMarketplace } from "@/components/NftMarketplace";
 import { PaymentModal } from "@/components/PaymentModal";
@@ -358,6 +359,7 @@ export default function Home() {
               <LogOut className="h-4 w-4" />
             </Button>
           )}
+          <ReportBugButton />
           <ThemeToggle />
         </div>
       </div>
