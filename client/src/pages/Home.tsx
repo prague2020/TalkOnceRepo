@@ -13,10 +13,11 @@ import { CreateGroupDialog } from "@/components/CreateGroupDialog";
 import { NftMarketplace } from "@/components/NftMarketplace";
 import { PaymentModal } from "@/components/PaymentModal";
 import { StoriesBar } from "@/components/StoriesBar";
+import { GroupAdminPanel } from "@/components/GroupAdminPanel";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock } from "lucide-react";
+import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Shield } from "lucide-react";
 import { getOrCreateAnonymousUser, clearAnonymousUser } from "@/lib/anonymousUser";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ConversationWithUser, MessageWithSender, User } from "@shared/schema";
@@ -64,6 +65,7 @@ export default function Home() {
   const [isCreateGroupOpen, setIsCreateGroupOpen] = useState(false);
   const [isNftMarketplaceOpen, setIsNftMarketplaceOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [isGroupAdminPanelOpen, setIsGroupAdminPanelOpen] = useState(false);
   const { toast } = useToast();
 
   // WebSocket message handler
@@ -462,6 +464,17 @@ export default function Home() {
               </div>
 
               <div className="flex items-center gap-2">
+                {selectedConversation.isGroup && selectedConversation.group && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setIsGroupAdminPanelOpen(true)}
+                    data-testid="button-group-admin"
+                    title="Group Admin Panel"
+                  >
+                    <Shield className="h-5 w-5" />
+                  </Button>
+                )}
                 {!selectedConversation.isGroup && selectedConversation.otherUser && (
                   <>
                     <Button
@@ -606,6 +619,16 @@ export default function Home() {
           open={isPaymentModalOpen}
           onOpenChange={setIsPaymentModalOpen}
           recipientUser={selectedConversation.otherUser}
+        />
+      )}
+
+      {selectedConversation && selectedConversation.isGroup && selectedConversation.group && (
+        <GroupAdminPanel
+          open={isGroupAdminPanelOpen}
+          onOpenChange={setIsGroupAdminPanelOpen}
+          groupId={selectedConversation.group.id}
+          currentUserId={currentUser.id}
+          isCurrentUserAdmin={selectedConversation.group.creatorId === currentUser.id}
         />
       )}
 

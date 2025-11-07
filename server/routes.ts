@@ -1087,6 +1087,67 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get group members with their roles and status
+  app.get("/api/groups/:groupId/members", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { groupId } = req.params;
+
+      // Get all group members
+      const members = await db.select({
+        id: users.id,
+        displayName: users.displayName,
+        email: users.email,
+        avatarColor: users.avatarColor,
+        equippedNftId: users.equippedNftId,
+        isOnline: users.isOnline,
+        isAdmin: groupMembers.isAdmin,
+        isMuted: groupMembers.isMuted,
+        isBanned: groupMembers.isBanned,
+      })
+      .from(groupMembers)
+      .innerJoin(users, eq(users.id, groupMembers.userId))
+      .where(eq(groupMembers.groupId, groupId));
+
+      // Get NFT image URLs for members with equipped NFTs
+      const membersWithNfts = await Promise.all(
+        members.map(async (member) => {
+          if (member.equippedNftId) {
+            const nft = await storage.getNftProfilePicture(member.equippedNftId);
+            return {
+              ...member,
+              nftImageUrl: nft?.imageUrl,
+              memberData: {
+                isAdmin: member.isAdmin,
+                isMuted: member.isMuted,
+                isBanned: member.isBanned,
+              }
+            };
+          }
+          return {
+            ...member,
+            nftImageUrl: null,
+            memberData: {
+              isAdmin: member.isAdmin,
+              isMuted: member.isMuted,
+              isBanned: member.isBanned,
+            }
+          };
+        })
+      );
+
+      res.json(membersWithNfts);
+    } catch (error) {
+      console.error("Error fetching group members:", error);
+      res.status(500).json({ error: "Failed to fetch group members" });
+    }
+  });
+
   // Group admin actions
   app.post("/api/groups/:groupId/admin/ban", async (req, res) => {
     try {
