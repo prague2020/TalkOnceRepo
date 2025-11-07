@@ -305,9 +305,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
         senderId: currentUserId,
       });
 
+      // Check channel mode restrictions for group messages
+      const conversation = await storage.getConversation(messageData.conversationId);
+      if (conversation && conversation.isGroup && conversation.groupId) {
+        const group = await storage.getGroup(conversation.groupId);
+        if (group && group.isChannelMode) {
+          // In channel mode, only admins can send messages
+          const isAdmin = await storage.isGroupAdmin(conversation.groupId, currentUserId);
+          if (!isAdmin) {
+            return res.status(403).json({ error: "Only admins can post in this channel" });
+          }
+        }
+
+        // Check if user is muted or banned
+        const memberStatus = await db.select()
+          .from(groupMembers)
+          .where(and(
+            eq(groupMembers.groupId, conversation.groupId),
+            eq(groupMembers.userId, currentUserId)
+          ))
+          .limit(1);
+
+        if (memberStatus.length > 0) {
+          if (memberStatus[0].isBanned) {
+            return res.status(403).json({ error: "You are banned from this group" });
+          }
+          if (memberStatus[0].isMuted) {
+            return res.status(403).json({ error: "You are muted in this group" });
+          }
+        }
+      }
+
       const message = await storage.createMessage(messageData);
 
-      const conversation = await storage.getConversation(messageData.conversationId);
       if (conversation && !conversation.isGroup) {
         // For 1-on-1 conversations
         const recipientId = conversation.user1Id === currentUserId
