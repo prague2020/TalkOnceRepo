@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
-import { insertUserSchema, insertConversationSchema, insertMessageSchema, insertPaymentSchema, insertFriendRequestSchema, type FriendRequest } from "@shared/schema";
+import { insertUserSchema, insertConversationSchema, insertMessageSchema, insertPaymentSchema, insertFriendRequestSchema, insertStorySchema, type FriendRequest } from "@shared/schema";
 import { wsService } from "./websocket";
 import bcrypt from "bcryptjs";
 
@@ -1313,6 +1313,131 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ success: false, error: String(error) });
     }
   });
+
+  // Stories API endpoints
+  app.post("/api/stories", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      // Check story count for today
+      const storyCountToday = await storage.getUserStoryCountToday(userId);
+      const isVip = user.isVip;
+      
+      // Free users: 3 stories per day, VIP: unlimited
+      if (!isVip && storyCountToday >= 3) {
+        return res.status(403).json({ 
+          error: "Daily story limit reached", 
+          message: "Free users can post 3 stories per day. Upgrade to VIP for 5+ stories." 
+        });
+      }
+
+      const validatedData = insertStorySchema.parse(req.body);
+      
+      // Set expiry to 24 hours from now
+      const expiresAt = new Date();
+      expiresAt.setHours(expiresAt.getHours() + 24);
+
+      const story = await storage.createStory({
+        ...validatedData,
+        userId,
+        expiresAt,
+      });
+
+      res.json(story);
+    } catch (error) {
+      console.error("Error creating story:", error);
+      res.status(500).json({ error: "Failed to create story" });
+    }
+  });
+
+  app.get("/api/stories", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const stories = await storage.getAllActiveStories(userId);
+      res.json(stories);
+    } catch (error) {
+      console.error("Error fetching stories:", error);
+      res.status(500).json({ error: "Failed to fetch stories" });
+    }
+  });
+
+  app.get("/api/stories/user/:userId", async (req, res) => {
+    try {
+      const { userId: targetUserId } = req.params;
+      const stories = await storage.getUserActiveStories(targetUserId);
+      res.json(stories);
+    } catch (error) {
+      console.error("Error fetching user stories:", error);
+      res.status(500).json({ error: "Failed to fetch user stories" });
+    }
+  });
+
+  app.get("/api/stories/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const story = await storage.getStory(id);
+      
+      if (!story) {
+        return res.status(404).json({ error: "Story not found" });
+      }
+
+      res.json(story);
+    } catch (error) {
+      console.error("Error fetching story:", error);
+      res.status(500).json({ error: "Failed to fetch story" });
+    }
+  });
+
+  app.post("/api/stories/:id/view", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      await storage.markStoryAsViewed(id, userId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error marking story as viewed:", error);
+      res.status(500).json({ error: "Failed to mark story as viewed" });
+    }
+  });
+
+  // Cleanup job for expired stories and messages - runs every 5 minutes
+  setInterval(async () => {
+    try {
+      const [deletedStories, deletedEphemeralMessages, deletedOldMessages] = await Promise.all([
+        storage.deleteExpiredStories(),
+        storage.deleteExpiredMessages(),
+        storage.deleteOldMessages(),
+      ]);
+      
+      if (deletedStories > 0 || deletedEphemeralMessages > 0 || deletedOldMessages > 0) {
+        console.log(`Cleanup: Deleted ${deletedStories} expired stories, ${deletedEphemeralMessages} ephemeral messages, ${deletedOldMessages} old messages (3+ days)`);
+      }
+    } catch (error) {
+      console.error('Error running cleanup job:', error);
+    }
+  }, 5 * 60 * 1000); // Run every 5 minutes
 
   const httpServer = createServer(app);
   
