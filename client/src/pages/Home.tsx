@@ -359,7 +359,6 @@ export default function Home() {
               <LogOut className="h-4 w-4" />
             </Button>
           )}
-          <ReportBugButton />
           <ThemeToggle />
         </div>
       </div>
@@ -609,6 +608,10 @@ export default function Home() {
           recipientUser={selectedConversation.otherUser}
         />
       )}
+
+      <div className="fixed bottom-4 right-4 z-50">
+        <ReportBugButton />
+      </div>
     </div>
   );
 }
