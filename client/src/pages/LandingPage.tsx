@@ -197,7 +197,7 @@ export default function LandingPage() {
         <div className="container mx-auto px-4">
           <div className="max-w-3xl mx-auto text-center space-y-4 mb-16">
             <span className="text-sm font-medium tracking-wide uppercase text-purple-400">Security First</span>
-            <h2 className="text-4xl font-bold tracking-tight">Military-Grade Security Meets Quantum Protection</h2>
+            <h2 className="text-4xl font-bold tracking-tight">Military-Grade Security</h2>
             <p className="text-lg text-muted-foreground">
               Built from the ground up with encryption that even quantum computers can't break
             </p>
