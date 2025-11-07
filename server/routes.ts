@@ -1029,6 +1029,107 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Group admin actions
+  app.post("/api/groups/:groupId/admin/ban", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { groupId } = req.params;
+      const { userId } = req.body;
+
+      // Check if current user is admin
+      const isAdmin = await storage.isGroupAdmin(groupId, currentUserId);
+      if (!isAdmin) {
+        return res.status(403).json({ error: "Only admins can ban members" });
+      }
+
+      await storage.banGroupMember(groupId, userId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error banning group member:", error);
+      res.status(500).json({ error: "Failed to ban member" });
+    }
+  });
+
+  app.post("/api/groups/:groupId/admin/mute", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { groupId } = req.params;
+      const { userId, isMuted } = req.body;
+
+      // Check if current user is admin
+      const isAdmin = await storage.isGroupAdmin(groupId, currentUserId);
+      if (!isAdmin) {
+        return res.status(403).json({ error: "Only admins can mute members" });
+      }
+
+      await storage.muteGroupMember(groupId, userId, isMuted);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error muting group member:", error);
+      res.status(500).json({ error: "Failed to mute member" });
+    }
+  });
+
+  app.post("/api/groups/:groupId/admin/assign", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { groupId } = req.params;
+      const { userId, isAdmin } = req.body;
+
+      // Check if current user is admin
+      const isCurrentUserAdmin = await storage.isGroupAdmin(groupId, currentUserId);
+      if (!isCurrentUserAdmin) {
+        return res.status(403).json({ error: "Only admins can assign admin privileges" });
+      }
+
+      await storage.setGroupAdmin(groupId, userId, isAdmin);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error setting group admin:", error);
+      res.status(500).json({ error: "Failed to set admin status" });
+    }
+  });
+
+  app.post("/api/groups/:groupId/admin/kick", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { groupId } = req.params;
+      const { userId } = req.body;
+
+      // Check if current user is admin
+      const isAdmin = await storage.isGroupAdmin(groupId, currentUserId);
+      if (!isAdmin) {
+        return res.status(403).json({ error: "Only admins can kick members" });
+      }
+
+      await storage.removeGroupMember(groupId, userId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error kicking group member:", error);
+      res.status(500).json({ error: "Failed to kick member" });
+    }
+  });
+
   // Admin: Get database status
   app.get("/api/admin/db-status", async (_req, res) => {
     try {

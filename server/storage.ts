@@ -54,6 +54,10 @@ export interface IStorage {
   removeGroupMember(groupId: string, userId: string): Promise<void>;
   getGroupMembers(groupId: string): Promise<User[]>;
   isGroupMember(groupId: string, userId: string): Promise<boolean>;
+  isGroupAdmin(groupId: string, userId: string): Promise<boolean>;
+  banGroupMember(groupId: string, userId: string): Promise<void>;
+  muteGroupMember(groupId: string, userId: string, isMuted: boolean): Promise<void>;
+  setGroupAdmin(groupId: string, userId: string, isAdmin: boolean): Promise<void>;
 
   getAllNftProfilePictures(userId?: string): Promise<NftProfilePictureWithOwnership[]>;
   getNftProfilePicture(id: string): Promise<NftProfilePicture | undefined>;
@@ -678,6 +682,46 @@ export class DatabaseStorage implements IStorage {
       .limit(1);
 
     return result.length > 0;
+  }
+
+  async isGroupAdmin(groupId: string, userId: string): Promise<boolean> {
+    const result = await db.select()
+      .from(groupMembers)
+      .where(and(
+        eq(groupMembers.groupId, groupId),
+        eq(groupMembers.userId, userId),
+        eq(groupMembers.isAdmin, true)
+      ))
+      .limit(1);
+
+    return result.length > 0;
+  }
+
+  async banGroupMember(groupId: string, userId: string): Promise<void> {
+    await db.update(groupMembers)
+      .set({ isBanned: true })
+      .where(and(
+        eq(groupMembers.groupId, groupId),
+        eq(groupMembers.userId, userId)
+      ));
+  }
+
+  async muteGroupMember(groupId: string, userId: string, isMuted: boolean): Promise<void> {
+    await db.update(groupMembers)
+      .set({ isMuted })
+      .where(and(
+        eq(groupMembers.groupId, groupId),
+        eq(groupMembers.userId, userId)
+      ));
+  }
+
+  async setGroupAdmin(groupId: string, userId: string, isAdmin: boolean): Promise<void> {
+    await db.update(groupMembers)
+      .set({ isAdmin })
+      .where(and(
+        eq(groupMembers.groupId, groupId),
+        eq(groupMembers.userId, userId)
+      ));
   }
 
   async getAllNftProfilePictures(userId?: string): Promise<NftProfilePictureWithOwnership[]> {
