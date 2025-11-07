@@ -1,5 +1,4 @@
-import { useQuery, useMutation } from "@tantml:invoke>
-<parameter name="queryClient">
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ChevronLeft, ChevronRight, X, Eye } from "lucide-react";
