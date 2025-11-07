@@ -1,6 +1,6 @@
 import { db } from "./db";
-import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats, qpWithdrawals, stories, storyViews } from "@shared/schema";
-import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings, QpWithdrawal, InsertQpWithdrawal, UserWithNft, Story, InsertStory, StoryView, InsertStoryView, StoryWithUser } from "@shared/schema";
+import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats, qpWithdrawals, stories, storyViews, errorReports } from "@shared/schema";
+import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings, QpWithdrawal, InsertQpWithdrawal, UserWithNft, Story, InsertStory, StoryView, InsertStoryView, StoryWithUser, ErrorReport, InsertErrorReport } from "@shared/schema";
 import { eq, and, or, desc, inArray, avg, count, sql as drizzleSql, lt } from "drizzle-orm";
 import crypto from "crypto";
 
@@ -85,6 +85,10 @@ export interface IStorage {
   
   deleteExpiredMessages(): Promise<number>;
   deleteOldMessages(): Promise<number>;
+
+  createErrorReport(report: InsertErrorReport): Promise<ErrorReport>;
+  getAllErrorReports(): Promise<ErrorReport[]>;
+  getErrorReport(id: string): Promise<ErrorReport | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1052,6 +1056,28 @@ export class DatabaseStorage implements IStorage {
       .where(lt(messages.createdAt, threeDaysAgo))
       .returning();
     return result.length;
+  }
+
+  async createErrorReport(report: InsertErrorReport): Promise<ErrorReport> {
+    const result = await db.insert(errorReports).values(report).returning();
+    return result[0];
+  }
+
+  async getAllErrorReports(): Promise<ErrorReport[]> {
+    const result = await db
+      .select()
+      .from(errorReports)
+      .orderBy(desc(errorReports.createdAt));
+    return result;
+  }
+
+  async getErrorReport(id: string): Promise<ErrorReport | undefined> {
+    const result = await db
+      .select()
+      .from(errorReports)
+      .where(eq(errorReports.id, id))
+      .limit(1);
+    return result[0];
   }
 }
 

@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
-import { insertUserSchema, insertConversationSchema, insertMessageSchema, insertPaymentSchema, insertFriendRequestSchema, insertStorySchema, type FriendRequest } from "@shared/schema";
+import { insertUserSchema, insertConversationSchema, insertMessageSchema, insertPaymentSchema, insertFriendRequestSchema, insertStorySchema, insertErrorReportSchema, type FriendRequest } from "@shared/schema";
 import { wsService } from "./websocket";
 import bcrypt from "bcryptjs";
 
@@ -1419,6 +1419,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error marking story as viewed:", error);
       res.status(500).json({ error: "Failed to mark story as viewed" });
+    }
+  });
+
+  // Error Reporting Routes
+  app.post("/api/error-reports", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      
+      const validatedData = insertErrorReportSchema.parse(req.body);
+      
+      const errorReport = await storage.createErrorReport({
+        ...validatedData,
+        userId: userId || undefined,
+      });
+
+      res.json(errorReport);
+    } catch (error) {
+      console.error("Error creating error report:", error);
+      res.status(500).json({ error: "Failed to create error report" });
+    }
+  });
+
+  app.get("/api/error-reports", async (req, res) => {
+    try {
+      const reports = await storage.getAllErrorReports();
+      res.json(reports);
+    } catch (error) {
+      console.error("Error fetching error reports:", error);
+      res.status(500).json({ error: "Failed to fetch error reports" });
+    }
+  });
+
+  app.get("/api/error-reports/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const report = await storage.getErrorReport(id);
+      
+      if (!report) {
+        return res.status(404).json({ error: "Error report not found" });
+      }
+
+      res.json(report);
+    } catch (error) {
+      console.error("Error fetching error report:", error);
+      res.status(500).json({ error: "Failed to fetch error report" });
     }
   });
 
