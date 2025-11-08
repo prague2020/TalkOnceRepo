@@ -24,31 +24,37 @@ export function CreateStoryDialog({ open, onOpenChange }: CreateStoryDialogProps
   const { toast } = useToast();
 
   const handleGetUploadParameters = async () => {
-    try {
-      const response = await apiRequest<{ method: "PUT"; url: string }>(
-        "POST",
-        "/api/object-storage/upload-url",
-        { fileType: "image/jpeg" }
-      );
-      return response;
-    } catch (error) {
-      toast({
-        title: "Upload failed",
-        description: "Could not get upload URL",
-        variant: "destructive",
-      });
-      throw error;
-    }
+    const response = await apiRequest<{ uploadURL: string }>("POST", "/api/objects/upload", {});
+    return {
+      method: "PUT" as const,
+      url: response.uploadURL,
+    };
   };
 
-  const handleUploadComplete = (result: any) => {
-    setIsUploading(false);
-    if (result?.url) {
-      setMediaUrl(result.url);
-      toast({
-        title: "Image uploaded",
-        description: "Image is ready for your story",
-      });
+  const handleUploadComplete = async (result: any) => {
+    if (result.successful && result.successful.length > 0) {
+      const uploadURL = result.successful[0].uploadURL;
+      
+      try {
+        const response = await apiRequest<{ objectPath: string }>("PUT", "/api/message-images", {
+          imageURL: uploadURL,
+        });
+        
+        setMediaUrl(response.objectPath);
+        
+        toast({
+          title: "Image uploaded",
+          description: "Image is ready for your story",
+        });
+      } catch (error) {
+        toast({
+          variant: "destructive",
+          title: "Upload failed",
+          description: "Failed to upload image. Please try again.",
+        });
+      } finally {
+        setIsUploading(false);
+      }
     }
   };
 
