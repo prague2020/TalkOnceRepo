@@ -1593,7 +1593,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      const validatedData = insertStorySchema.parse(req.body);
+      // Validate only the fields from request body (omit userId and expiresAt)
+      const validatedData = insertStorySchema.omit({ userId: true, expiresAt: true }).parse(req.body);
       
       // Set expiry to 24 hours from now
       const expiresAt = new Date();
