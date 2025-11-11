@@ -179,6 +179,16 @@ export const storyViews = pgTable("story_views", {
   viewedAt: timestamp("viewed_at").defaultNow(),
 });
 
+export const livestreams = pgTable("livestreams", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  groupId: varchar("group_id").notNull().references(() => groups.id),
+  streamerId: varchar("streamer_id").notNull().references(() => users.id),
+  isActive: boolean("is_active").default(true).notNull(),
+  viewerCount: integer("viewer_count").notNull().default(0),
+  startedAt: timestamp("started_at").defaultNow(),
+  endedAt: timestamp("ended_at"),
+});
+
 export const errorReports = pgTable("error_reports", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").references(() => users.id),
@@ -297,6 +307,14 @@ export const insertStoryViewSchema = createInsertSchema(storyViews).omit({
   viewedAt: true,
 });
 
+export const insertLivestreamSchema = createInsertSchema(livestreams).omit({
+  id: true,
+  startedAt: true,
+  endedAt: true,
+  viewerCount: true,
+  isActive: true,
+});
+
 export const insertErrorReportSchema = createInsertSchema(errorReports).omit({
   id: true,
   createdAt: true,
@@ -336,6 +354,8 @@ export type Story = typeof stories.$inferSelect;
 export type InsertStory = z.infer<typeof insertStorySchema>;
 export type StoryView = typeof storyViews.$inferSelect;
 export type InsertStoryView = z.infer<typeof insertStoryViewSchema>;
+export type Livestream = typeof livestreams.$inferSelect;
+export type InsertLivestream = z.infer<typeof insertLivestreamSchema>;
 export type ErrorReport = typeof errorReports.$inferSelect;
 export type InsertErrorReport = z.infer<typeof insertErrorReportSchema>;
 
