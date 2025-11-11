@@ -78,6 +78,46 @@ class WebSocketService {
               type: "call_ended",
             });
           }
+          // Livestream signaling
+          else if (message.type === "stream_started" && clientId) {
+            // Broadcast to all group members that a stream has started
+            this.broadcastToGroup(message.groupId, {
+              type: "stream_started",
+              streamId: message.streamId,
+              streamerId: clientId,
+              streamerName: message.streamerName,
+              groupId: message.groupId,
+            }, clientId);
+          } else if (message.type === "stream_ended" && clientId) {
+            // Broadcast to all group members that the stream has ended
+            this.broadcastToGroup(message.groupId, {
+              type: "stream_ended",
+              streamId: message.streamId,
+              groupId: message.groupId,
+            }, clientId);
+          } else if (message.type === "stream_offer" && clientId) {
+            // Broadcaster sends offer to a specific viewer
+            this.sendToUser(message.viewerId, {
+              type: "stream_offer",
+              streamerId: clientId,
+              offer: message.offer,
+            });
+          } else if (message.type === "stream_answer" && clientId) {
+            // Viewer sends answer back to broadcaster
+            this.sendToUser(message.streamerId, {
+              type: "stream_answer",
+              viewerId: clientId,
+              answer: message.answer,
+            });
+          } else if (message.type === "stream_ice_candidate" && clientId) {
+            // Forward ICE candidate between broadcaster and viewer
+            const targetId = message.targetId;
+            this.sendToUser(targetId, {
+              type: "stream_ice_candidate",
+              fromId: clientId,
+              candidate: message.candidate,
+            });
+          }
         } catch (error) {
           console.error("WebSocket message error:", error);
         }
@@ -136,6 +176,14 @@ class WebSocketService {
           senderId,
           message,
         });
+      }
+    });
+  }
+
+  broadcastToGroup(groupId: string, message: any, excludeUserId?: string) {
+    this.clients.forEach((client, userId) => {
+      if (userId !== excludeUserId && client.ws.readyState === WebSocket.OPEN) {
+        client.ws.send(JSON.stringify(message));
       }
     });
   }
