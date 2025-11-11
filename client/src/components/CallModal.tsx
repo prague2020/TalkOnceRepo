@@ -90,17 +90,14 @@ export function CallModal({
 
       const combinedDebugLogs = `=== Video Call Debug Logs ===\n${debugLogsFormatted}\n\n=== Console Errors ===\n${consoleErrors}`;
 
-      await apiRequest("/api/error-reports", {
-        method: "POST",
-        body: JSON.stringify({
-          consoleErrors: consoleErrors || "No console errors",
-          debugLogs: combinedDebugLogs,
-          url: window.location.href,
-          userAgent: navigator.userAgent,
-          browserName: browserInfo.browserName,
-          browserVersion: browserInfo.browserVersion,
-          deviceType: browserInfo.deviceType,
-        }),
+      await apiRequest("POST", "/api/error-reports", {
+        consoleErrors: consoleErrors || "No console errors",
+        debugLogs: combinedDebugLogs,
+        url: window.location.href,
+        userAgent: navigator.userAgent,
+        browserName: browserInfo.browserName,
+        browserVersion: browserInfo.browserVersion,
+        deviceType: browserInfo.deviceType,
       });
 
       toast({
