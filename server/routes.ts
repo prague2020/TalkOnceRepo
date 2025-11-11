@@ -1675,6 +1675,68 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Livestream API endpoints
+  app.post("/api/groups/:groupId/livestream/start", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const streamerId = await resolveUserId(headerUserId);
+      
+      if (!streamerId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { groupId } = req.params;
+
+      // Check if user is a group member
+      const isMember = await storage.isGroupMember(groupId, streamerId);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a group member" });
+      }
+
+      // Check if there's already an active livestream
+      const existingStream = await storage.getActiveLivestream(groupId);
+      if (existingStream) {
+        return res.status(409).json({ error: "A livestream is already active in this group" });
+      }
+
+      const livestream = await storage.createLivestream({ groupId, streamerId });
+      res.json(livestream);
+    } catch (error) {
+      console.error("Error starting livestream:", error);
+      res.status(500).json({ error: "Failed to start livestream" });
+    }
+  });
+
+  app.post("/api/livestreams/:id/end", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { id } = req.params;
+
+      await storage.endLivestream(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error ending livestream:", error);
+      res.status(500).json({ error: "Failed to end livestream" });
+    }
+  });
+
+  app.get("/api/groups/:groupId/livestream", async (req, res) => {
+    try {
+      const { groupId } = req.params;
+      const livestream = await storage.getActiveLivestream(groupId);
+      res.json(livestream || null);
+    } catch (error) {
+      console.error("Error fetching livestream:", error);
+      res.status(500).json({ error: "Failed to fetch livestream" });
+    }
+  });
+
   // Error Reporting Routes
   app.post("/api/error-reports", async (req, res) => {
     try {

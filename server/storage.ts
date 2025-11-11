@@ -1,6 +1,6 @@
 import { db } from "./db";
-import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats, qpWithdrawals, stories, storyViews, errorReports } from "@shared/schema";
-import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings, QpWithdrawal, InsertQpWithdrawal, UserWithNft, Story, InsertStory, StoryView, InsertStoryView, StoryWithUser, ErrorReport, InsertErrorReport } from "@shared/schema";
+import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats, qpWithdrawals, stories, storyViews, livestreams, errorReports } from "@shared/schema";
+import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings, QpWithdrawal, InsertQpWithdrawal, UserWithNft, Story, InsertStory, StoryView, InsertStoryView, StoryWithUser, Livestream, InsertLivestream, ErrorReport, InsertErrorReport } from "@shared/schema";
 import { eq, and, or, desc, inArray, avg, count, sql as drizzleSql, lt } from "drizzle-orm";
 import crypto from "crypto";
 
@@ -86,6 +86,11 @@ export interface IStorage {
   deleteExpiredStories(): Promise<number>;
   getUserStoryCountToday(userId: string): Promise<number>;
   updateUserVipStatus(userId: string, isVip: boolean): Promise<void>;
+  
+  createLivestream(livestream: InsertLivestream): Promise<Livestream>;
+  getActiveLivestream(groupId: string): Promise<Livestream | undefined>;
+  endLivestream(id: string): Promise<void>;
+  updateLivestreamViewerCount(id: string, viewerCount: number): Promise<void>;
   
   deleteExpiredMessages(): Promise<number>;
   deleteOldMessages(): Promise<number>;
@@ -1100,6 +1105,37 @@ export class DatabaseStorage implements IStorage {
       .where(lt(messages.createdAt, threeDaysAgo))
       .returning();
     return result.length;
+  }
+
+  async createLivestream(livestream: InsertLivestream): Promise<Livestream> {
+    const result = await db.insert(livestreams).values(livestream).returning();
+    return result[0];
+  }
+
+  async getActiveLivestream(groupId: string): Promise<Livestream | undefined> {
+    const result = await db
+      .select()
+      .from(livestreams)
+      .where(and(
+        eq(livestreams.groupId, groupId),
+        eq(livestreams.isActive, true)
+      ))
+      .limit(1);
+    return result[0];
+  }
+
+  async endLivestream(id: string): Promise<void> {
+    await db
+      .update(livestreams)
+      .set({ isActive: false, endedAt: new Date() })
+      .where(eq(livestreams.id, id));
+  }
+
+  async updateLivestreamViewerCount(id: string, viewerCount: number): Promise<void> {
+    await db
+      .update(livestreams)
+      .set({ viewerCount })
+      .where(eq(livestreams.id, id));
   }
 
   async createErrorReport(report: InsertErrorReport): Promise<ErrorReport> {
