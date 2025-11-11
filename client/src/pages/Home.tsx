@@ -6,6 +6,7 @@ import { FriendsPanel } from "@/components/FriendsPanel";
 import { ConversationList } from "@/components/ConversationList";
 import { AuthModal } from "@/components/AuthModal";
 import { CallModal } from "@/components/CallModal";
+import { LivestreamModal } from "@/components/LivestreamModal";
 import { WalletPanel } from "@/components/WalletPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ReportBugButton } from "@/components/ReportBugButton";
@@ -66,6 +67,18 @@ export default function Home() {
   const [isNftMarketplaceOpen, setIsNftMarketplaceOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isGroupAdminPanelOpen, setIsGroupAdminPanelOpen] = useState(false);
+  const [livestreamState, setLivestreamState] = useState<{
+    open: boolean;
+    groupId: string | null;
+    streamId: string | null;
+    isBroadcaster: boolean;
+    streamerId?: string;
+  }>({
+    open: false,
+    groupId: null,
+    streamId: null,
+    isBroadcaster: false,
+  });
   const { toast } = useToast();
 
   // WebSocket message handler
@@ -115,8 +128,38 @@ export default function Home() {
         title: "Call Ended",
         description: "The other user ended the call",
       });
+    } else if (message.type === "stream_started") {
+      // A livestream has started in a group
+      toast({
+        title: "Livestream Started",
+        description: `${message.streamerName} is now live!`,
+      });
+      
+      // If this is the current group, open the livestream modal for viewers
+      if (message.groupId === selectedConversationId) {
+        setLivestreamState({
+          open: true,
+          groupId: message.groupId,
+          streamId: message.streamId,
+          isBroadcaster: false,
+          streamerId: message.streamerId,
+        });
+      }
+    } else if (message.type === "stream_ended") {
+      // Livestream has ended
+      setLivestreamState({
+        open: false,
+        groupId: null,
+        streamId: null,
+        isBroadcaster: false,
+      });
+      
+      toast({
+        title: "Livestream Ended",
+        description: "The broadcast has ended",
+      });
     }
-  }, [toast]);
+  }, [toast, selectedConversationId]);
 
   // Initialize WebSocket connection
   const { send: sendWebSocketMessage } = useWebSocket({
@@ -237,6 +280,40 @@ export default function Home() {
   });
 
   const selectedConversation = conversations.find(c => c.id === selectedConversationId);
+
+  const handleStartLivestream = async () => {
+    if (!selectedConversation?.isGroup || !selectedConversation.group || !currentUser) return;
+
+    try {
+      const result = await apiRequest("POST", "/api/livestreams/start", {
+        groupId: selectedConversation.group.id,
+        streamerId: currentUser.id,
+      });
+
+      setLivestreamState({
+        open: true,
+        groupId: selectedConversation.group.id,
+        streamId: result.id,
+        isBroadcaster: true,
+      });
+
+      // Notify group members via WebSocket
+      sendWebSocketMessage({
+        type: "stream_started",
+        streamId: result.id,
+        streamerId: currentUser.id,
+        streamerName: currentUser.displayName,
+        groupId: selectedConversation.group.id,
+      });
+    } catch (error) {
+      console.error("Failed to start livestream:", error);
+      toast({
+        title: "Failed to start stream",
+        description: "Could not start the livestream. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
 
   const handleSendMessage = async (content: string, imageUrl?: string) => {
     if (!selectedConversationId || (!content && !imageUrl)) return;
@@ -465,15 +542,26 @@ export default function Home() {
 
               <div className="flex items-center gap-2">
                 {selectedConversation.isGroup && selectedConversation.group && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setIsGroupAdminPanelOpen(true)}
-                    data-testid="button-group-admin"
-                    title="Group Admin Panel"
-                  >
-                    <Shield className="h-5 w-5" />
-                  </Button>
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={handleStartLivestream}
+                      data-testid="button-go-live"
+                      title="Go Live"
+                    >
+                      <Video className="h-5 w-5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setIsGroupAdminPanelOpen(true)}
+                      data-testid="button-group-admin"
+                      title="Group Admin Panel"
+                    >
+                      <Shield className="h-5 w-5" />
+                    </Button>
+                  </>
                 )}
                 {!selectedConversation.isGroup && selectedConversation.otherUser && (
                   <>
@@ -629,6 +717,26 @@ export default function Home() {
           groupId={selectedConversation.group.id}
           currentUserId={currentUser.id}
           isCurrentUserAdmin={selectedConversation.group.creatorId === currentUser.id}
+        />
+      )}
+
+      {livestreamState.open && livestreamState.groupId && currentUser && (
+        <LivestreamModal
+          open={livestreamState.open}
+          onClose={() => {
+            setLivestreamState({
+              open: false,
+              groupId: null,
+              streamId: null,
+              isBroadcaster: false,
+            });
+          }}
+          groupId={livestreamState.groupId}
+          streamId={livestreamState.streamId}
+          isBroadcaster={livestreamState.isBroadcaster}
+          streamerId={livestreamState.streamerId}
+          sendWebSocketMessage={sendWebSocketMessage}
+          currentUserId={currentUser.id}
         />
       )}
 
