@@ -308,30 +308,14 @@ export function CallModal({
 
     const initializeMedia = async () => {
       try {
-        // Check device capabilities first to avoid multiple permission prompts on iOS
-        let hasCamera = false;
-        let hasMicrophone = false;
-        
-        try {
-          const devices = await navigator.mediaDevices.enumerateDevices();
-          hasCamera = devices.some(device => device.kind === 'videoinput');
-          hasMicrophone = devices.some(device => device.kind === 'audioinput');
-          addDebugLog(`Device capabilities: camera=${hasCamera}, microphone=${hasMicrophone}`);
-        } catch (error) {
-          // Can't enumerate devices, assume both are available and let getUserMedia handle it
-          addDebugLog("Could not enumerate devices, proceeding with assumption both available");
-          hasCamera = true;
-          hasMicrophone = true;
-        }
-        
-        // Make ONE getUserMedia call based on capabilities - no retries
-        const constraints: MediaStreamConstraints = {
-          audio: hasMicrophone ? {
+        // Simple approach: request what we need, let browser handle capabilities
+        const constraints = {
+          audio: {
             echoCancellation: true,
             noiseSuppression: true,
             autoGainControl: true,
-          } : false,
-          video: (callType === "video" && hasCamera) ? {
+          },
+          video: callType === "video" ? {
             facingMode: "user",
             width: { ideal: 640, max: 1280 },
             height: { ideal: 480, max: 720 },
@@ -339,18 +323,9 @@ export function CallModal({
           } : false,
         };
 
-        addDebugLog(`Requesting media: audio=${!!constraints.audio}, video=${!!constraints.video}`);
+        addDebugLog(`Requesting ${callType} media`);
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
-        addDebugLog(`✓ Got stream: ${stream.getVideoTracks().length} video, ${stream.getAudioTracks().length} audio tracks`);
-        
-        // Warn if video call but no camera available
-        if (callType === "video" && !hasCamera) {
-          toast({
-            title: "No Camera Found",
-            description: "Your device has no camera. You can still receive video from the other person.",
-            variant: "destructive",
-          });
-        }
+        addDebugLog(`Got stream: ${stream.getVideoTracks().length} video, ${stream.getAudioTracks().length} audio tracks`);
         
         // Check if all tracks are actually live and usable
         const tracks = stream.getTracks();
@@ -513,8 +488,10 @@ export function CallModal({
               remoteVideoRef.current.play().catch((err) => {
                 addDebugLog(`Remote video autoplay blocked (${err.name}): ${err.message}`, 'error');
                 console.error('[CallModal] Remote video autoplay blocked:', err);
-                // iOS requires user interaction to play video
-                setVideoAutoplayBlocked(true);
+                // Only show overlay on iOS/mobile (AbortError or NotAllowedError)
+                if (err.name === 'AbortError' || err.name === 'NotAllowedError') {
+                  setVideoAutoplayBlocked(true);
+                }
               });
             } else {
               console.log('[CallModal] Not attaching remote video:', {
