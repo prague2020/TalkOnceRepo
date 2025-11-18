@@ -518,8 +518,10 @@ export function CallModal({
               console.log('[CallModal] Attaching remote stream to video element:', remoteVideoRef.current);
               remoteVideoRef.current.srcObject = remoteStreamRef.current;
               remoteVideoRef.current.play().catch((err) => {
-                addDebugLog(`Error playing remote video: ${err}`, 'error');
-                console.error('[CallModal] Error playing remote video:', err);
+                addDebugLog(`Remote video autoplay blocked (${err.name}): ${err.message}`, 'error');
+                console.error('[CallModal] Remote video autoplay blocked:', err);
+                // iOS requires user interaction to play video
+                setVideoAutoplayBlocked(true);
               });
             } else {
               console.log('[CallModal] Not attaching remote video:', {
