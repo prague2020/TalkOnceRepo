@@ -1,5 +1,6 @@
 import { UserAvatar } from "./UserAvatar";
 import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import type { ConversationWithUser } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
@@ -24,8 +25,9 @@ export function ConversationList({ conversations, selectedConversationId, onSele
   }
 
   return (
-    <div className="flex flex-col">
-      {conversations.map((conversation) => {
+    <ScrollArea className="h-full">
+      <div className="flex flex-col">
+        {conversations.map((conversation) => {
         const isActive = selectedConversationId === conversation.id;
         const hasUnread = conversation.unreadCount > 0;
         const isGroup = conversation.isGroup && conversation.group;
@@ -100,6 +102,7 @@ export function ConversationList({ conversations, selectedConversationId, onSele
           </button>
         );
       })}
-    </div>
+      </div>
+    </ScrollArea>
   );
 }
