@@ -625,9 +625,43 @@ export function CallModal({
         }
         // For incoming call, just initialize media and wait for user to accept
 
-      } catch (error) {
-        addDebugLog(`Error accessing media devices: ${error}`, 'error');
-        alert("Failed to access camera/microphone. Please grant permissions and try again.");
+      } catch (error: any) {
+        const errorName = error?.name || 'Unknown';
+        const errorMessage = error?.message || String(error);
+        
+        addDebugLog(`Error accessing media devices: ${errorName} - ${errorMessage}`, 'error');
+        
+        // Provide specific error messages based on error type
+        if (errorName === 'NotAllowedError' || errorName === 'PermissionDeniedError') {
+          toast({
+            title: "Camera/Microphone Permission Denied",
+            description: callType === "video" 
+              ? "Please allow camera and microphone access in your browser settings to make video calls."
+              : "Please allow microphone access in your browser settings to make voice calls.",
+            variant: "destructive",
+          });
+        } else if (errorName === 'NotFoundError' || errorName === 'DevicesNotFoundError') {
+          toast({
+            title: "No Camera/Microphone Found",
+            description: callType === "video"
+              ? "No camera or microphone detected on your device."
+              : "No microphone detected on your device.",
+            variant: "destructive",
+          });
+        } else if (errorName === 'NotReadableError') {
+          toast({
+            title: "Camera/Microphone In Use",
+            description: "Your camera or microphone is already being used by another application. Please close other apps and try again.",
+            variant: "destructive",
+          });
+        } else {
+          toast({
+            title: "Media Access Failed",
+            description: `Failed to access ${callType === "video" ? "camera/microphone" : "microphone"}: ${errorMessage}`,
+            variant: "destructive",
+          });
+        }
+        
         onClose();
       }
     };
