@@ -30,17 +30,14 @@ export function ReportBugButton() {
         ? `User Notes:\n${additionalInfo}\n\n=== Console Errors ===\n${errors}`
         : errors;
 
-      await apiRequest("/api/error-reports", {
-        method: "POST",
-        body: JSON.stringify({
-          consoleErrors: errors || "No errors captured",
-          debugLogs: debugLogs,
-          url: window.location.href,
-          userAgent: navigator.userAgent,
-          browserName: browserInfo.browserName,
-          browserVersion: browserInfo.browserVersion,
-          deviceType: browserInfo.deviceType,
-        }),
+      await apiRequest("POST", "/api/error-reports", {
+        consoleErrors: errors || "No errors captured",
+        debugLogs: debugLogs,
+        url: window.location.href,
+        userAgent: navigator.userAgent,
+        browserName: browserInfo.browserName,
+        browserVersion: browserInfo.browserVersion,
+        deviceType: browserInfo.deviceType,
       });
 
       toast({
