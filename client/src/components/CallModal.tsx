@@ -324,9 +324,34 @@ export function CallModal({
         };
 
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
-        localStreamRef.current = stream;
         
-        addDebugLog(`Media stream obtained: ${stream.getTracks().length} tracks`);
+        // Check if all tracks are actually live and usable
+        const tracks = stream.getTracks();
+        addDebugLog(`Media stream obtained: ${tracks.length} tracks`);
+        
+        // Check each track's state and remove dead/ending tracks
+        const deadTracks: string[] = [];
+        tracks.forEach(track => {
+          addDebugLog(`Track ${track.kind} - readyState: ${track.readyState}, enabled: ${track.enabled}`);
+          
+          if (track.readyState === 'ended') {
+            deadTracks.push(track.kind);
+            stream.removeTrack(track);
+            addDebugLog(`Removed dead ${track.kind} track from stream`, 'error');
+          }
+        });
+        
+        // If we requested video but don't have a live video track, warn the user
+        if (callType === "video" && !stream.getVideoTracks().some(t => t.readyState === 'live')) {
+          addDebugLog('No camera available - falling back to audio-only', 'error');
+          toast({
+            title: "No Camera Found",
+            description: "Your camera is not available. Continuing with audio only.",
+            variant: "destructive",
+          });
+        }
+        
+        localStreamRef.current = stream;
 
         // Monitor local stream tracks and replace if they end
         stream.getTracks().forEach(track => {
