@@ -308,55 +308,48 @@ export function CallModal({
 
     const initializeMedia = async () => {
       try {
-        // Get user media - try video+audio first, fall back to audio-only if no camera
-        let stream: MediaStream;
+        // Check device capabilities first to avoid multiple permission prompts on iOS
+        let hasCamera = false;
+        let hasMicrophone = false;
         
-        if (callType === "video") {
-          try {
-            addDebugLog("Attempting to get audio + video");
-            stream = await navigator.mediaDevices.getUserMedia({
-              audio: {
-                echoCancellation: true,
-                noiseSuppression: true,
-                autoGainControl: true,
-              },
-              video: {
-                facingMode: "user",
-                width: { ideal: 640, max: 1280 },
-                height: { ideal: 480, max: 720 },
-                frameRate: { ideal: 24, max: 30 }
-              },
-            });
-            addDebugLog(`✓ Got stream with ${stream.getVideoTracks().length} video, ${stream.getAudioTracks().length} audio tracks`);
-          } catch (videoError) {
-            // Device doesn't have camera - fall back to audio only
-            addDebugLog(`Camera not available: ${videoError}`, 'error');
-            stream = await navigator.mediaDevices.getUserMedia({
-              audio: {
-                echoCancellation: true,
-                noiseSuppression: true,
-                autoGainControl: true,
-              },
-              video: false,
-            });
-            addDebugLog(`✓ Using audio-only (${stream.getAudioTracks().length} audio tracks)`);
-            toast({
-              title: "No Camera Found",
-              description: "Your camera is not available. Continuing with audio only.",
-              variant: "destructive",
-            });
-          }
-        } else {
-          addDebugLog("Getting audio-only for voice call");
-          stream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-              echoCancellation: true,
-              noiseSuppression: true,
-              autoGainControl: true,
-            },
-            video: false,
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          hasCamera = devices.some(device => device.kind === 'videoinput');
+          hasMicrophone = devices.some(device => device.kind === 'audioinput');
+          addDebugLog(`Device capabilities: camera=${hasCamera}, microphone=${hasMicrophone}`);
+        } catch (error) {
+          // Can't enumerate devices, assume both are available and let getUserMedia handle it
+          addDebugLog("Could not enumerate devices, proceeding with assumption both available");
+          hasCamera = true;
+          hasMicrophone = true;
+        }
+        
+        // Make ONE getUserMedia call based on capabilities - no retries
+        const constraints: MediaStreamConstraints = {
+          audio: hasMicrophone ? {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          } : false,
+          video: (callType === "video" && hasCamera) ? {
+            facingMode: "user",
+            width: { ideal: 640, max: 1280 },
+            height: { ideal: 480, max: 720 },
+            frameRate: { ideal: 24, max: 30 }
+          } : false,
+        };
+
+        addDebugLog(`Requesting media: audio=${!!constraints.audio}, video=${!!constraints.video}`);
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        addDebugLog(`✓ Got stream: ${stream.getVideoTracks().length} video, ${stream.getAudioTracks().length} audio tracks`);
+        
+        // Warn if video call but no camera available
+        if (callType === "video" && !hasCamera) {
+          toast({
+            title: "No Camera Found",
+            description: "Your device has no camera. You can still receive video from the other person.",
+            variant: "destructive",
           });
-          addDebugLog(`✓ Got audio-only stream (${stream.getAudioTracks().length} audio tracks)`);
         }
         
         // Check if all tracks are actually live and usable
