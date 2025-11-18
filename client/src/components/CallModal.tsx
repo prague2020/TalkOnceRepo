@@ -1068,7 +1068,7 @@ export function CallModal({
                 </div>
               )}
               
-              <div className="flex items-center justify-center gap-4 mt-6">
+              <div className="flex items-center justify-center gap-4 mt-6 relative z-30">
                 <Button
                   size="icon"
                   variant={isMuted ? "destructive" : "secondary"}
@@ -1102,8 +1102,8 @@ export function CallModal({
             </div>
         </div>
 
-        {/* Debug Panel */}
-        <div className="border-t border-border mt-4 pt-2">
+        {/* Debug Panel - z-30 to appear above videos */}
+        <div className="border-t border-border mt-4 pt-2 relative z-30">
           <div className="text-xs font-semibold mb-1 text-muted-foreground">Debug Log:</div>
           <div className="bg-black/50 rounded p-2 h-32 overflow-y-auto font-mono text-xs space-y-0.5" data-testid="debug-panel">
             {debugLogs.length === 0 ? (
