@@ -57,6 +57,8 @@ export function CallModal({
   const currentUserRef = useRef(currentUser);
   const otherUserRef = useRef(otherUser);
   const hasInitializedRef = useRef(false);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const ringtoneIntervalRef = useRef<NodeJS.Timeout | null>(null);
   
   // Keep refs updated
   useEffect(() => {
@@ -117,6 +119,112 @@ export function CallModal({
       setIsSubmittingBugReport(false);
     }
   }, [debugLogs, toast]);
+
+  // Function to play outbound ringing sound (when calling someone)
+  const playOutboundRinging = useCallback(() => {
+    if (!audioContextRef.current) {
+      audioContextRef.current = new AudioContext();
+    }
+    
+    const playRingTone = () => {
+      const ctx = audioContextRef.current!;
+      const oscillator1 = ctx.createOscillator();
+      const oscillator2 = ctx.createOscillator();
+      const gainNode = ctx.createGain();
+      
+      oscillator1.frequency.value = 440; // A4 note
+      oscillator2.frequency.value = 480; // Slightly higher for dual tone
+      oscillator1.connect(gainNode);
+      oscillator2.connect(gainNode);
+      gainNode.connect(ctx.destination);
+      
+      gainNode.gain.value = 0.1; // Lower volume
+      
+      oscillator1.start();
+      oscillator2.start();
+      
+      setTimeout(() => {
+        oscillator1.stop();
+        oscillator2.stop();
+      }, 1000); // 1 second ring
+    };
+    
+    // Play immediately
+    playRingTone();
+    
+    // Then repeat every 3 seconds
+    ringtoneIntervalRef.current = setInterval(playRingTone, 3000);
+  }, []);
+
+  // Function to play inbound ringing sound (when receiving a call)
+  const playInboundRinging = useCallback(() => {
+    if (!audioContextRef.current) {
+      audioContextRef.current = new AudioContext();
+    }
+    
+    const playRingTone = () => {
+      const ctx = audioContextRef.current!;
+      const oscillator = ctx.createOscillator();
+      const gainNode = ctx.createGain();
+      
+      oscillator.frequency.value = 523; // C5 note - higher pitched for incoming
+      oscillator.connect(gainNode);
+      gainNode.connect(ctx.destination);
+      
+      gainNode.gain.value = 0.15; // Slightly louder for incoming
+      
+      oscillator.start();
+      
+      setTimeout(() => {
+        oscillator.stop();
+      }, 400); // Shorter beep for incoming
+      
+      // Second beep
+      setTimeout(() => {
+        const osc2 = ctx.createOscillator();
+        const gain2 = ctx.createGain();
+        osc2.frequency.value = 523;
+        osc2.connect(gain2);
+        gain2.connect(ctx.destination);
+        gain2.gain.value = 0.15;
+        osc2.start();
+        setTimeout(() => osc2.stop(), 400);
+      }, 600);
+    };
+    
+    // Play immediately
+    playRingTone();
+    
+    // Then repeat every 2 seconds
+    ringtoneIntervalRef.current = setInterval(playRingTone, 2000);
+  }, []);
+
+  // Function to stop ringing
+  const stopRinging = useCallback(() => {
+    if (ringtoneIntervalRef.current) {
+      clearInterval(ringtoneIntervalRef.current);
+      ringtoneIntervalRef.current = null;
+    }
+    if (audioContextRef.current) {
+      audioContextRef.current.close();
+      audioContextRef.current = null;
+    }
+  }, []);
+
+  // Play ringing sounds based on call status
+  useEffect(() => {
+    if (callStatus === "calling") {
+      playOutboundRinging();
+    } else if (callStatus === "ringing") {
+      playInboundRinging();
+    } else {
+      stopRinging();
+    }
+    
+    return () => {
+      stopRinging();
+    };
+  }, [callStatus, playOutboundRinging, playInboundRinging, stopRinging]);
 
   // Attach local stream when video element mounts or stream changes
   useEffect(() => {
