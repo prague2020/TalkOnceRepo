@@ -230,48 +230,57 @@ export function CallModal({
   // Attach local stream when video element mounts or stream changes
   useEffect(() => {
     if (localStreamRef.current && localVideoRef.current && callType === "video") {
-      addDebugLog("Attaching local stream to video element");
-      localVideoRef.current.srcObject = localStreamRef.current;
-      localVideoRef.current.play().catch((err) => {
-        addDebugLog(`Error playing local video: ${err}`, 'error');
-      });
+      const videoElement = localVideoRef.current;
+      
+      // Only attach if not already attached
+      if (videoElement.srcObject !== localStreamRef.current) {
+        addDebugLog("Attaching local stream to video element");
+        videoElement.srcObject = localStreamRef.current;
+        videoElement.play().catch((err) => {
+          addDebugLog(`Error playing local video: ${err}`, 'error');
+        });
+      }
     }
-  }, [callStatus, callType, addDebugLog]);
+  }, [callType, addDebugLog]);
 
   // Attach remote stream when video element mounts or stream changes  
   useEffect(() => {
     if (remoteStreamRef.current && remoteVideoRef.current && callType === "video" && callStatus === "connected") {
-      addDebugLog("Attaching remote stream to video element");
       const videoElement = remoteVideoRef.current;
-      videoElement.srcObject = remoteStreamRef.current;
       
-      // iOS requires user interaction for unmuted video autoplay
-      // Try to play, and if it fails, the user can tap the video to start it
-      const playPromise = videoElement.play();
-      
-      if (playPromise !== undefined) {
-        playPromise
-          .then(() => {
-            addDebugLog("Remote video playing successfully");
-            setVideoAutoplayBlocked(false);
-          })
-          .catch((err) => {
-            addDebugLog(`Remote video autoplay blocked (${err.name}): ${err.message}`, 'error');
-            setVideoAutoplayBlocked(true);
-            
-            // On iOS, add a one-time click listener to start playback
-            const playOnClick = () => {
-              videoElement.play()
-                .then(() => {
-                  addDebugLog("Remote video playing after user interaction");
-                  setVideoAutoplayBlocked(false);
-                  videoElement.removeEventListener('click', playOnClick);
-                })
-                .catch((e) => addDebugLog(`Still failed to play: ${e}`, 'error'));
-            };
-            
-            videoElement.addEventListener('click', playOnClick, { once: true });
-          });
+      // Only attach if not already attached to prevent re-mounting issues
+      if (videoElement.srcObject !== remoteStreamRef.current) {
+        addDebugLog("Attaching remote stream to video element");
+        videoElement.srcObject = remoteStreamRef.current;
+        
+        // iOS requires user interaction for unmuted video autoplay
+        // Try to play, and if it fails, the user can tap the video to start it
+        const playPromise = videoElement.play();
+        
+        if (playPromise !== undefined) {
+          playPromise
+            .then(() => {
+              addDebugLog("Remote video playing successfully");
+              setVideoAutoplayBlocked(false);
+            })
+            .catch((err) => {
+              addDebugLog(`Remote video autoplay blocked (${err.name}): ${err.message}`, 'error');
+              setVideoAutoplayBlocked(true);
+              
+              // On iOS, add a one-time click listener to start playback
+              const playOnClick = () => {
+                videoElement.play()
+                  .then(() => {
+                    addDebugLog("Remote video playing after user interaction");
+                    setVideoAutoplayBlocked(false);
+                    videoElement.removeEventListener('click', playOnClick);
+                  })
+                  .catch((e) => addDebugLog(`Still failed to play: ${e}`, 'error'));
+              };
+              
+              videoElement.addEventListener('click', playOnClick, { once: true });
+            });
+        }
       }
     }
   }, [callStatus, callType, addDebugLog]);

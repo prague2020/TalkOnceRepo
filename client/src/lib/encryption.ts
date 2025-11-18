@@ -55,9 +55,10 @@ export class EncryptionService {
     try {
       const sharedSecret = ml_kem768.decapsulate(ciphertext, this.privateKey);
       return sharedSecret;
-    } catch (error) {
-      console.error('Error decapsulating:', error);
-      throw new Error('Failed to decapsulate shared secret');
+    } catch (error: any) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      console.error('Error decapsulating:', errorMsg, error);
+      throw new Error(`Failed to decapsulate shared secret: ${errorMsg}`);
     }
   }
 
@@ -74,12 +75,13 @@ export class EncryptionService {
       const plaintext = decrypted.toString(CryptoJS.enc.Utf8);
       
       if (!plaintext) {
-        throw new Error('Decryption failed');
+        throw new Error('Decryption failed - empty plaintext');
       }
       
       return plaintext;
-    } catch (error) {
-      console.error('Decryption error:', error);
+    } catch (error: any) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      console.error('Decryption error:', errorMsg, error);
       return '[Encrypted message - unable to decrypt]';
     }
   }
@@ -106,8 +108,9 @@ export class EncryptionService {
       const ciphertext = this.base64ToUint8Array(ciphertextBase64);
       const sharedSecret = this.decapsulateSharedSecret(ciphertext);
       return this.decryptMessage(encrypted, sharedSecret);
-    } catch (error) {
-      console.error('Decryption error:', error);
+    } catch (error: any) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      console.error('Decryption error:', errorMsg, error);
       return '[Encrypted message - unable to decrypt]';
     }
   }
