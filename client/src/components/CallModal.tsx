@@ -407,32 +407,38 @@ export function CallModal({
             // STUN servers for NAT traversal
             { urls: "stun:stun.l.google.com:19302" },
             { urls: "stun:stun1.l.google.com:19302" },
-            { urls: "stun:stun2.l.google.com:19302" },
             { urls: "stun:stun.services.mozilla.com" },
-            // Multiple TURN server options - fallback if one fails
+            { urls: "stun:stun.cloudflare.com:3478" },
+            // TURN servers - multiple providers for redundancy
+            // Note: Public TURN servers may be rate-limited or blocked by firewalls
+            // For production, run your own TURN server (coturn)
             {
-              urls: [
-                "turn:relay.metered.ca:80",
-                "turn:relay.metered.ca:443",
-                "turn:relay.metered.ca:443?transport=tcp"
-              ],
+              urls: "turn:openrelay.metered.ca:80",
               username: "openrelayproject",
               credential: "openrelayproject",
             },
             {
-              urls: [
-                "turn:numb.viagenie.ca",
-                "turn:numb.viagenie.ca?transport=tcp"
-              ],
-              username: "webrtc@live.com",
-              credential: "muazkh",
+              urls: "turn:openrelay.metered.ca:443",
+              username: "openrelayproject",
+              credential: "openrelayproject",
             },
             {
-              urls: [
-                "turn:openrelay.metered.ca:80",
-                "turn:openrelay.metered.ca:443",
-                "turn:openrelay.metered.ca:443?transport=tcp"
-              ],
+              urls: "turn:openrelay.metered.ca:443?transport=tcp",
+              username: "openrelayproject",
+              credential: "openrelayproject",
+            },
+            {
+              urls: "turn:relay.metered.ca:80",
+              username: "openrelayproject",
+              credential: "openrelayproject",
+            },
+            {
+              urls: "turn:relay.metered.ca:443",
+              username: "openrelayproject",
+              credential: "openrelayproject",
+            },
+            {
+              urls: "turn:relay.metered.ca:443?transport=tcp",
               username: "openrelayproject",
               credential: "openrelayproject",
             },
@@ -668,21 +674,31 @@ export function CallModal({
               let hasRelay = false;
               let hasSrflx = false;
               let hasHost = false;
+              let relayCandidates: string[] = [];
+              let srflxCandidates: string[] = [];
               
               stats.forEach(report => {
                 if (report.type === 'local-candidate') {
-                  if (report.candidateType === 'relay') hasRelay = true;
-                  if (report.candidateType === 'srflx') hasSrflx = true;
+                  if (report.candidateType === 'relay') {
+                    hasRelay = true;
+                    relayCandidates.push(`${report.address}:${report.port} (${report.protocol})`);
+                  }
+                  if (report.candidateType === 'srflx') {
+                    hasSrflx = true;
+                    srflxCandidates.push(`${report.address}:${report.port}`);
+                  }
                   if (report.candidateType === 'host') hasHost = true;
                 }
               });
               
               if (hasRelay) {
-                addDebugLog('🟢 NETWORK: TURN relay available - should work on restricted networks');
+                addDebugLog(`🟢 NETWORK: TURN relay available (${relayCandidates.length} candidates) - should work through firewalls`);
+                relayCandidates.forEach(c => addDebugLog(`  ↳ Relay: ${c}`));
               } else if (hasSrflx) {
-                addDebugLog('🟡 NETWORK: STUN working but no TURN - may fail on strict firewalls');
+                addDebugLog(`🟡 WARNING: STUN working (${srflxCandidates.length}) but NO TURN relay - will FAIL on strict networks`);
+                addDebugLog('TROUBLESHOOT: All TURN servers failed - check firewall/antivirus or use your own TURN server');
               } else if (hasHost) {
-                addDebugLog('🔴 NETWORK: Only host candidates - FIREWALL/ANTIVIRUS likely blocking STUN/TURN', 'error');
+                addDebugLog('🔴 CRITICAL: Only local candidates - FIREWALL blocking all STUN/TURN traffic', 'error');
               }
             });
           }
