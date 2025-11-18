@@ -404,22 +404,35 @@ export function CallModal({
         // Initialize WebRTC peer connection with mobile-friendly configuration
         const configuration: RTCConfiguration = {
           iceServers: [
+            // STUN servers for NAT traversal
             { urls: "stun:stun.l.google.com:19302" },
             { urls: "stun:stun1.l.google.com:19302" },
             { urls: "stun:stun2.l.google.com:19302" },
-            // TURN servers for firewall/NAT traversal (critical for mobile networks)
+            { urls: "stun:stun.services.mozilla.com" },
+            // Multiple TURN server options - fallback if one fails
             {
-              urls: "turn:openrelay.metered.ca:80",
+              urls: [
+                "turn:relay.metered.ca:80",
+                "turn:relay.metered.ca:443",
+                "turn:relay.metered.ca:443?transport=tcp"
+              ],
               username: "openrelayproject",
               credential: "openrelayproject",
             },
             {
-              urls: "turn:openrelay.metered.ca:443",
-              username: "openrelayproject",
-              credential: "openrelayproject",
+              urls: [
+                "turn:numb.viagenie.ca",
+                "turn:numb.viagenie.ca?transport=tcp"
+              ],
+              username: "webrtc@live.com",
+              credential: "muazkh",
             },
             {
-              urls: "turn:openrelay.metered.ca:443?transport=tcp",
+              urls: [
+                "turn:openrelay.metered.ca:80",
+                "turn:openrelay.metered.ca:443",
+                "turn:openrelay.metered.ca:443?transport=tcp"
+              ],
               username: "openrelayproject",
               credential: "openrelayproject",
             },
