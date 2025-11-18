@@ -1,0 +1,58 @@
+=== Video Call Debug Logs ===
+[10:32:00 AM] LOG: Received answer, setting remote description
+[10:32:00 AM] LOG: Queueing ICE candidate (no remote description yet)
+[10:32:00 AM] LOG: Queueing ICE candidate (no remote description yet)
+[10:32:00 AM] LOG: Queueing ICE candidate (no remote description yet)
+[10:32:00 AM] LOG: Queueing ICE candidate (no remote description yet)
+[10:32:00 AM] LOG: Received remote track: audio, streams: 1, readyState: live
+[10:32:00 AM] LOG: Storing remote stream with 2 tracks
+[10:32:00 AM] LOG: Received remote track: video, streams: 1, readyState: live
+[10:32:00 AM] LOG: Processing 4 queued ICE candidates
+[10:32:00 AM] LOG: Remote audio track unmuted
+[10:32:00 AM] LOG: Remote video track unmuted
+[10:32:00 AM] LOG: Attaching local stream to video element
+[10:32:00 AM] LOG: Attaching remote stream to video element
+[10:32:00 AM] LOG: ICE connection state: checking
+[10:32:00 AM] LOG: Connection state: connecting
+[10:32:00 AM] LOG: Adding ICE candidate
+[10:32:00 AM] LOG: Adding ICE candidate
+[10:32:00 AM] LOG: Adding ICE candidate
+[10:32:00 AM] LOG: Adding ICE candidate
+[10:32:00 AM] LOG: Adding ICE candidate
+
+=== Console Errors ===
+[2025-11-18T18:30:08.059Z] `DialogContent` requires a `DialogTitle` for the component to be accessible for screen reader users.
+
+If you want to hide the `DialogTitle`, you can wrap it with our VisuallyHidden component.
+
+For more information, see https://radix-ui.com/primitives/docs/components/dialog
+
+[2025-11-18T18:30:10.433Z] `DialogContent` requires a `DialogTitle` for the component to be accessible for screen reader users.
+
+If you want to hide the `DialogTitle`, you can wrap it with our VisuallyHidden component.
+
+For more information, see https://radix-ui.com/primitives/docs/components/dialog
+
+[2025-11-18T18:30:12.523Z] `DialogContent` requires a `DialogTitle` for the component to be accessible for screen reader users.
+
+If you want to hide the `DialogTitle`, you can wrap it with our VisuallyHidden component.
+
+For more information, see https://radix-ui.com/primitives/docs/components/dialog
+
+[2025-11-18T18:30:26.246Z] `DialogContent` requires a `DialogTitle` for the component to be accessible for screen reader users.
+
+If you want to hide the `DialogTitle`, you can wrap it with our VisuallyHidden component.
+
+For more information, see https://radix-ui.com/primitives/docs/components/dialog
+
+[2025-11-18T18:31:24.128Z] Local video track MUTED
+
+[2025-11-18T18:31:40.339Z] ICE connection FAILED - attempting ICE restart
+
+[2025-11-18T18:31:40.340Z] Connection FAILED - attempting recovery
+
+[2025-11-18T18:31:43.960Z] Remote audio track ENDED - continuing with remaining tracks
+
+[2025-11-18T18:31:43.960Z] Remote video track ENDED - continuing with remaining tracks
+
+[2025-11-18T18:31:43.962Z] Error playing remote video: NotAllowedError: The request is not allowed by the user agent or the platform in the current context, possibly because the user denied permission.

@@ -43,6 +43,7 @@ export function CallModal({
   const [isVideoOff, setIsVideoOff] = useState(false);
   const [debugLogs, setDebugLogs] = useState<Array<{ time: string; type: 'log' | 'error'; message: string }>>([]);
   const [isSubmittingBugReport, setIsSubmittingBugReport] = useState(false);
+  const [videoAutoplayBlocked, setVideoAutoplayBlocked] = useState(false);
   const disconnectionTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const { toast } = useToast();
   
@@ -241,10 +242,37 @@ export function CallModal({
   useEffect(() => {
     if (remoteStreamRef.current && remoteVideoRef.current && callType === "video" && callStatus === "connected") {
       addDebugLog("Attaching remote stream to video element");
-      remoteVideoRef.current.srcObject = remoteStreamRef.current;
-      remoteVideoRef.current.play().catch((err) => {
-        addDebugLog(`Error playing remote video: ${err}`, 'error');
-      });
+      const videoElement = remoteVideoRef.current;
+      videoElement.srcObject = remoteStreamRef.current;
+      
+      // iOS requires user interaction for unmuted video autoplay
+      // Try to play, and if it fails, the user can tap the video to start it
+      const playPromise = videoElement.play();
+      
+      if (playPromise !== undefined) {
+        playPromise
+          .then(() => {
+            addDebugLog("Remote video playing successfully");
+            setVideoAutoplayBlocked(false);
+          })
+          .catch((err) => {
+            addDebugLog(`Remote video autoplay blocked (${err.name}): ${err.message}`, 'error');
+            setVideoAutoplayBlocked(true);
+            
+            // On iOS, add a one-time click listener to start playback
+            const playOnClick = () => {
+              videoElement.play()
+                .then(() => {
+                  addDebugLog("Remote video playing after user interaction");
+                  setVideoAutoplayBlocked(false);
+                  videoElement.removeEventListener('click', playOnClick);
+                })
+                .catch((e) => addDebugLog(`Still failed to play: ${e}`, 'error'));
+            };
+            
+            videoElement.addEventListener('click', playOnClick, { once: true });
+          });
+      }
     }
   }, [callStatus, callType, addDebugLog]);
 
@@ -265,10 +293,19 @@ export function CallModal({
 
     const initializeMedia = async () => {
       try {
-        // Get user media
+        // Get user media with iOS-friendly constraints
         const constraints = {
-          audio: true,
-          video: callType === "video" ? { facingMode: "user" } : false,
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+          video: callType === "video" ? {
+            facingMode: "user",
+            width: { ideal: 640, max: 1280 },
+            height: { ideal: 480, max: 720 },
+            frameRate: { ideal: 24, max: 30 }
+          } : false,
         };
 
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -322,13 +359,13 @@ export function CallModal({
           });
         }
 
-        // Initialize WebRTC peer connection
+        // Initialize WebRTC peer connection with mobile-friendly configuration
         const configuration: RTCConfiguration = {
           iceServers: [
             { urls: "stun:stun.l.google.com:19302" },
             { urls: "stun:stun1.l.google.com:19302" },
             { urls: "stun:stun2.l.google.com:19302" },
-            // TURN servers for firewall/NAT traversal
+            // TURN servers for firewall/NAT traversal (critical for mobile networks)
             {
               urls: "turn:openrelay.metered.ca:80",
               username: "openrelayproject",
@@ -346,6 +383,8 @@ export function CallModal({
             },
           ],
           iceCandidatePoolSize: 10,
+          bundlePolicy: "max-bundle", // Better for mobile - reduces ports needed
+          rtcpMuxPolicy: "require", // Required for iOS compatibility
         };
 
         const peerConnection = new RTCPeerConnection(configuration);
@@ -424,7 +463,15 @@ export function CallModal({
         // Handle ICE candidates
         peerConnection.onicecandidate = (event) => {
           if (event.candidate) {
-            addDebugLog("Sending ICE candidate");
+            const candidateType = event.candidate.type || 'unknown';
+            const protocol = event.candidate.protocol || '';
+            addDebugLog(`Sending ICE candidate: ${candidateType} (${protocol})`);
+            
+            // Log if we got a relay candidate (TURN is working)
+            if (candidateType === 'relay') {
+              addDebugLog('✓ TURN relay candidate found - good for restricted networks');
+            }
+            
             sendWebSocketMessage({
               type: "ice_candidate",
               recipientId: otherUser.id,
@@ -903,6 +950,25 @@ export function CallModal({
                         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto mb-3"></div>
                         <p className="text-lg font-semibold">Reconnecting...</p>
                         <p className="text-sm text-gray-300 mt-1">Attempting to restore connection</p>
+                      </div>
+                    </div>
+                  )}
+                  
+                  {videoAutoplayBlocked && callStatus === "connected" && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/70 cursor-pointer"
+                         onClick={() => {
+                           if (remoteVideoRef.current) {
+                             remoteVideoRef.current.play()
+                               .then(() => setVideoAutoplayBlocked(false))
+                               .catch((e) => console.error("Failed to play:", e));
+                           }
+                         }}>
+                      <div className="text-center text-white">
+                        <div className="bg-white/20 rounded-full p-6 mb-4 mx-auto w-24 h-24 flex items-center justify-center">
+                          <Video className="h-12 w-12" />
+                        </div>
+                        <p className="text-lg font-semibold">Tap to start video</p>
+                        <p className="text-sm text-gray-300 mt-1">iOS requires interaction to play video</p>
                       </div>
                     </div>
                   )}
