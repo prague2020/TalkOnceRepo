@@ -784,10 +784,16 @@ export function CallModal({
       }
       
       addDebugLog("Creating answer...");
-      const answer = await peerConnectionRef.current.createAnswer();
+      // Create answer with options to handle asymmetric media (caller has video, we might not)
+      const answerOptions: RTCAnswerOptions = {
+        offerToReceiveAudio: true,
+        offerToReceiveVideo: callType === "video", // We can receive video even if we can't send it
+      };
+      const answer = await peerConnectionRef.current.createAnswer(answerOptions);
       await peerConnectionRef.current.setLocalDescription(answer);
       console.log('[CallModal] Created answer:', answer);
       console.log('[CallModal] Local description set:', peerConnectionRef.current.localDescription);
+      addDebugLog(`Answer created with ${localStreamRef.current?.getVideoTracks().length || 0} video tracks`);
       
       addDebugLog("Sending answer to caller");
       sendWebSocketMessageRef.current({
@@ -1134,33 +1140,19 @@ export function CallModal({
             </div>
         </div>
 
-        {/* Debug Panel - z-30 to appear above videos */}
+        {/* Bug Report Button */}
         <div className="border-t border-border mt-4 pt-2 relative z-30">
-          <div className="text-xs font-semibold mb-1 text-muted-foreground">Debug Log:</div>
-          <div className="bg-black/50 rounded p-2 h-32 overflow-y-auto font-mono text-xs space-y-0.5" data-testid="debug-panel">
-            {debugLogs.length === 0 ? (
-              <div className="text-muted-foreground">Waiting for events...</div>
-            ) : (
-              debugLogs.map((log, index) => (
-                <div key={index} className={log.type === 'error' ? 'text-red-400' : 'text-green-400'}>
-                  <span className="text-gray-500">[{log.time}]</span> {log.message}
-                </div>
-              ))
-            )}
-          </div>
-          <div className="mt-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleSubmitBugReport}
-              disabled={isSubmittingBugReport || debugLogs.length === 0}
-              className="w-full gap-2"
-              data-testid="button-report-video-bug"
-            >
-              <Bug className="h-4 w-4" />
-              {isSubmittingBugReport ? "Sending..." : "Report Video Call Issue"}
-            </Button>
-          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleSubmitBugReport}
+            disabled={isSubmittingBugReport || debugLogs.length === 0}
+            className="w-full gap-2"
+            data-testid="button-report-video-bug"
+          >
+            <Bug className="h-4 w-4" />
+            {isSubmittingBugReport ? "Sending..." : "Report Video Call Issue"}
+          </Button>
         </div>
       </DialogContent>
     </Dialog>
