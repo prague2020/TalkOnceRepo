@@ -243,15 +243,29 @@ export function CallModal({
     }
   }, [callType, addDebugLog]);
 
-  // Attach remote stream when video element mounts or stream changes  
+  // Attach remote stream when available (NOT dependent on callStatus to prevent re-renders)
   useEffect(() => {
-    if (remoteStreamRef.current && remoteVideoRef.current && callType === "video" && callStatus === "connected") {
+    let intervalId: NodeJS.Timeout | null = null;
+    let isAttached = false;
+    
+    const attachStream = () => {
+      if (isAttached || !remoteStreamRef.current || !remoteVideoRef.current || callType !== "video") {
+        return;
+      }
+      
       const videoElement = remoteVideoRef.current;
       
       // Only attach if not already attached to prevent re-mounting issues
       if (videoElement.srcObject !== remoteStreamRef.current) {
         addDebugLog("Attaching remote stream to video element");
         videoElement.srcObject = remoteStreamRef.current;
+        isAttached = true;
+        
+        // Stop polling once attached
+        if (intervalId) {
+          clearInterval(intervalId);
+          intervalId = null;
+        }
         
         // iOS requires user interaction for unmuted video autoplay
         // Try to play, and if it fails, the user can tap the video to start it
@@ -273,7 +287,6 @@ export function CallModal({
                   .then(() => {
                     addDebugLog("Remote video playing after user interaction");
                     setVideoAutoplayBlocked(false);
-                    videoElement.removeEventListener('click', playOnClick);
                   })
                   .catch((e) => addDebugLog(`Still failed to play: ${e}`, 'error'));
               };
@@ -282,8 +295,22 @@ export function CallModal({
             });
         }
       }
+    };
+
+    // Try to attach immediately
+    attachStream();
+    
+    // If not attached yet, poll every 200ms until both stream and element are available
+    if (!isAttached) {
+      intervalId = setInterval(attachStream, 200);
     }
-  }, [callStatus, callType, addDebugLog]);
+    
+    return () => {
+      if (intervalId) {
+        clearInterval(intervalId);
+      }
+    };
+  }, [callType, addDebugLog]);
 
   // Initialize media and peer connection
   useEffect(() => {
