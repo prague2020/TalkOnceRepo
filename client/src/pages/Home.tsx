@@ -332,8 +332,13 @@ export default function Home() {
               console.log("[Encrypt] Encrypting with recipient publicKey:", selectedConversation.otherUser.publicKey.substring(0, 20) + "...");
               encryptedContent = encryptionService.encryptForUser(content, selectedConversation.otherUser.publicKey);
               console.log("[Encrypt] encrypted content:", encryptedContent.substring(0, 30) + "...");
-            } catch (error) {
-              console.error("Encryption failed:", error);
+            } catch (error: any) {
+              console.error("Encryption failed:", error?.message || String(error) || "Unknown error");
+              toast({
+                title: "Encryption warning",
+                description: "Message sent without encryption. Regenerate your keys if this persists.",
+                variant: "destructive",
+              });
               // Fall back to unencrypted if encryption fails
             }
           }

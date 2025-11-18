@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ChevronLeft, ChevronRight, X, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -74,6 +74,7 @@ export function StoryViewerModal({ userId, onClose }: StoryViewerModalProps) {
         className="p-0 max-w-md h-[90vh] bg-black border-none"
         data-testid="story-viewer-modal"
       >
+        <DialogTitle className="sr-only">Viewing {currentStory.user.displayName}'s story</DialogTitle>
         <div className="relative h-full w-full flex flex-col">
           {/* Progress bars */}
           <div className="absolute top-0 left-0 right-0 z-10 flex gap-1 p-2">

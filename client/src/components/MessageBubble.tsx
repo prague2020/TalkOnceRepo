@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 import type { MessageWithSender } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
 import { useState, useMemo } from "react";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { encryptionService } from "@/lib/encryption";
 import { Lock } from "lucide-react";
 
@@ -72,6 +72,7 @@ export function MessageBubble({ message, isOwnMessage, recipientPublicKey }: Mes
             />
             <Dialog open={imageModalOpen} onOpenChange={setImageModalOpen}>
               <DialogContent className="max-w-4xl bg-black/90 border-none">
+                <DialogTitle className="sr-only">Image preview</DialogTitle>
                 <img
                   src={message.imageUrl}
                   alt="Full size image"
