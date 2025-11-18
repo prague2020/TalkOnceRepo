@@ -486,10 +486,11 @@ export function CallModal({
               console.log('[CallModal] Attaching remote stream to video element:', remoteVideoRef.current);
               remoteVideoRef.current.srcObject = remoteStreamRef.current;
               remoteVideoRef.current.play().catch((err) => {
-                addDebugLog(`Remote video autoplay blocked (${err.name}): ${err.message}`, 'error');
-                console.error('[CallModal] Remote video autoplay blocked:', err);
-                // Only show overlay on iOS/mobile (AbortError or NotAllowedError)
-                if (err.name === 'AbortError' || err.name === 'NotAllowedError') {
+                addDebugLog(`Remote video autoplay issue (${err.name}): ${err.message}`, 'error');
+                console.error('[CallModal] Remote video autoplay issue:', err);
+                // ONLY show overlay for NotAllowedError (iOS permission issue)
+                // AbortError = play interrupted by new load (not a permission issue)
+                if (err.name === 'NotAllowedError') {
                   setVideoAutoplayBlocked(true);
                 }
               });
