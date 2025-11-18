@@ -923,32 +923,30 @@ export function CallModal({
 
         {/* ALWAYS KEEP VIDEO ELEMENTS MOUNTED - never unmount during call */}
         <div className={`absolute inset-0 ${
-          callStatus === "connected" || callStatus === "reconnecting" ? "z-10" : "hidden"
+          (callStatus === "connected" || callStatus === "reconnecting") && callType === "video" ? "z-10" : "hidden"
         }`}>
-          {callType === "video" && (
-            <div className="w-full h-full relative bg-black rounded-lg overflow-hidden m-4">
-              {/* Remote video - full screen */}
+          <div className="w-full h-full relative bg-black rounded-lg overflow-hidden m-4">
+            {/* Remote video - full screen */}
+            <video
+              ref={remoteVideoRef}
+              autoPlay
+              playsInline
+              className="w-full h-full object-cover"
+              data-testid="remote-video"
+            />
+            
+            {/* Local video - picture-in-picture */}
+            <div className="absolute top-4 right-4 w-48 h-36 bg-gray-800 rounded-lg overflow-hidden border-2 border-white z-10">
               <video
-                ref={remoteVideoRef}
+                ref={localVideoRef}
                 autoPlay
                 playsInline
+                muted
                 className="w-full h-full object-cover"
-                data-testid="remote-video"
+                data-testid="local-video"
               />
-              
-              {/* Local video - picture-in-picture */}
-              <div className="absolute top-4 right-4 w-48 h-36 bg-gray-800 rounded-lg overflow-hidden border-2 border-white z-10">
-                <video
-                  ref={localVideoRef}
-                  autoPlay
-                  playsInline
-                  muted
-                  className="w-full h-full object-cover"
-                  data-testid="local-video"
-                />
-              </div>
             </div>
-          )}
+          </div>
         </div>
 
         <div className="flex-1 flex flex-col items-center justify-center gap-4 p-4 relative">
