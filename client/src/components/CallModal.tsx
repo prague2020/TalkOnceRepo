@@ -506,16 +506,27 @@ export function CallModal({
           }
         };
 
-        // Handle ICE candidates
+        // Handle ICE candidates with detailed network diagnostics
         peerConnection.onicecandidate = (event) => {
           if (event.candidate) {
             const candidateType = event.candidate.type || 'unknown';
             const protocol = event.candidate.protocol || '';
-            addDebugLog(`Sending ICE candidate: ${candidateType} (${protocol})`);
+            const address = event.candidate.address || 'unknown';
+            const port = event.candidate.port || 'unknown';
             
-            // Log if we got a relay candidate (TURN is working)
+            addDebugLog(`ICE candidate: type=${candidateType}, protocol=${protocol}, address=${address}:${port}`);
+            
+            // Detect TURN relay (good - works through firewalls)
             if (candidateType === 'relay') {
-              addDebugLog('✓ TURN relay candidate found - good for restricted networks');
+              addDebugLog('✅ TURN relay candidate - will work through strict firewalls/NAT');
+            }
+            // Detect STUN server reflexive (okay - works through basic NAT)
+            else if (candidateType === 'srflx') {
+              addDebugLog('✅ STUN server-reflexive candidate - NAT traversal working');
+            }
+            // Detect host candidate (limited - only works on same network)
+            else if (candidateType === 'host') {
+              addDebugLog(`⚠️ Host candidate only - may fail if firewall/NAT present`);
             }
             
             sendWebSocketMessage({
@@ -523,6 +534,9 @@ export function CallModal({
               recipientId: otherUser.id,
               candidate: event.candidate,
             });
+          } else {
+            // ICE gathering complete
+            addDebugLog('ICE candidate gathering complete');
           }
         };
 
@@ -567,14 +581,25 @@ export function CallModal({
           addDebugLog(`ICE connection state: ${peerConnection.iceConnectionState}`);
           
           if (peerConnection.iceConnectionState === 'connected' || peerConnection.iceConnectionState === 'completed') {
-            addDebugLog('ICE connection established successfully');
+            addDebugLog('✅ ICE connection established successfully');
+            
+            // Log which candidate pair won
+            peerConnection.getStats().then(stats => {
+              stats.forEach(report => {
+                if (report.type === 'candidate-pair' && report.state === 'succeeded') {
+                  addDebugLog(`Active connection: ${report.localCandidateId} ↔ ${report.remoteCandidateId}`);
+                }
+              });
+            });
+            
             // Clear disconnection timeout if ICE is connected
             if (disconnectionTimeoutRef.current) {
               clearTimeout(disconnectionTimeoutRef.current);
               disconnectionTimeoutRef.current = null;
             }
           } else if (peerConnection.iceConnectionState === 'failed') {
-            addDebugLog('ICE connection FAILED - attempting ICE restart', 'error');
+            addDebugLog('❌ ICE connection FAILED - likely firewall/NAT issue', 'error');
+            addDebugLog('TROUBLESHOOT: Check firewall, antivirus, or corporate network restrictions', 'error');
             setCallStatus('reconnecting');
             // Attempt ICE restart
             try {
@@ -622,6 +647,31 @@ export function CallModal({
 
         peerConnection.onicegatheringstatechange = () => {
           addDebugLog(`ICE gathering state: ${peerConnection.iceGatheringState}`);
+          
+          // When gathering completes, check what types we got
+          if (peerConnection.iceGatheringState === 'complete') {
+            peerConnection.getStats().then(stats => {
+              let hasRelay = false;
+              let hasSrflx = false;
+              let hasHost = false;
+              
+              stats.forEach(report => {
+                if (report.type === 'local-candidate') {
+                  if (report.candidateType === 'relay') hasRelay = true;
+                  if (report.candidateType === 'srflx') hasSrflx = true;
+                  if (report.candidateType === 'host') hasHost = true;
+                }
+              });
+              
+              if (hasRelay) {
+                addDebugLog('🟢 NETWORK: TURN relay available - should work on restricted networks');
+              } else if (hasSrflx) {
+                addDebugLog('🟡 NETWORK: STUN working but no TURN - may fail on strict firewalls');
+              } else if (hasHost) {
+                addDebugLog('🔴 NETWORK: Only host candidates - FIREWALL/ANTIVIRUS likely blocking STUN/TURN', 'error');
+              }
+            });
+          }
         };
 
         // Monitor connection quality
