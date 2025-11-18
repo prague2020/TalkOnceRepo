@@ -98,6 +98,7 @@ export interface IStorage {
   createErrorReport(report: InsertErrorReport): Promise<ErrorReport>;
   getAllErrorReports(): Promise<ErrorReport[]>;
   getErrorReport(id: string): Promise<ErrorReport | undefined>;
+  updateErrorReportStatus(id: string, status: string): Promise<ErrorReport | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1157,6 +1158,15 @@ export class DatabaseStorage implements IStorage {
       .from(errorReports)
       .where(eq(errorReports.id, id))
       .limit(1);
+    return result[0];
+  }
+
+  async updateErrorReportStatus(id: string, status: string): Promise<ErrorReport | undefined> {
+    const result = await db
+      .update(errorReports)
+      .set({ status })
+      .where(eq(errorReports.id, id))
+      .returning();
     return result[0];
   }
 }

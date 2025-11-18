@@ -1783,6 +1783,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.patch("/api/error-reports/:id/status", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { status } = req.body;
+
+      if (!status || !["open", "fixed"].includes(status)) {
+        return res.status(400).json({ error: "Invalid status. Must be 'open' or 'fixed'" });
+      }
+
+      const updatedReport = await storage.updateErrorReportStatus(id, status);
+
+      if (!updatedReport) {
+        return res.status(404).json({ error: "Error report not found" });
+      }
+
+      res.json(updatedReport);
+    } catch (error) {
+      console.error("Error updating error report status:", error);
+      res.status(500).json({ error: "Failed to update error report status" });
+    }
+  });
+
   // Cleanup job for expired stories and messages - runs every 5 minutes
   setInterval(async () => {
     try {

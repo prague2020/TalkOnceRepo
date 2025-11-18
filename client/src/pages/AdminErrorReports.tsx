@@ -1,13 +1,37 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, CheckCircle } from "lucide-react";
 import type { ErrorReport } from "@shared/schema";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 export default function AdminErrorReports() {
+  const { toast } = useToast();
   const { data: errorReports = [], isLoading } = useQuery<ErrorReport[]>({
     queryKey: ["/api/error-reports"],
+  });
+
+  const markAsFixedMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: string }) => {
+      return await apiRequest("PATCH", `/api/error-reports/${id}/status`, { status });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/error-reports"] });
+      toast({
+        title: "Status updated",
+        description: "Error report status has been updated successfully.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Failed to update status",
+        description: "Please try again later.",
+        variant: "destructive",
+      });
+    },
   });
 
   if (isLoading) {
@@ -32,6 +56,12 @@ export default function AdminErrorReports() {
         <Badge variant="secondary" className="text-lg px-4 py-2">
           {errorReports.length} Total Reports
         </Badge>
+        <Badge variant="destructive" className="text-lg px-4 py-2">
+          {errorReports.filter(r => r.status === "open").length} Open
+        </Badge>
+        <Badge variant="default" className="text-lg px-4 py-2">
+          {errorReports.filter(r => r.status === "fixed").length} Fixed
+        </Badge>
       </div>
 
       <div className="space-y-4">
@@ -52,6 +82,12 @@ export default function AdminErrorReports() {
                     <CardTitle className="text-lg flex items-center gap-2">
                       <AlertCircle className="h-5 w-5 text-destructive" />
                       Error Report
+                      <Badge 
+                        variant={report.status === "fixed" ? "default" : "destructive"}
+                        className="ml-2"
+                      >
+                        {report.status === "fixed" ? "Fixed" : "Open"}
+                      </Badge>
                     </CardTitle>
                     <CardDescription className="mt-2">
                       <div className="grid grid-cols-2 gap-4 mt-2">
@@ -86,6 +122,30 @@ export default function AdminErrorReports() {
                         )}
                       </div>
                     </CardDescription>
+                  </div>
+                  <div className="ml-4">
+                    {report.status === "open" ? (
+                      <Button
+                        size="sm"
+                        onClick={() => markAsFixedMutation.mutate({ id: report.id, status: "fixed" })}
+                        disabled={markAsFixedMutation.isPending}
+                        data-testid={`button-mark-fixed-${report.id}`}
+                      >
+                        <CheckCircle className="h-4 w-4 mr-2" />
+                        Mark as Fixed
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => markAsFixedMutation.mutate({ id: report.id, status: "open" })}
+                        disabled={markAsFixedMutation.isPending}
+                        data-testid={`button-reopen-${report.id}`}
+                      >
+                        <AlertCircle className="h-4 w-4 mr-2" />
+                        Reopen
+                      </Button>
+                    )}
                   </div>
                 </div>
               </CardHeader>

@@ -199,7 +199,8 @@ export const errorReports = pgTable("error_reports", {
   deviceType: text("device_type"),
   browserName: text("browser_name"),
   browserVersion: text("browser_version"),
-  createdAt: timestamp("created_at").defaultNow(),
+  status: text("status").notNull().default("open"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 export const insertUserSchema = createInsertSchema(users).omit({
