@@ -921,143 +921,133 @@ export function CallModal({
           </DialogTitle>
         </DialogHeader>
 
+        {/* KEEP VIDEO ELEMENTS MOUNTED - positioned based on callStatus */}
+        {callType === "video" && (
+          <>
+            <video
+              ref={localVideoRef}
+              autoPlay
+              playsInline
+              muted
+              className={
+                callStatus === "connected" || callStatus === "reconnecting"
+                  ? "absolute top-24 right-8 w-48 h-36 bg-gray-800 rounded-lg border-2 border-white object-cover z-10"
+                  : "hidden"
+              }
+              data-testid="local-video"
+            />
+            <video
+              ref={remoteVideoRef}
+              autoPlay
+              playsInline
+              className={
+                callStatus === "connected" || callStatus === "reconnecting"
+                  ? "absolute inset-4 w-auto h-auto object-cover rounded-lg"
+                  : "hidden"
+              }
+              data-testid="remote-video"
+            />
+          </>
+        )}
+
         <div className="flex-1 flex flex-col items-center justify-center gap-4 p-4">
-          {callStatus === "calling" && (
-            <div className="w-full h-full flex flex-col items-center justify-center">
-              <div className="text-center mb-4">
-                <UserAvatar
-                  displayName={otherUser.displayName}
-                  avatarColor={otherUser.avatarColor}
+          {/* Calling state */}
+          <div className={`w-full h-full flex flex-col items-center justify-center ${
+            callStatus === "calling" ? "" : "hidden"
+          }`}>
+            <div className="text-center mb-4">
+              <UserAvatar
+                displayName={otherUser.displayName}
+                avatarColor={otherUser.avatarColor}
+                size="lg"
+                isOnline={true}
+              />
+              <p className="mt-4 text-lg">Calling {otherUser.displayName}...</p>
+              <Button
+                size="lg"
+                variant="destructive"
+                onClick={handleEndCall}
+                className="mt-6"
+                data-testid="button-cancel-call"
+              >
+                <PhoneOff className="h-5 w-5 mr-2" />
+                Cancel
+              </Button>
+            </div>
+          </div>
+
+          {/* Ringing state */}
+          <div className={`w-full h-full flex flex-col items-center justify-center ${
+            callStatus === "ringing" ? "" : "hidden"
+          }`}>
+            <div className="text-center mb-4">
+              <UserAvatar
+                displayName={otherUser.displayName}
+                avatarColor={otherUser.avatarColor}
+                size="lg"
+                isOnline={true}
+              />
+              <p className="mt-4 text-lg">{otherUser.displayName} is calling...</p>
+              <div className="flex gap-4 mt-6">
+                <Button
                   size="lg"
-                  isOnline={true}
-                />
-                <p className="mt-4 text-lg">Calling {otherUser.displayName}...</p>
+                  variant="default"
+                  onClick={handleAcceptCall}
+                  data-testid="button-accept-call"
+                >
+                  <Phone className="h-5 w-5 mr-2" />
+                  Accept
+                </Button>
                 <Button
                   size="lg"
                   variant="destructive"
-                  onClick={handleEndCall}
-                  className="mt-6"
-                  data-testid="button-cancel-call"
+                  onClick={handleRejectCall}
+                  data-testid="button-decline-call"
                 >
                   <PhoneOff className="h-5 w-5 mr-2" />
-                  Cancel
+                  Decline
                 </Button>
               </div>
-              
-              {callType === "video" && (
-                <div className="w-64 h-48 bg-gray-800 rounded-lg overflow-hidden border-2 border-white mt-4">
-                  <video
-                    ref={localVideoRef}
-                    autoPlay
-                    playsInline
-                    muted
-                    className="w-full h-full object-cover"
-                    data-testid="local-video-preview"
-                  />
-                </div>
-              )}
             </div>
-          )}
+          </div>
 
-          {callStatus === "ringing" && (
-            <div className="w-full h-full flex flex-col items-center justify-center">
-              <div className="text-center mb-4">
-                <UserAvatar
-                  displayName={otherUser.displayName}
-                  avatarColor={otherUser.avatarColor}
-                  size="lg"
-                  isOnline={true}
-                />
-                <p className="mt-4 text-lg">{otherUser.displayName} is calling...</p>
-                <div className="flex gap-4 mt-6">
-                  <Button
-                    size="lg"
-                    variant="default"
-                    onClick={handleAcceptCall}
-                    data-testid="button-accept-call"
-                  >
-                    <Phone className="h-5 w-5 mr-2" />
-                    Accept
-                  </Button>
-                  <Button
-                    size="lg"
-                    variant="destructive"
-                    onClick={handleRejectCall}
-                    data-testid="button-decline-call"
-                  >
-                    <PhoneOff className="h-5 w-5 mr-2" />
-                    Decline
-                  </Button>
-                </div>
-              </div>
-              
-              {callType === "video" && (
-                <div className="w-64 h-48 bg-gray-800 rounded-lg overflow-hidden border-2 border-white mt-4">
-                  <video
-                    ref={localVideoRef}
-                    autoPlay
-                    playsInline
-                    muted
-                    className="w-full h-full object-cover"
-                    data-testid="local-video-preview"
-                  />
-                </div>
-              )}
-            </div>
-          )}
-
-          {(callStatus === "connected" || callStatus === "reconnecting") && (
-            <div className="w-full h-full flex flex-col">
-              {callType === "video" ? (
-                <div className="flex-1 relative bg-black rounded-lg overflow-hidden">
-                  <video
-                    ref={remoteVideoRef}
-                    autoPlay
-                    playsInline
-                    className="w-full h-full object-cover"
-                    data-testid="remote-video"
-                  />
+          {/* Connected state - Video overlays and controls */}
+          <div className={`w-full h-full flex flex-col ${
+            callStatus === "connected" || callStatus === "reconnecting" ? "" : "hidden"
+          }`}>
+            {callType === "video" ? (
+              <div className="flex-1 relative bg-black rounded-lg overflow-hidden">
+                {/* Videos are positioned absolutely via className above */}
                   
-                  {callStatus === "reconnecting" && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/50">
-                      <div className="text-center text-white">
-                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto mb-3"></div>
-                        <p className="text-lg font-semibold">Reconnecting...</p>
-                        <p className="text-sm text-gray-300 mt-1">Attempting to restore connection</p>
-                      </div>
+                {callStatus === "reconnecting" && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/50 z-20">
+                    <div className="text-center text-white">
+                      <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto mb-3"></div>
+                      <p className="text-lg font-semibold">Reconnecting...</p>
+                      <p className="text-sm text-gray-300 mt-1">Attempting to restore connection</p>
                     </div>
-                  )}
-                  
-                  {videoAutoplayBlocked && callStatus === "connected" && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/70 cursor-pointer"
-                         onClick={() => {
-                           if (remoteVideoRef.current) {
-                             remoteVideoRef.current.play()
-                               .then(() => setVideoAutoplayBlocked(false))
-                               .catch((e) => console.error("Failed to play:", e));
-                           }
-                         }}>
-                      <div className="text-center text-white">
-                        <div className="bg-white/20 rounded-full p-6 mb-4 mx-auto w-24 h-24 flex items-center justify-center">
-                          <Video className="h-12 w-12" />
-                        </div>
-                        <p className="text-lg font-semibold">Tap to start video</p>
-                        <p className="text-sm text-gray-300 mt-1">iOS requires interaction to play video</p>
-                      </div>
-                    </div>
-                  )}
-                  
-                  <div className="absolute top-4 right-4 w-48 h-36 bg-gray-800 rounded-lg overflow-hidden border-2 border-white">
-                    <video
-                      ref={localVideoRef}
-                      autoPlay
-                      playsInline
-                      muted
-                      className="w-full h-full object-cover"
-                      data-testid="local-video"
-                    />
                   </div>
-                </div>
+                )}
+                
+                {videoAutoplayBlocked && callStatus === "connected" && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/70 cursor-pointer z-20"
+                       onClick={() => {
+                         if (remoteVideoRef.current) {
+                           remoteVideoRef.current.play()
+                             .then(() => setVideoAutoplayBlocked(false))
+                             .catch((e) => console.error("Failed to play:", e));
+                         }
+                       }}>
+                    <div className="text-center text-white">
+                      <div className="bg-white/20 rounded-full p-6 mb-4 mx-auto w-24 h-24 flex items-center justify-center">
+                        <Video className="h-12 w-12" />
+                      </div>
+                      <p className="text-lg font-semibold">Tap to start video</p>
+                      <p className="text-sm text-gray-300 mt-1">iOS requires interaction to play video</p>
+                    </div>
+                  </div>
+                )}
+              </div>
               ) : (
                 <div className="flex-1 flex items-center justify-center relative">
                   <UserAvatar
@@ -1110,7 +1100,7 @@ export function CallModal({
                 </Button>
               </div>
             </div>
-          )}
+          </div>
         </div>
 
         {/* Debug Panel */}
