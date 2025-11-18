@@ -308,22 +308,56 @@ export function CallModal({
 
     const initializeMedia = async () => {
       try {
-        // Get user media with iOS-friendly constraints
-        const constraints = {
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-          video: callType === "video" ? {
-            facingMode: "user",
-            width: { ideal: 640, max: 1280 },
-            height: { ideal: 480, max: 720 },
-            frameRate: { ideal: 24, max: 30 }
-          } : false,
-        };
-
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        // Get user media - try video+audio first, fall back to audio-only if no camera
+        let stream: MediaStream;
+        
+        if (callType === "video") {
+          try {
+            addDebugLog("Attempting to get audio + video");
+            stream = await navigator.mediaDevices.getUserMedia({
+              audio: {
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true,
+              },
+              video: {
+                facingMode: "user",
+                width: { ideal: 640, max: 1280 },
+                height: { ideal: 480, max: 720 },
+                frameRate: { ideal: 24, max: 30 }
+              },
+            });
+            addDebugLog(`✓ Got stream with ${stream.getVideoTracks().length} video, ${stream.getAudioTracks().length} audio tracks`);
+          } catch (videoError) {
+            // Device doesn't have camera - fall back to audio only
+            addDebugLog(`Camera not available: ${videoError}`, 'error');
+            stream = await navigator.mediaDevices.getUserMedia({
+              audio: {
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true,
+              },
+              video: false,
+            });
+            addDebugLog(`✓ Using audio-only (${stream.getAudioTracks().length} audio tracks)`);
+            toast({
+              title: "No Camera Found",
+              description: "Your camera is not available. Continuing with audio only.",
+              variant: "destructive",
+            });
+          }
+        } else {
+          addDebugLog("Getting audio-only for voice call");
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+            video: false,
+          });
+          addDebugLog(`✓ Got audio-only stream (${stream.getAudioTracks().length} audio tracks)`);
+        }
         
         // Check if all tracks are actually live and usable
         const tracks = stream.getTracks();
