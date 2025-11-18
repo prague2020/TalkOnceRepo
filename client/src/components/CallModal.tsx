@@ -921,36 +921,37 @@ export function CallModal({
           </DialogTitle>
         </DialogHeader>
 
-        {/* KEEP VIDEO ELEMENTS MOUNTED - positioned based on callStatus */}
-        {callType === "video" && (
-          <>
-            <video
-              ref={localVideoRef}
-              autoPlay
-              playsInline
-              muted
-              className={
-                callStatus === "connected" || callStatus === "reconnecting"
-                  ? "absolute top-24 right-8 w-48 h-36 bg-gray-800 rounded-lg border-2 border-white object-cover z-10"
-                  : "hidden"
-              }
-              data-testid="local-video"
-            />
-            <video
-              ref={remoteVideoRef}
-              autoPlay
-              playsInline
-              className={
-                callStatus === "connected" || callStatus === "reconnecting"
-                  ? "absolute inset-4 w-auto h-auto object-cover rounded-lg"
-                  : "hidden"
-              }
-              data-testid="remote-video"
-            />
-          </>
-        )}
+        {/* ALWAYS KEEP VIDEO ELEMENTS MOUNTED - never unmount during call */}
+        <div className={`absolute inset-0 ${
+          callStatus === "connected" || callStatus === "reconnecting" ? "z-10" : "hidden"
+        }`}>
+          {callType === "video" && (
+            <div className="w-full h-full relative bg-black rounded-lg overflow-hidden m-4">
+              {/* Remote video - full screen */}
+              <video
+                ref={remoteVideoRef}
+                autoPlay
+                playsInline
+                className="w-full h-full object-cover"
+                data-testid="remote-video"
+              />
+              
+              {/* Local video - picture-in-picture */}
+              <div className="absolute top-4 right-4 w-48 h-36 bg-gray-800 rounded-lg overflow-hidden border-2 border-white z-10">
+                <video
+                  ref={localVideoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className="w-full h-full object-cover"
+                  data-testid="local-video"
+                />
+              </div>
+            </div>
+          )}
+        </div>
 
-        <div className="flex-1 flex flex-col items-center justify-center gap-4 p-4">
+        <div className="flex-1 flex flex-col items-center justify-center gap-4 p-4 relative">
           {/* Calling state */}
           <div className={`w-full h-full flex flex-col items-center justify-center ${
             callStatus === "calling" ? "" : "hidden"
@@ -1011,14 +1012,13 @@ export function CallModal({
             </div>
           </div>
 
-          {/* Connected state - Video overlays and controls */}
+          {/* Connected state - Overlays and controls (videos are positioned absolutely above) */}
           <div className={`w-full h-full flex flex-col ${
             callStatus === "connected" || callStatus === "reconnecting" ? "" : "hidden"
           }`}>
             {callType === "video" ? (
-              <div className="flex-1 relative bg-black rounded-lg overflow-hidden">
-                {/* Videos are positioned absolutely via className above */}
-                  
+              <div className="flex-1 relative">
+                {/* Video overlays */}
                 {callStatus === "reconnecting" && (
                   <div className="absolute inset-0 flex items-center justify-center bg-black/50 z-20">
                     <div className="text-center text-white">
