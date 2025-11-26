@@ -18,7 +18,8 @@ import { GroupAdminPanel } from "@/components/GroupAdminPanel";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Shield } from "lucide-react";
+import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Shield, Settings } from "lucide-react";
+import { NetworkSettings } from "@/components/NetworkSettings";
 import { getOrCreateAnonymousUser, clearAnonymousUser } from "@/lib/anonymousUser";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ConversationWithUser, MessageWithSender, User } from "@shared/schema";
@@ -67,6 +68,7 @@ export default function Home() {
   const [isNftMarketplaceOpen, setIsNftMarketplaceOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isGroupAdminPanelOpen, setIsGroupAdminPanelOpen] = useState(false);
+  const [isNetworkSettingsOpen, setIsNetworkSettingsOpen] = useState(false);
   const [livestreamState, setLivestreamState] = useState<{
     open: boolean;
     groupId: string | null;
@@ -434,6 +436,15 @@ export default function Home() {
           >
             <Wallet className="h-4 w-4" />
           </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setIsNetworkSettingsOpen(true)}
+            data-testid="button-network-settings"
+            title="Network Settings"
+          >
+            <Settings className="h-4 w-4" />
+          </Button>
           {currentUser.isAnonymous ? (
             <Button variant="ghost" size="icon" onClick={() => setIsAuthModalOpen(true)} data-testid="button-switch-auth">
               <UserIcon className="h-4 w-4" />
@@ -748,6 +759,11 @@ export default function Home() {
       <div className="fixed bottom-4 left-4 z-50">
         <ReportBugButton />
       </div>
+
+      <NetworkSettings
+        open={isNetworkSettingsOpen}
+        onOpenChange={setIsNetworkSettingsOpen}
+      />
     </div>
   );
 }

@@ -401,6 +401,10 @@ export function CallModal({
           });
         }
 
+        // Check if force relay mode is enabled (for testing TURN servers)
+        const forceRelayMode = localStorage.getItem("forceRelayMode") === "true";
+        addDebugLog(`Force relay mode: ${forceRelayMode ? 'ENABLED' : 'disabled'}`);
+        
         // Initialize WebRTC peer connection with mobile-friendly configuration
         const configuration: RTCConfiguration = {
           iceServers: [
@@ -446,6 +450,8 @@ export function CallModal({
           iceCandidatePoolSize: 10,
           bundlePolicy: "max-bundle", // Better for mobile - reduces ports needed
           rtcpMuxPolicy: "require", // Required for iOS compatibility
+          // Force relay-only mode when testing TURN servers
+          iceTransportPolicy: forceRelayMode ? "relay" : "all",
         };
 
         const peerConnection = new RTCPeerConnection(configuration);
