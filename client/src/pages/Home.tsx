@@ -397,6 +397,29 @@ export default function Home() {
     }
   };
 
+  // Handle starting a call - check if user is online first
+  const handleStartCall = (callType: "voice" | "video", otherUser: { id: string; displayName: string; avatarColor: string; isOnline?: boolean }) => {
+    if (!otherUser.isOnline) {
+      toast({
+        title: "User Offline",
+        description: `${otherUser.displayName} is not online. They need to be online to receive calls.`,
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    setCallState({
+      open: true,
+      type: callType,
+      otherUser: {
+        id: otherUser.id,
+        displayName: otherUser.displayName,
+        avatarColor: otherUser.avatarColor,
+      },
+      isOutgoing: true,
+    });
+  };
+
   if (!currentUser) {
     return (
       <div className="h-screen flex items-center justify-center">
@@ -602,15 +625,11 @@ export default function Home() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      onClick={() => setCallState({
-                        open: true,
-                        type: "voice",
-                        otherUser: {
-                          id: selectedConversation.otherUser!.id,
-                          displayName: selectedConversation.otherUser!.displayName,
-                          avatarColor: selectedConversation.otherUser!.avatarColor,
-                        },
-                        isOutgoing: true,
+                      onClick={() => handleStartCall("voice", {
+                        id: selectedConversation.otherUser!.id,
+                        displayName: selectedConversation.otherUser!.displayName,
+                        avatarColor: selectedConversation.otherUser!.avatarColor,
+                        isOnline: selectedConversation.otherUser!.isOnline ?? false,
                       })}
                       data-testid="button-voice-call"
                     >
@@ -619,15 +638,11 @@ export default function Home() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      onClick={() => setCallState({
-                        open: true,
-                        type: "video",
-                        otherUser: {
-                          id: selectedConversation.otherUser!.id,
-                          displayName: selectedConversation.otherUser!.displayName,
-                          avatarColor: selectedConversation.otherUser!.avatarColor,
-                        },
-                        isOutgoing: true,
+                      onClick={() => handleStartCall("video", {
+                        id: selectedConversation.otherUser!.id,
+                        displayName: selectedConversation.otherUser!.displayName,
+                        avatarColor: selectedConversation.otherUser!.avatarColor,
+                        isOnline: selectedConversation.otherUser!.isOnline ?? false,
                       })}
                       data-testid="button-video-call"
                     >
