@@ -412,30 +412,64 @@ export function CallModal({
           { urls: "stun:stun.cloudflare.com:3478" },
         ];
         
+        addDebugLog("━━━ TURN SERVER SETUP ━━━");
         try {
-          addDebugLog("Fetching TURN credentials from server...");
+          addDebugLog("Step 1: Fetching TURN credentials from Metered.ca...");
+          const turnStartTime = Date.now();
           const turnResponse = await fetch("/api/turn-credentials");
+          const turnLatency = Date.now() - turnStartTime;
+          
           if (turnResponse.ok) {
             const turnData = await turnResponse.json();
+            addDebugLog(`Step 2: API responded in ${turnLatency}ms ✓`);
+            
             if (turnData.iceServers && Array.isArray(turnData.iceServers)) {
               iceServers = turnData.iceServers;
-              addDebugLog(`Got ${iceServers.length} ICE servers from Metered.ca`);
-              // Log server types for debugging
-              iceServers.forEach((server, i) => {
+              
+              // Count server types
+              let stunCount = 0;
+              let turnCount = 0;
+              let turnsCount = 0;
+              
+              iceServers.forEach((server) => {
                 const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
                 urls.forEach(url => {
-                  if (url.startsWith('turn:') || url.startsWith('turns:')) {
-                    addDebugLog(`  TURN server ${i}: ${url}`);
-                  }
+                  if (url.startsWith('stun:')) stunCount++;
+                  else if (url.startsWith('turns:')) turnsCount++;
+                  else if (url.startsWith('turn:')) turnCount++;
                 });
               });
+              
+              addDebugLog(`Step 3: Received ${iceServers.length} servers: ${stunCount} STUN, ${turnCount} TURN, ${turnsCount} TURNS ✓`);
+              
+              // Log each server for debugging
+              iceServers.forEach((server, i) => {
+                const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
+                const hasAuth = server.username ? '(authenticated)' : '(no auth)';
+                urls.forEach(url => {
+                  const serverType = url.startsWith('stun:') ? '📡 STUN' : 
+                                    url.startsWith('turns:') ? '🔒 TURNS' : '📶 TURN';
+                  addDebugLog(`   ${serverType}: ${url} ${hasAuth}`);
+                });
+              });
+              
+              addDebugLog("Step 4: TURN credentials configured ✓");
+            } else {
+              addDebugLog(`❌ Step 2 FAILED: Invalid response format`, 'error');
+              addDebugLog(`   Response: ${JSON.stringify(turnData)}`, 'error');
             }
           } else {
-            addDebugLog(`Failed to fetch TURN credentials: ${turnResponse.status}`, 'error');
+            addDebugLog(`❌ Step 1 FAILED: API returned ${turnResponse.status}`, 'error');
+            const errorText = await turnResponse.text();
+            addDebugLog(`   Error: ${errorText}`, 'error');
+            addDebugLog("   Falling back to STUN-only (will fail on restrictive networks)", 'error');
           }
         } catch (error) {
-          addDebugLog(`Error fetching TURN credentials: ${error}`, 'error');
+          addDebugLog(`❌ Step 1 FAILED: Network error fetching TURN credentials`, 'error');
+          addDebugLog(`   Error: ${error}`, 'error');
+          addDebugLog("   Falling back to STUN-only (will fail on restrictive networks)", 'error');
         }
+        addDebugLog("━━━━━━━━━━━━━━━━━━━━━━━━");
         
         // Initialize WebRTC peer connection with Metered.ca TURN servers
         const configuration: RTCConfiguration = {
@@ -596,19 +630,55 @@ export function CallModal({
           }
         };
 
+        // Track signaling state for debugging
+        peerConnection.onsignalingstatechange = () => {
+          const state = peerConnection.signalingState;
+          const stateEmoji = state === 'stable' ? '✓' : state === 'closed' ? '✗' : '⋯';
+          addDebugLog(`Signaling state: ${state} ${stateEmoji}`);
+        };
+
         peerConnection.oniceconnectionstatechange = async () => {
           addDebugLog(`ICE connection state: ${peerConnection.iceConnectionState}`);
           
           if (peerConnection.iceConnectionState === 'connected' || peerConnection.iceConnectionState === 'completed') {
-            addDebugLog('✅ ICE connection established successfully');
+            addDebugLog('━━━ CONNECTION ESTABLISHED ━━━');
+            addDebugLog('✅ ICE connection successful!');
             
-            // Log which candidate pair won
+            // Log which candidate pair won and the connection type
             peerConnection.getStats().then(stats => {
+              let localType = '';
+              let remoteType = '';
+              let localAddress = '';
+              let remoteAddress = '';
+              let protocol = '';
+              
               stats.forEach(report => {
                 if (report.type === 'candidate-pair' && report.state === 'succeeded') {
-                  addDebugLog(`Active connection: ${report.localCandidateId} ↔ ${report.remoteCandidateId}`);
+                  // Find the actual candidate details
+                  stats.forEach(candidateReport => {
+                    if (candidateReport.id === report.localCandidateId) {
+                      localType = candidateReport.candidateType || 'unknown';
+                      localAddress = `${candidateReport.address}:${candidateReport.port}`;
+                      protocol = candidateReport.protocol || '';
+                    }
+                    if (candidateReport.id === report.remoteCandidateId) {
+                      remoteType = candidateReport.candidateType || 'unknown';
+                      remoteAddress = `${candidateReport.address}:${candidateReport.port}`;
+                    }
+                  });
                 }
               });
+              
+              if (localType) {
+                const connectionMethod = localType === 'relay' ? '📶 TURN Relay' :
+                                        localType === 'srflx' ? '📡 STUN (NAT traversal)' :
+                                        localType === 'host' ? '🏠 Direct (same network)' : localType;
+                addDebugLog(`Connection method: ${connectionMethod}`);
+                addDebugLog(`   Local: ${localType} @ ${localAddress}`);
+                addDebugLog(`   Remote: ${remoteType} @ ${remoteAddress}`);
+                addDebugLog(`   Protocol: ${protocol.toUpperCase()}`);
+              }
+              addDebugLog("━━━━━━━━━━━━━━━━━━━━━━━━");
             });
             
             // Clear disconnection timeout if ICE is connected
@@ -665,40 +735,66 @@ export function CallModal({
         };
 
         peerConnection.onicegatheringstatechange = () => {
-          addDebugLog(`ICE gathering state: ${peerConnection.iceGatheringState}`);
+          const gatherState = peerConnection.iceGatheringState;
           
-          // When gathering completes, check what types we got
-          if (peerConnection.iceGatheringState === 'complete') {
+          if (gatherState === 'new') {
+            addDebugLog("━━━ ICE CANDIDATE GATHERING ━━━");
+            addDebugLog("ICE gathering: Starting...");
+          } else if (gatherState === 'gathering') {
+            addDebugLog("ICE gathering: In progress, testing TURN servers...");
+          } else if (gatherState === 'complete') {
+            addDebugLog("ICE gathering: Complete!");
+            
+            // When gathering completes, summarize what types we got
             peerConnection.getStats().then(stats => {
               let hasRelay = false;
               let hasSrflx = false;
               let hasHost = false;
               let relayCandidates: string[] = [];
               let srflxCandidates: string[] = [];
+              let hostCandidates: string[] = [];
               
               stats.forEach(report => {
                 if (report.type === 'local-candidate') {
                   if (report.candidateType === 'relay') {
                     hasRelay = true;
-                    relayCandidates.push(`${report.address}:${report.port} (${report.protocol})`);
+                    relayCandidates.push(`${report.address}:${report.port} via ${report.relayProtocol || report.protocol}`);
                   }
                   if (report.candidateType === 'srflx') {
                     hasSrflx = true;
                     srflxCandidates.push(`${report.address}:${report.port}`);
                   }
-                  if (report.candidateType === 'host') hasHost = true;
+                  if (report.candidateType === 'host') {
+                    hasHost = true;
+                    hostCandidates.push(`${report.address}:${report.port}`);
+                  }
                 }
               });
               
+              addDebugLog("━━━ NETWORK SUMMARY ━━━");
+              addDebugLog(`Host candidates: ${hostCandidates.length} (local network only)`);
+              addDebugLog(`STUN candidates: ${srflxCandidates.length} (NAT traversal)`);
+              addDebugLog(`TURN candidates: ${relayCandidates.length} (relay through firewall)`);
+              
               if (hasRelay) {
-                addDebugLog(`🟢 NETWORK: TURN relay available (${relayCandidates.length} candidates) - should work through firewalls`);
-                relayCandidates.forEach(c => addDebugLog(`  ↳ Relay: ${c}`));
+                addDebugLog(`✅ SUCCESS: TURN relay available - calls will work through firewalls`);
+                relayCandidates.forEach(c => addDebugLog(`   📶 Relay: ${c}`));
               } else if (hasSrflx) {
-                addDebugLog(`🟡 WARNING: STUN working (${srflxCandidates.length}) but NO TURN relay - will FAIL on strict networks`);
-                addDebugLog('TROUBLESHOOT: All TURN servers failed - check firewall/antivirus or use your own TURN server');
+                addDebugLog(`⚠️  WARNING: STUN working but NO TURN relay`, 'error');
+                addDebugLog(`   Calls may FAIL on restrictive networks`, 'error');
+                addDebugLog(`   Possible causes:`, 'error');
+                addDebugLog(`   - TURN server credentials invalid`, 'error');
+                addDebugLog(`   - Firewall blocking TURN ports (80, 443, 3478)`, 'error');
+                addDebugLog(`   - Corporate network blocking relay traffic`, 'error');
               } else if (hasHost) {
-                addDebugLog('🔴 CRITICAL: Only local candidates - FIREWALL blocking all STUN/TURN traffic', 'error');
+                addDebugLog('❌ CRITICAL: Only local candidates found!', 'error');
+                addDebugLog('   ALL STUN/TURN servers are being blocked', 'error');
+                addDebugLog('   Check: VPN, firewall, antivirus, or corporate network', 'error');
+              } else {
+                addDebugLog('❌ CRITICAL: No candidates found at all!', 'error');
+                addDebugLog('   WebRTC may be disabled or blocked', 'error');
               }
+              addDebugLog("━━━━━━━━━━━━━━━━━━━━━━━━");
             });
           }
         };
