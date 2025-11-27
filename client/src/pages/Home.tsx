@@ -89,6 +89,10 @@ export default function Home() {
     
     if (message.type === "incoming_call") {
       // Incoming call from another user
+      console.log("🔵 [TURN-DEBUG] Received incoming_call via WebSocket");
+      console.log("🔵 [TURN-DEBUG] Caller:", message.callerName, "Type:", message.callType);
+      console.log("🔵 [TURN-DEBUG] Offer received:", message.offer ? `${message.offer.sdp?.length || 0} bytes` : "NO OFFER!");
+      
       setCallState({
         open: true,
         type: message.callType,
@@ -107,11 +111,16 @@ export default function Home() {
       });
     } else if (message.type === "call_answered") {
       // Other user answered our call
+      console.log("🔵 [TURN-DEBUG] Received call_answered via WebSocket");
       if (window.handleCallAnswered) {
+        console.log("🔵 [TURN-DEBUG] Forwarding answer to CallModal");
         window.handleCallAnswered(message.answer);
+      } else {
+        console.error("🔴 [TURN-ERROR] handleCallAnswered not registered!");
       }
     } else if (message.type === "call_rejected") {
       // Other user rejected our call
+      console.log("🔵 [TURN-DEBUG] Call was rejected by other user");
       setCallState({ open: false, type: null, otherUser: null, isOutgoing: true });
       toast({
         title: "Call Declined",
@@ -120,8 +129,11 @@ export default function Home() {
       });
     } else if (message.type === "ice_candidate") {
       // ICE candidate from remote peer
+      console.log("🔵 [TURN-DEBUG] Received ICE candidate via WebSocket");
       if (window.handleIceCandidate) {
         window.handleIceCandidate(message.candidate);
+      } else {
+        console.warn("🟡 [TURN-WARN] handleIceCandidate not registered yet, candidate may be lost");
       }
     } else if (message.type === "call_ended") {
       // Other user ended the call

@@ -846,13 +846,17 @@ export function CallModal({
 
         // If outgoing call, create and send offer
         if (isOutgoing) {
-          addDebugLog("Creating offer...");
+          addDebugLog("━━━ SIGNALING: OUTGOING CALL ━━━");
+          addDebugLog("Step 1: Creating SDP offer...");
           const offer = await peerConnection.createOffer();
+          addDebugLog(`Step 2: Offer created (${offer.sdp?.length || 0} bytes)`);
+          
           await peerConnection.setLocalDescription(offer);
+          addDebugLog("Step 3: Local description set ✓");
           console.log('[CallModal] Created offer:', offer);
           console.log('[CallModal] Local description set:', peerConnection.localDescription);
           
-          addDebugLog("Sending offer to recipient");
+          addDebugLog(`Step 4: Sending offer to ${otherUserRef.current.displayName} (${otherUserRef.current.id})`);
           sendWebSocketMessageRef.current({
             type: "call_offer",
             recipientId: otherUserRef.current.id,
@@ -861,6 +865,14 @@ export function CallModal({
             callType,
             offer,
           });
+          addDebugLog("Step 5: Offer sent via WebSocket ✓");
+          addDebugLog("Waiting for answer from recipient...");
+          addDebugLog("━━━━━━━━━━━━━━━━━━━━━━━━");
+        } else {
+          addDebugLog("━━━ SIGNALING: INCOMING CALL ━━━");
+          addDebugLog(`Received call from ${otherUserRef.current.displayName}`);
+          addDebugLog("Waiting for user to accept/decline...");
+          addDebugLog("━━━━━━━━━━━━━━━━━━━━━━━━");
         }
         // For incoming call, just initialize media and wait for user to accept
 
@@ -931,48 +943,60 @@ export function CallModal({
 
   // Handle accepting incoming call
   const handleAcceptCall = useCallback(async () => {
-    if (!peerConnectionRef.current || !incomingOffer) return;
+    if (!peerConnectionRef.current || !incomingOffer) {
+      addDebugLog("❌ Cannot accept: No peer connection or offer", 'error');
+      return;
+    }
 
     try {
-      addDebugLog("Accepting call - setting remote description");
+      addDebugLog("━━━ SIGNALING: ACCEPTING CALL ━━━");
+      addDebugLog(`Step 1: Setting remote description (offer: ${incomingOffer.sdp?.length || 0} bytes)`);
       console.log('[CallModal] Incoming offer:', incomingOffer);
       await peerConnectionRef.current.setRemoteDescription(new RTCSessionDescription(incomingOffer));
+      addDebugLog("Step 2: Remote description set ✓");
       console.log('[CallModal] Remote description set:', peerConnectionRef.current.remoteDescription);
       
       // Process any queued ICE candidates
-      addDebugLog(`Processing ${iceCandidateQueueRef.current.length} queued ICE candidates`);
+      const queuedCount = iceCandidateQueueRef.current.length;
+      addDebugLog(`Step 3: Processing ${queuedCount} queued ICE candidates`);
       while (iceCandidateQueueRef.current.length > 0) {
         const candidate = iceCandidateQueueRef.current.shift();
         if (candidate) {
           await peerConnectionRef.current.addIceCandidate(candidate);
         }
       }
+      if (queuedCount > 0) addDebugLog(`Step 3: Added ${queuedCount} candidates ✓`);
       
-      addDebugLog("Creating answer...");
+      addDebugLog("Step 4: Creating SDP answer...");
       // Create answer with options to handle asymmetric media (caller has video, we might not)
       const answerOptions: RTCAnswerOptions = {
         offerToReceiveAudio: true,
         offerToReceiveVideo: callType === "video", // We can receive video even if we can't send it
       };
       const answer = await peerConnectionRef.current.createAnswer(answerOptions);
+      addDebugLog(`Step 5: Answer created (${answer.sdp?.length || 0} bytes)`);
+      
       await peerConnectionRef.current.setLocalDescription(answer);
+      addDebugLog("Step 6: Local description set ✓");
       console.log('[CallModal] Created answer:', answer);
       console.log('[CallModal] Local description set:', peerConnectionRef.current.localDescription);
-      addDebugLog(`Answer created with ${localStreamRef.current?.getVideoTracks().length || 0} video tracks`);
       
-      addDebugLog("Sending answer to caller");
+      addDebugLog(`Step 7: Sending answer to caller ${otherUserRef.current.displayName}`);
       sendWebSocketMessageRef.current({
         type: "call_answer",
         callerId: otherUserRef.current.id,
         answer,
       });
+      addDebugLog("Step 8: Answer sent via WebSocket ✓");
+      addDebugLog("━━━━━━━━━━━━━━━━━━━━━━━━");
+      addDebugLog("Waiting for ICE connection...");
       
       setCallStatus("connected");
     } catch (error) {
-      addDebugLog(`Error accepting call: ${error}`, 'error');
+      addDebugLog(`❌ Error accepting call: ${error}`, 'error');
       console.error('[CallModal] Error accepting call:', error);
     }
-  }, [otherUser.id, sendWebSocketMessage, incomingOffer, addDebugLog]);
+  }, [otherUser.id, sendWebSocketMessage, incomingOffer, addDebugLog, callType]);
 
   // Handle rejecting incoming call
   const handleRejectCall = useCallback(() => {
@@ -1011,16 +1035,23 @@ export function CallModal({
 
   // Handle receiving answer from remote peer
   const handleCallAnswered = useCallback(async (answer: RTCSessionDescriptionInit) => {
-    if (!peerConnectionRef.current) return;
+    if (!peerConnectionRef.current) {
+      addDebugLog("❌ Received answer but no peer connection!", 'error');
+      return;
+    }
     
     try {
-      addDebugLog("Received answer, setting remote description");
+      addDebugLog("━━━ SIGNALING: RECEIVED ANSWER ━━━");
+      addDebugLog(`Step 1: Got answer from recipient (${answer.sdp?.length || 0} bytes)`);
       console.log('[CallModal] Received answer:', answer);
+      
       await peerConnectionRef.current.setRemoteDescription(new RTCSessionDescription(answer));
+      addDebugLog("Step 2: Remote description set ✓");
       console.log('[CallModal] Remote description set:', peerConnectionRef.current.remoteDescription);
       
       // Process any queued ICE candidates
-      addDebugLog(`Processing ${iceCandidateQueueRef.current.length} queued ICE candidates`);
+      const queuedCount = iceCandidateQueueRef.current.length;
+      addDebugLog(`Step 3: Processing ${queuedCount} queued ICE candidates`);
       while (iceCandidateQueueRef.current.length > 0) {
         const candidate = iceCandidateQueueRef.current.shift();
         if (candidate) {
@@ -1028,31 +1059,43 @@ export function CallModal({
           await peerConnectionRef.current.addIceCandidate(candidate);
         }
       }
+      if (queuedCount > 0) addDebugLog(`Step 3: Added ${queuedCount} candidates ✓`);
+      
+      addDebugLog("━━━━━━━━━━━━━━━━━━━━━━━━");
+      addDebugLog("Signaling complete! Waiting for ICE connection...");
+      setConnectionProgress("Signaling done, connecting...");
       
       setCallStatus("connected");
     } catch (error) {
-      addDebugLog(`Error handling answer: ${error}`, 'error');
+      addDebugLog(`❌ Error handling answer: ${error}`, 'error');
       console.error('[CallModal] Error handling answer:', error);
     }
   }, [addDebugLog]);
 
   // Handle receiving ICE candidate from remote peer
   const handleIceCandidate = useCallback(async (candidate: RTCIceCandidateInit) => {
-    if (!peerConnectionRef.current) return;
+    if (!peerConnectionRef.current) {
+      addDebugLog("⚠️ Received remote ICE but no peer connection", 'error');
+      return;
+    }
 
     try {
+      const candidateType = candidate.candidate?.includes('relay') ? 'relay' : 
+                           candidate.candidate?.includes('srflx') ? 'srflx' : 
+                           candidate.candidate?.includes('host') ? 'host' : 'unknown';
       console.log('[CallModal] Received ICE candidate:', candidate);
+      
       // If we have a remote description, add the candidate immediately
       if (peerConnectionRef.current.remoteDescription) {
-        addDebugLog("Adding ICE candidate");
+        addDebugLog(`📥 Remote ICE (${candidateType}): Added`);
         await peerConnectionRef.current.addIceCandidate(new RTCIceCandidate(candidate));
       } else {
         // Queue the candidate until we have a remote description
-        addDebugLog("Queueing ICE candidate (no remote description yet)");
+        addDebugLog(`📥 Remote ICE (${candidateType}): Queued (no remote desc yet)`);
         iceCandidateQueueRef.current.push(new RTCIceCandidate(candidate));
       }
     } catch (error) {
-      addDebugLog(`Error adding ICE candidate: ${error}`, 'error');
+      addDebugLog(`❌ Error adding remote ICE: ${error}`, 'error');
       console.error('[CallModal] Error adding ICE candidate:', error);
     }
   }, [addDebugLog]);
