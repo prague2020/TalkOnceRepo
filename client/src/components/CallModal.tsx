@@ -44,6 +44,8 @@ export function CallModal({
   const [debugLogs, setDebugLogs] = useState<Array<{ time: string; type: 'log' | 'error'; message: string }>>([]);
   const [isSubmittingBugReport, setIsSubmittingBugReport] = useState(false);
   const [videoAutoplayBlocked, setVideoAutoplayBlocked] = useState(false);
+  const [connectionProgress, setConnectionProgress] = useState<string>("Initializing...");
+  const [showDebugOverlay, setShowDebugOverlay] = useState(true); // Show connection status on screen
   const disconnectionTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const { toast } = useToast();
   
@@ -68,14 +70,30 @@ export function CallModal({
     otherUserRef.current = otherUser;
   }, [sendWebSocketMessage, currentUser, otherUser]);
 
-  // Debug logging helper
+  // Debug logging helper with prominent console output
   const addDebugLog = useCallback((message: string, type: 'log' | 'error' = 'log') => {
     const time = new Date().toLocaleTimeString();
-    setDebugLogs(prev => [...prev.slice(-19), { time, type, message }]); // Keep last 20 logs
+    setDebugLogs(prev => [...prev.slice(-29), { time, type, message }]); // Keep last 30 logs
+    
+    // Update visible progress for key events
+    if (message.includes('Step 1:')) setConnectionProgress("Fetching TURN servers...");
+    else if (message.includes('Step 3:')) setConnectionProgress("TURN servers ready");
+    else if (message.includes('ICE gathering: In progress')) setConnectionProgress("Testing network connectivity...");
+    else if (message.includes('TURN relay available')) setConnectionProgress("Network OK - TURN available");
+    else if (message.includes('NO TURN relay')) setConnectionProgress("WARNING: No TURN relay!");
+    else if (message.includes('ICE connection state: checking')) setConnectionProgress("Connecting to peer...");
+    else if (message.includes('ICE connection successful')) setConnectionProgress("Connected!");
+    else if (message.includes('ICE connection FAILED')) setConnectionProgress("CONNECTION FAILED");
+    else if (message.includes('Only local candidates')) setConnectionProgress("ERROR: Firewall blocking");
+    
+    // Prominent console logging with clear prefixes
+    const prefix = '🔵 [TURN-DEBUG]';
+    const errorPrefix = '🔴 [TURN-ERROR]';
+    
     if (type === 'error') {
-      console.error(message);
+      console.error(`${errorPrefix} ${time}: ${message}`);
     } else {
-      console.log(message);
+      console.log(`${prefix} ${time}: ${message}`);
     }
   }, []);
 
@@ -1137,6 +1155,29 @@ export function CallModal({
         </div>
 
         <div className="flex-1 flex flex-col items-center justify-center gap-4 p-4 relative">
+          {/* Connection Status Debug Overlay - Always visible during call setup */}
+          {showDebugOverlay && (callStatus === "calling" || callStatus === "ringing") && (
+            <div className="absolute bottom-4 left-4 right-4 bg-black/80 text-white p-3 rounded-lg text-sm font-mono z-30 max-h-48 overflow-y-auto">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs text-gray-400">Connection Progress</span>
+                <button 
+                  onClick={() => setShowDebugOverlay(false)}
+                  className="text-gray-400 hover:text-white text-xs"
+                >
+                  [Hide]
+                </button>
+              </div>
+              <div className="text-green-400 font-bold mb-2">{connectionProgress}</div>
+              <div className="space-y-1 text-xs">
+                {debugLogs.slice(-8).map((log, i) => (
+                  <div key={i} className={log.type === 'error' ? 'text-red-400' : 'text-gray-300'}>
+                    {log.message}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Calling state */}
           <div className={`w-full h-full flex flex-col items-center justify-center ${
             callStatus === "calling" ? "" : "hidden"
@@ -1149,6 +1190,7 @@ export function CallModal({
                 isOnline={true}
               />
               <p className="mt-4 text-lg">Calling {otherUser.displayName}...</p>
+              <p className="mt-2 text-sm text-gray-400">{connectionProgress}</p>
               <Button
                 size="lg"
                 variant="destructive"
@@ -1253,6 +1295,28 @@ export function CallModal({
                 </div>
               )}
               
+              {/* Debug overlay for connected calls */}
+              {showDebugOverlay && (
+                <div className="absolute top-4 left-4 right-4 bg-black/70 text-white p-2 rounded-lg text-xs font-mono z-30 max-h-32 overflow-y-auto">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-green-400 font-bold">{connectionProgress}</span>
+                    <button 
+                      onClick={() => setShowDebugOverlay(false)}
+                      className="text-gray-400 hover:text-white"
+                    >
+                      [x]
+                    </button>
+                  </div>
+                  <div className="space-y-0.5">
+                    {debugLogs.slice(-5).map((log, i) => (
+                      <div key={i} className={log.type === 'error' ? 'text-red-400' : 'text-gray-300'}>
+                        {log.message}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="flex items-center justify-center gap-4 mt-6 relative z-30">
                 <Button
                   size="icon"
@@ -1273,6 +1337,17 @@ export function CallModal({
                     {isVideoOff ? <VideoOff className="h-5 w-5" /> : <Video className="h-5 w-5" />}
                   </Button>
                 )}
+                
+                {/* Debug toggle button */}
+                <Button
+                  size="icon"
+                  variant={showDebugOverlay ? "default" : "secondary"}
+                  onClick={() => setShowDebugOverlay(!showDebugOverlay)}
+                  data-testid="button-toggle-debug"
+                  title="Toggle connection info"
+                >
+                  <Bug className="h-5 w-5" />
+                </Button>
 
                 <Button
                   size="lg"
