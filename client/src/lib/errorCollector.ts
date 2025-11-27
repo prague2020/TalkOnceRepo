@@ -5,9 +5,17 @@ interface ErrorLog {
   url: string;
 }
 
+interface CallDebugLog {
+  time: string;
+  type: 'log' | 'error';
+  message: string;
+}
+
 class ErrorCollector {
   private errors: ErrorLog[] = [];
   private maxErrors = 50; // Keep last 50 errors
+  private callDebugLogs: CallDebugLog[] = [];
+  private maxCallLogs = 200; // Keep last 200 call debug logs
 
   constructor() {
     // Capture console errors
@@ -67,6 +75,49 @@ class ErrorCollector {
 
   clearErrors() {
     this.errors = [];
+  }
+
+  // Video call debug log methods
+  addCallDebugLog(log: CallDebugLog) {
+    this.callDebugLogs.push(log);
+    if (this.callDebugLogs.length > this.maxCallLogs) {
+      this.callDebugLogs.shift();
+    }
+  }
+
+  addCallDebugLogs(logs: CallDebugLog[]) {
+    logs.forEach(log => this.addCallDebugLog(log));
+  }
+
+  getCallDebugLogs(): CallDebugLog[] {
+    return [...this.callDebugLogs];
+  }
+
+  getCallDebugLogsAsString(): string {
+    if (this.callDebugLogs.length === 0) return '';
+    
+    return this.callDebugLogs
+      .map(log => `[${log.time}] ${log.type === 'error' ? '❌ ' : ''}${log.message}`)
+      .join('\n');
+  }
+
+  clearCallDebugLogs() {
+    this.callDebugLogs = [];
+  }
+
+  // Get all logs combined for bug reports
+  getAllLogsAsString(): string {
+    const callLogs = this.getCallDebugLogsAsString();
+    const consoleLogs = this.getErrorsAsString();
+    
+    let combined = '';
+    if (callLogs) {
+      combined += '=== Video Call Debug Logs ===\n' + callLogs + '\n\n';
+    }
+    if (consoleLogs) {
+      combined += '=== Console Errors ===\n' + consoleLogs;
+    }
+    return combined || 'No logs captured';
   }
 
   getBrowserInfo() {

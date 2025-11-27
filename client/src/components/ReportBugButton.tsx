@@ -24,11 +24,18 @@ export function ReportBugButton() {
     setIsSubmitting(true);
     try {
       const errors = errorCollector.getErrorsAsString();
+      const callLogs = errorCollector.getCallDebugLogsAsString();
       const browserInfo = errorCollector.getBrowserInfo();
 
-      const debugLogs = additionalInfo
-        ? `User Notes:\n${additionalInfo}\n\n=== Console Errors ===\n${errors}`
-        : errors;
+      // Combine all logs: user notes + call debug logs + console errors
+      let debugLogs = '';
+      if (additionalInfo) {
+        debugLogs += `=== User Notes ===\n${additionalInfo}\n\n`;
+      }
+      if (callLogs) {
+        debugLogs += `=== Video Call Debug Logs ===\n${callLogs}\n\n`;
+      }
+      debugLogs += `=== Console Errors ===\n${errors || 'No errors captured'}`;
 
       await apiRequest("POST", "/api/error-reports", {
         consoleErrors: errors || "No errors captured",
@@ -46,6 +53,7 @@ export function ReportBugButton() {
       });
 
       errorCollector.clearErrors();
+      errorCollector.clearCallDebugLogs();
       setAdditionalInfo("");
       setOpen(false);
     } catch (error) {
@@ -61,6 +69,8 @@ export function ReportBugButton() {
   };
 
   const errorCount = errorCollector.getErrors().length;
+  const callLogCount = errorCollector.getCallDebugLogs().length;
+  const totalLogCount = errorCount + (callLogCount > 0 ? 1 : 0); // Count call logs as 1 if any exist
 
   return (
     <>
@@ -73,9 +83,9 @@ export function ReportBugButton() {
       >
         <Bug className="h-4 w-4" />
         Report Bug
-        {errorCount > 0 && (
+        {(errorCount > 0 || callLogCount > 0) && (
           <span className="ml-1 rounded-full bg-destructive px-2 py-0.5 text-xs text-destructive-foreground">
-            {errorCount}
+            {errorCount > 0 ? errorCount : '📞'}
           </span>
         )}
       </Button>
@@ -86,9 +96,11 @@ export function ReportBugButton() {
             <DialogTitle>Report a Bug</DialogTitle>
             <DialogDescription>
               This will send console errors and debug information to help us fix issues.
-              {errorCount > 0 && (
+              {(errorCount > 0 || callLogCount > 0) && (
                 <span className="block mt-2 text-destructive font-medium">
-                  {errorCount} error{errorCount !== 1 ? 's' : ''} detected
+                  {errorCount > 0 && `${errorCount} error${errorCount !== 1 ? 's' : ''} detected`}
+                  {errorCount > 0 && callLogCount > 0 && ' • '}
+                  {callLogCount > 0 && `${callLogCount} video call debug logs captured`}
                 </span>
               )}
             </DialogDescription>
@@ -112,6 +124,7 @@ export function ReportBugButton() {
               <p className="font-medium mb-1">What will be sent:</p>
               <ul className="list-disc list-inside space-y-1">
                 <li>Console error messages</li>
+                {callLogCount > 0 && <li className="text-primary">Video call debug logs (connection, ICE, signaling)</li>}
                 <li>Current URL and page</li>
                 <li>Browser type and version</li>
                 <li>Device type</li>

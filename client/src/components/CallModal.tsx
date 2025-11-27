@@ -922,6 +922,14 @@ export function CallModal({
     return () => {
       // Cleanup
       addDebugLog("Cleaning up call resources");
+      
+      // Sync debug logs to global collector so they persist after call ends
+      setDebugLogs(currentLogs => {
+        errorCollector.addCallDebugLogs(currentLogs);
+        console.log('🔵 [TURN-DEBUG] Synced', currentLogs.length, 'debug logs to global collector for bug reports');
+        return currentLogs;
+      });
+      
       if (statsIntervalRef.current) {
         clearInterval(statsIntervalRef.current);
         statsIntervalRef.current = null;
