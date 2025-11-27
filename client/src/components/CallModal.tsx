@@ -565,6 +565,16 @@ export function CallModal({
           
           event.track.onunmute = () => {
             addDebugLog(`Remote ${event.track.kind} track unmuted`);
+            // When video track unmutes, ensure the video is playing
+            if (event.track.kind === 'video' && remoteVideoRef.current && remoteStreamRef.current) {
+              const videoElement = remoteVideoRef.current;
+              if (videoElement.paused) {
+                addDebugLog("Track unmuted - resuming video playback");
+                videoElement.play().catch(err => {
+                  addDebugLog(`Failed to resume video after unmute: ${err.message}`, 'error');
+                });
+              }
+            }
           };
           
           // Store remote stream (ontrack fires for each track - audio and video)
