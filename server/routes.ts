@@ -1831,6 +1831,79 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Public endpoint to export error reports (for syncing to dev)
+  // Uses a simple token for basic auth - not sensitive data, just debug logs
+  app.get("/api/error-reports/export/:token", async (req, res) => {
+    try {
+      const { token } = req.params;
+      // Simple token check - use "debug2024" as the export token
+      if (token !== "debug2024") {
+        return res.status(401).json({ error: "Invalid token" });
+      }
+
+      const reports = await storage.getAllErrorReports();
+      
+      // Add CORS headers for cross-origin fetching
+      res.header("Access-Control-Allow-Origin", "*");
+      res.json({
+        exportedAt: new Date().toISOString(),
+        count: reports.length,
+        reports: reports
+      });
+    } catch (error) {
+      console.error("Error exporting error reports:", error);
+      res.status(500).json({ error: "Failed to export error reports" });
+    }
+  });
+
+  // Import error reports from production (for dev environment)
+  app.post("/api/error-reports/import", async (req, res) => {
+    try {
+      const { reports } = req.body;
+      
+      if (!Array.isArray(reports)) {
+        return res.status(400).json({ error: "Reports must be an array" });
+      }
+
+      let imported = 0;
+      for (const report of reports) {
+        try {
+          // Check if report already exists (by original ID in metadata)
+          const existingReports = await storage.getAllErrorReports();
+          const exists = existingReports.some(r => 
+            r.debugLogs?.includes(`[PROD-ID:${report.id}]`)
+          );
+          
+          if (!exists) {
+            await storage.createErrorReport({
+              consoleErrors: report.consoleErrors,
+              debugLogs: `[PROD-ID:${report.id}] [Synced from Production]\n\n${report.debugLogs}`,
+              url: report.url,
+              userAgent: report.userAgent,
+              browserName: report.browserName,
+              browserVersion: report.browserVersion,
+              deviceType: report.deviceType,
+              userId: report.userId,
+            });
+            imported++;
+          }
+        } catch (e) {
+          console.error("Error importing single report:", e);
+        }
+      }
+
+      res.json({ 
+        success: true, 
+        imported,
+        skipped: reports.length - imported,
+        message: `Imported ${imported} new reports, skipped ${reports.length - imported} duplicates`
+      });
+    } catch (error) {
+      console.error("Error importing error reports:", error);
+      res.status(500).json({ error: "Failed to import error reports" });
+    }
+  });
+
   // Cleanup job for expired stories and messages - runs every 5 minutes
   setInterval(async () => {
     try {
