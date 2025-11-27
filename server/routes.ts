@@ -1831,6 +1831,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Store production URL for auto-sync
+  const PRODUCTION_URL = "https://talkonce.replit.app";
+
+  // Auto-sync from production every 2 minutes (only in dev mode)
+  if (process.env.NODE_ENV === 'development') {
+    setInterval(async () => {
+      try {
+        const response = await fetch(`${PRODUCTION_URL}/api/error-reports/export/debug2024`);
+        if (response.ok) {
+          const data = await response.json();
+          if (data.reports && data.reports.length > 0) {
+            let imported = 0;
+            const existingReports = await storage.getAllErrorReports();
+            
+            for (const report of data.reports) {
+              const exists = existingReports.some(r => 
+                r.debugLogs?.includes(`[PROD-ID:${report.id}]`)
+              );
+              
+              if (!exists) {
+                await storage.createErrorReport({
+                  consoleErrors: report.consoleErrors,
+                  debugLogs: `[PROD-ID:${report.id}] [Synced from Production]\n\n${report.debugLogs}`,
+                  url: report.url,
+                  userAgent: report.userAgent,
+                  browserName: report.browserName,
+                  browserVersion: report.browserVersion,
+                  deviceType: report.deviceType,
+                  userId: report.userId,
+                });
+                imported++;
+              }
+            }
+            
+            if (imported > 0) {
+              console.log(`[Auto-Sync] Imported ${imported} new bug reports from production`);
+            }
+          }
+        }
+      } catch (error) {
+        // Silent fail for auto-sync
+      }
+    }, 2 * 60 * 1000); // Every 2 minutes
+    
+    console.log(`[Auto-Sync] Enabled - syncing bug reports from ${PRODUCTION_URL} every 2 minutes`);
+  }
+
   // Public endpoint to export error reports (for syncing to dev)
   // Uses a simple token for basic auth - not sensitive data, just debug logs
   app.get("/api/error-reports/export/:token", async (req, res) => {

@@ -1113,11 +1113,21 @@ export function CallModal({
     (window as any).handleCallAnswered = handleCallAnswered;
     (window as any).handleIceCandidate = handleIceCandidate;
     
+    // Process any ICE candidates that were queued before handler was ready
+    const pendingCandidates = (window as any).pendingIceCandidates;
+    if (pendingCandidates && pendingCandidates.length > 0) {
+      addDebugLog(`Processing ${pendingCandidates.length} pre-queued ICE candidates`);
+      pendingCandidates.forEach((candidate: RTCIceCandidateInit) => {
+        handleIceCandidate(candidate);
+      });
+      (window as any).pendingIceCandidates = [];
+    }
+    
     return () => {
       delete (window as any).handleCallAnswered;
       delete (window as any).handleIceCandidate;
     };
-  }, [handleCallAnswered, handleIceCandidate]);
+  }, [handleCallAnswered, handleIceCandidate, addDebugLog]);
 
   // Cleanup when modal closes
   useEffect(() => {

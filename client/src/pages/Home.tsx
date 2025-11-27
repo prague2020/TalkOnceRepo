@@ -34,6 +34,7 @@ declare global {
   interface Window {
     handleCallAnswered?: (answer: RTCSessionDescriptionInit) => void;
     handleIceCandidate?: (candidate: RTCIceCandidateInit) => void;
+    pendingIceCandidates?: RTCIceCandidateInit[];
   }
 }
 
@@ -133,7 +134,12 @@ export default function Home() {
       if (window.handleIceCandidate) {
         window.handleIceCandidate(message.candidate);
       } else {
-        console.warn("🟡 [TURN-WARN] handleIceCandidate not registered yet, candidate may be lost");
+        // Queue the candidate until handler is ready
+        console.log("🟡 [TURN-WARN] Queueing ICE candidate - handler not ready yet");
+        if (!window.pendingIceCandidates) {
+          window.pendingIceCandidates = [];
+        }
+        window.pendingIceCandidates.push(message.candidate);
       }
     } else if (message.type === "call_ended") {
       // Other user ended the call
