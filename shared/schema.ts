@@ -53,6 +53,7 @@ export const messages = pgTable("messages", {
   conversationId: varchar("conversation_id").notNull().references(() => conversations.id),
   senderId: varchar("sender_id").notNull().references(() => users.id),
   content: text("content"),
+  senderCopy: text("sender_copy"), // Encrypted copy for sender to read their own messages
   imageUrl: text("image_url"),
   isRead: boolean("is_read").default(false),
   isEphemeral: boolean("is_ephemeral").default(false).notNull(),

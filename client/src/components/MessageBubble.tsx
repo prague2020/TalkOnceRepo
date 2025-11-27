@@ -17,32 +17,38 @@ export function MessageBubble({ message, isOwnMessage, recipientPublicKey }: Mes
 
   // Decrypt message content if encrypted and track encryption status
   const { decryptedContent, isEncrypted } = useMemo(() => {
-    if (!message.content) return { decryptedContent: null, isEncrypted: false };
+    // For sender's own messages, use senderCopy (encrypted with their own public key)
+    // For received messages, use content (encrypted with recipient's public key)
+    const contentToDecrypt = isOwnMessage 
+      ? (message.senderCopy || message.content)  // Fallback to content for old messages
+      : message.content;
+    
+    if (!contentToDecrypt) return { decryptedContent: null, isEncrypted: false };
     
     // Check if message is in encrypted format (contains ":")
-    if (!message.content.includes(':')) {
+    if (!contentToDecrypt.includes(':')) {
       // Not encrypted, return as-is
-      return { decryptedContent: message.content, isEncrypted: false };
+      return { decryptedContent: contentToDecrypt, isEncrypted: false };
     }
 
     // Try to decrypt the message
     const encryptionKeys = encryptionService.loadKeyPair();
     if (!encryptionKeys) {
-      return { decryptedContent: message.content, isEncrypted: false };
+      return { decryptedContent: contentToDecrypt, isEncrypted: false };
     }
 
     try {
-      console.log("[Decrypt] Attempting to decrypt:", message.content.substring(0, 30) + "...");
-      const decrypted = encryptionService.decryptFromUser(message.content);
+      console.log("[Decrypt] Attempting to decrypt (own=" + isOwnMessage + "):", contentToDecrypt.substring(0, 30) + "...");
+      const decrypted = encryptionService.decryptFromUser(contentToDecrypt);
       console.log("[Decrypt] SUCCESS - decrypted:", decrypted);
       // Successfully decrypted
       return { decryptedContent: decrypted, isEncrypted: true };
     } catch (error) {
       console.error("Failed to decrypt message:", error);
       // Return original if decryption fails
-      return { decryptedContent: message.content, isEncrypted: false };
+      return { decryptedContent: contentToDecrypt, isEncrypted: false };
     }
-  }, [message.content]);
+  }, [message.content, message.senderCopy, isOwnMessage]);
 
   return (
     <div

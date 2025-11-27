@@ -340,10 +340,12 @@ export default function Home() {
 
     try {
       let encryptedContent = content;
+      let senderCopy: string | null = null;
       
       // Encrypt message content if it exists and we have encryption keys
       if (content && selectedConversation) {
         const encryptionKeys = encryptionService.loadKeyPair();
+        const myPublicKey = encryptionService.getPublicKeyBase64();
         
         if (encryptionKeys) {
           // For one-on-one chats, encrypt using the other user's public key
@@ -352,6 +354,12 @@ export default function Home() {
               console.log("[Encrypt] Encrypting with recipient publicKey:", selectedConversation.otherUser.publicKey.substring(0, 20) + "...");
               encryptedContent = encryptionService.encryptForUser(content, selectedConversation.otherUser.publicKey);
               console.log("[Encrypt] encrypted content:", encryptedContent.substring(0, 30) + "...");
+              
+              // Also encrypt a copy for the sender so they can read their own messages
+              if (myPublicKey) {
+                senderCopy = encryptionService.encryptForUser(content, myPublicKey);
+                console.log("[Encrypt] sender copy created");
+              }
             } catch (error: any) {
               console.error("Encryption failed:", error?.message || String(error) || "Unknown error");
               toast({
@@ -371,6 +379,7 @@ export default function Home() {
         conversationId: selectedConversationId,
         senderId: currentUser?.id,
         content: encryptedContent || null,
+        senderCopy: senderCopy,
         imageUrl: imageUrl || null,
       });
 
