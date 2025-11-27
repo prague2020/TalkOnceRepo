@@ -326,24 +326,61 @@ export function CallModal({
 
     const initializeMedia = async () => {
       try {
-        // Simple approach: request what we need, let browser handle capabilities
-        const constraints = {
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-          video: callType === "video" ? {
-            facingMode: "user",
-            width: { ideal: 640, max: 1280 },
-            height: { ideal: 480, max: 720 },
-            frameRate: { ideal: 24, max: 30 }
-          } : false,
+        // Try to get requested media, with fallback for video calls
+        let stream: MediaStream;
+        let isAudioOnlyFallback = false;
+        
+        const audioConstraints = {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
         };
+        
+        const videoConstraints = callType === "video" ? {
+          facingMode: "user",
+          width: { ideal: 640, max: 1280 },
+          height: { ideal: 480, max: 720 },
+          frameRate: { ideal: 24, max: 30 }
+        } : false;
 
         addDebugLog(`Requesting ${callType} media`);
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
-        addDebugLog(`Got stream: ${stream.getVideoTracks().length} video, ${stream.getAudioTracks().length} audio tracks`);
+        
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: audioConstraints,
+            video: videoConstraints,
+          });
+          addDebugLog(`Got stream: ${stream.getVideoTracks().length} video, ${stream.getAudioTracks().length} audio tracks`);
+        } catch (mediaError: any) {
+          // If video call failed due to camera issues, try audio-only fallback
+          if (callType === "video" && 
+              (mediaError.name === 'NotFoundError' || 
+               mediaError.name === 'DevicesNotFoundError' || 
+               mediaError.name === 'NotReadableError' ||
+               mediaError.name === 'OverconstrainedError')) {
+            addDebugLog(`Video acquisition failed (${mediaError.name}) - trying audio-only fallback`, 'error');
+            
+            try {
+              stream = await navigator.mediaDevices.getUserMedia({
+                audio: audioConstraints,
+                video: false,
+              });
+              isAudioOnlyFallback = true;
+              addDebugLog(`Audio-only fallback successful: ${stream.getAudioTracks().length} audio tracks`);
+              
+              toast({
+                title: "Camera Not Available",
+                description: "Continuing with audio only. You can still see the other person if they have video.",
+              });
+            } catch (audioError) {
+              // Audio also failed, rethrow original error
+              throw mediaError;
+            }
+          } else {
+            // Not a camera issue or not a video call, rethrow
+            throw mediaError;
+          }
+        }
         
         // Check if all tracks are actually live and usable
         const tracks = stream.getTracks();
@@ -550,20 +587,33 @@ export function CallModal({
               remoteStreamRef.current = stream;
             }
             
-            // Always attach stream to video element when we get a track
+            // Attach stream to video element - but only call play() once
             if (remoteVideoRef.current && callType === "video") {
-              addDebugLog("Attaching/updating remote stream to video element");
-              console.log('[CallModal] Attaching remote stream to video element:', remoteVideoRef.current);
-              remoteVideoRef.current.srcObject = remoteStreamRef.current;
-              remoteVideoRef.current.play().catch((err) => {
-                addDebugLog(`Remote video autoplay issue (${err.name}): ${err.message}`, 'error');
-                console.error('[CallModal] Remote video autoplay issue:', err);
-                // ONLY show overlay for NotAllowedError (iOS permission issue)
-                // AbortError = play interrupted by new load (not a permission issue)
-                if (err.name === 'NotAllowedError') {
-                  setVideoAutoplayBlocked(true);
-                }
-              });
+              const videoElement = remoteVideoRef.current;
+              const needsNewSrcObject = videoElement.srcObject !== remoteStreamRef.current;
+              
+              if (needsNewSrcObject) {
+                addDebugLog("Attaching remote stream to video element");
+                console.log('[CallModal] Attaching remote stream to video element:', videoElement);
+                videoElement.srcObject = remoteStreamRef.current;
+                
+                // Use a small delay to let the srcObject settle before calling play
+                // This prevents "play() interrupted by new load request" errors
+                setTimeout(() => {
+                  if (videoElement.srcObject === remoteStreamRef.current) {
+                    videoElement.play().catch((err) => {
+                      addDebugLog(`Remote video autoplay issue (${err.name}): ${err.message}`, 'error');
+                      console.error('[CallModal] Remote video autoplay issue:', err);
+                      // ONLY show overlay for NotAllowedError (iOS permission issue)
+                      if (err.name === 'NotAllowedError') {
+                        setVideoAutoplayBlocked(true);
+                      }
+                    });
+                  }
+                }, 100);
+              } else {
+                addDebugLog("Remote stream already attached - skipping duplicate attachment");
+              }
             } else {
               console.log('[CallModal] Not attaching remote video:', {
                 hasVideoRef: !!remoteVideoRef.current,
