@@ -48,6 +48,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   }, 60 * 60 * 1000); // Run every hour
 
+  // Get TURN server credentials from Metered.ca
+  app.get("/api/turn-credentials", async (req, res) => {
+    try {
+      const apiKey = process.env.METERED_TURN_API_KEY;
+      if (!apiKey) {
+        console.error("METERED_TURN_API_KEY not configured");
+        return res.status(500).json({ error: "TURN server not configured" });
+      }
+
+      const response = await fetch(
+        `https://talkonce.metered.live/api/v1/turn/credentials?apiKey=${apiKey}`
+      );
+
+      if (!response.ok) {
+        console.error("Failed to fetch TURN credentials:", response.status);
+        return res.status(500).json({ error: "Failed to fetch TURN credentials" });
+      }
+
+      const iceServers = await response.json();
+      res.json({ iceServers });
+    } catch (error) {
+      console.error("Error fetching TURN credentials:", error);
+      res.status(500).json({ error: "Failed to fetch TURN credentials" });
+    }
+  });
+
   // Validate if a user ID exists in database
   app.post("/api/auth/validate", async (req, res) => {
     try {

@@ -24,37 +24,25 @@ interface NetworkSettingsProps {
   onOpenChange: (open: boolean) => void;
 }
 
-// ICE servers configuration - same as CallModal
-const iceServers: RTCIceServer[] = [
-  { urls: "stun:stun.l.google.com:19302" },
-  { urls: "stun:stun1.l.google.com:19302" },
-  { urls: "stun:stun.cloudflare.com:3478" },
-  {
-    urls: "turn:openrelay.metered.ca:80",
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-  {
-    urls: "turn:openrelay.metered.ca:443",
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-  {
-    urls: "turn:openrelay.metered.ca:443?transport=tcp",
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-  {
-    urls: "turn:relay.metered.ca:80",
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-  {
-    urls: "turn:relay.metered.ca:443",
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-];
+// Fetch ICE servers from our backend (Metered.ca)
+async function fetchIceServers(): Promise<RTCIceServer[]> {
+  try {
+    const response = await fetch("/api/turn-credentials");
+    if (response.ok) {
+      const data = await response.json();
+      if (data.iceServers && Array.isArray(data.iceServers)) {
+        return data.iceServers;
+      }
+    }
+  } catch (error) {
+    console.error("Failed to fetch ICE servers:", error);
+  }
+  // Fallback to basic STUN servers
+  return [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun.cloudflare.com:3478" },
+  ];
+}
 
 export function NetworkSettings({ open, onOpenChange }: NetworkSettingsProps) {
   const [forceRelay, setForceRelay] = useState(() => {
@@ -72,12 +60,27 @@ export function NetworkSettings({ open, onOpenChange }: NetworkSettingsProps) {
   const testTurnServers = useCallback(async () => {
     setTesting(true);
     setOverallStatus("testing");
+    setTestResults([{ server: "Fetching servers...", status: "testing" }]);
+    
+    // Fetch ICE servers from backend
+    const iceServers = await fetchIceServers();
     
     // Initialize results for each TURN server
     const turnServers = iceServers.filter(s => {
       const urls = Array.isArray(s.urls) ? s.urls : [s.urls];
-      return urls.some(u => u.startsWith("turn:"));
+      return urls.some(u => u.startsWith("turn:") || u.startsWith("turns:"));
     });
+    
+    if (turnServers.length === 0) {
+      setTestResults([{ 
+        server: "No TURN servers configured", 
+        status: "failed",
+        error: "API did not return any TURN servers" 
+      }]);
+      setOverallStatus("error");
+      setTesting(false);
+      return;
+    }
     
     const initialResults: TurnTestResult[] = turnServers.map(s => ({
       server: Array.isArray(s.urls) ? s.urls[0] : s.urls,

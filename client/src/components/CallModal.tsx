@@ -405,48 +405,41 @@ export function CallModal({
         const forceRelayMode = localStorage.getItem("forceRelayMode") === "true";
         addDebugLog(`Force relay mode: ${forceRelayMode ? 'ENABLED' : 'disabled'}`);
         
-        // Initialize WebRTC peer connection with mobile-friendly configuration
+        // Fetch TURN credentials from our backend (Metered.ca)
+        let iceServers: RTCIceServer[] = [
+          // Fallback STUN servers
+          { urls: "stun:stun.l.google.com:19302" },
+          { urls: "stun:stun.cloudflare.com:3478" },
+        ];
+        
+        try {
+          addDebugLog("Fetching TURN credentials from server...");
+          const turnResponse = await fetch("/api/turn-credentials");
+          if (turnResponse.ok) {
+            const turnData = await turnResponse.json();
+            if (turnData.iceServers && Array.isArray(turnData.iceServers)) {
+              iceServers = turnData.iceServers;
+              addDebugLog(`Got ${iceServers.length} ICE servers from Metered.ca`);
+              // Log server types for debugging
+              iceServers.forEach((server, i) => {
+                const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
+                urls.forEach(url => {
+                  if (url.startsWith('turn:') || url.startsWith('turns:')) {
+                    addDebugLog(`  TURN server ${i}: ${url}`);
+                  }
+                });
+              });
+            }
+          } else {
+            addDebugLog(`Failed to fetch TURN credentials: ${turnResponse.status}`, 'error');
+          }
+        } catch (error) {
+          addDebugLog(`Error fetching TURN credentials: ${error}`, 'error');
+        }
+        
+        // Initialize WebRTC peer connection with Metered.ca TURN servers
         const configuration: RTCConfiguration = {
-          iceServers: [
-            // STUN servers for NAT traversal
-            { urls: "stun:stun.l.google.com:19302" },
-            { urls: "stun:stun1.l.google.com:19302" },
-            { urls: "stun:stun.services.mozilla.com" },
-            { urls: "stun:stun.cloudflare.com:3478" },
-            // TURN servers - multiple providers for redundancy
-            // Note: Public TURN servers may be rate-limited or blocked by firewalls
-            // For production, run your own TURN server (coturn)
-            {
-              urls: "turn:openrelay.metered.ca:80",
-              username: "openrelayproject",
-              credential: "openrelayproject",
-            },
-            {
-              urls: "turn:openrelay.metered.ca:443",
-              username: "openrelayproject",
-              credential: "openrelayproject",
-            },
-            {
-              urls: "turn:openrelay.metered.ca:443?transport=tcp",
-              username: "openrelayproject",
-              credential: "openrelayproject",
-            },
-            {
-              urls: "turn:relay.metered.ca:80",
-              username: "openrelayproject",
-              credential: "openrelayproject",
-            },
-            {
-              urls: "turn:relay.metered.ca:443",
-              username: "openrelayproject",
-              credential: "openrelayproject",
-            },
-            {
-              urls: "turn:relay.metered.ca:443?transport=tcp",
-              username: "openrelayproject",
-              credential: "openrelayproject",
-            },
-          ],
+          iceServers,
           iceCandidatePoolSize: 10,
           bundlePolicy: "max-bundle", // Better for mobile - reduces ports needed
           rtcpMuxPolicy: "require", // Required for iOS compatibility
