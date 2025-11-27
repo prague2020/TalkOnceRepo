@@ -1132,15 +1132,18 @@ export function CallModal({
 
   // Handle receiving ICE candidate from remote peer
   const handleIceCandidate = useCallback(async (candidate: RTCIceCandidateInit) => {
+    const candidateType = candidate.candidate?.includes('relay') ? 'relay' : 
+                         candidate.candidate?.includes('srflx') ? 'srflx' : 
+                         candidate.candidate?.includes('host') ? 'host' : 'unknown';
+    
+    // If no peer connection yet, queue the candidate for later
     if (!peerConnectionRef.current) {
-      addDebugLog("⚠️ Received remote ICE but no peer connection", 'error');
+      addDebugLog(`📥 Remote ICE (${candidateType}): Queued (no peer connection yet)`);
+      iceCandidateQueueRef.current.push(new RTCIceCandidate(candidate));
       return;
     }
 
     try {
-      const candidateType = candidate.candidate?.includes('relay') ? 'relay' : 
-                           candidate.candidate?.includes('srflx') ? 'srflx' : 
-                           candidate.candidate?.includes('host') ? 'host' : 'unknown';
       console.log('[CallModal] Received ICE candidate:', candidate);
       
       // If we have a remote description, add the candidate immediately
