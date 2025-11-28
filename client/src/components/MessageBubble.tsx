@@ -38,10 +38,7 @@ export function MessageBubble({ message, isOwnMessage, recipientPublicKey }: Mes
     }
 
     try {
-      console.log("[Decrypt] Attempting to decrypt (own=" + isOwnMessage + "):", contentToDecrypt.substring(0, 30) + "...");
       const decrypted = encryptionService.decryptFromUser(contentToDecrypt);
-      console.log("[Decrypt] SUCCESS - decrypted:", decrypted);
-      // Successfully decrypted
       return { decryptedContent: decrypted, isEncrypted: true };
     } catch (error) {
       console.error("Failed to decrypt message:", error);
