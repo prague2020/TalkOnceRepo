@@ -1,0 +1,551 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>QP Wallet</title>
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'none'">
+
+  <style>
+    :root{
+      --bg:#0b0f18; --card:#111827; --muted:#94a3b8; --text:#e5e7eb;
+      --accent:#2563eb; --accent2:#1d4ed8; --ok:#10b981; --bad:#ef4444; --border:#1f2937
+    }
+    html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial}
+    h2{margin:8px 0;font-size:16px}
+    .small{font-size:12px}
+    .mt6{margin-top:6px}.mt8{margin-top:8px}
+    .muted{color:var(--muted)}
+    .mono{font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+
+    .wrap{width:380px;padding:14px}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:12px;margin-top:12px}
+    .row{display:flex;gap:8px;align-items:center}
+    .right{justify-content:space-between}
+    .pill{display:inline-block;padding:2px 6px;border-radius:999px;background:#0b1220;border:1px solid var(--border)}
+    label{display:block;font-size:12px;color:var(--muted);margin:8px 0 4px}
+    input,textarea,select{width:100%;background:#0b1220;border:1px solid var(--border);border-radius:4px;color:var(--text);padding:8px}
+    textarea{resize:vertical}
+
+    .btn{background:var(--accent);border:none;color:#fff;padding:8px 10px;border-radius:4px;cursor:pointer}
+    .btn:hover{background:var(--accent2)}
+    .btn.ghost{background:#0b1220}
+    .chip{background:#0b1220;border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:999px;cursor:pointer;font-size:12px}
+    .chip.active{background:var(--accent);border-color:var(--accent);color:#fff}
+    .pill-tx{border-color:#2b3a66;background:rgba(43,58,102,.35);color:#c7d7ff}
+    .pill-deposit{border-color:#1c7c54;background:rgba(16,185,129,.18);color:#8df0c8}
+    .pill-withdrawal{border-color:#7c1c1c;background:rgba(239,68,68,.18);color:#fecaca}
+    .pill-stake{border-color:#2d6f7d;background:rgba(59,130,246,.18);color:#cce5ff}
+    .tx-detail{display:grid;gap:10px;margin-top:6px}
+    .tx-detail .summary{font-weight:700;font-size:14px}
+    .tx-detail .detail-row{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+    .tx-detail .detail-row:last-child{border-bottom:none}
+    .tx-detail .label{color:var(--muted);font-size:11px;letter-spacing:.05em;text-transform:uppercase}
+    .tx-detail .value{color:var(--text);font-size:13px;text-align:right;word-break:break-word}
+    .tx-detail .value.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+    .msg-center{margin-top:16px;padding:14px;border:1px solid var(--border);border-radius:10px;background:#0d1526;}
+    .msg-center h3{margin:0 0 8px 0}
+    .msg-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+    .msg-item{background:rgba(88,214,255,.08);border:1px solid rgba(88,214,255,.2);border-radius:8px;padding:10px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+    .msg-item .body{color:#e8f4ff;white-space:pre-wrap;word-break:break-word}
+    .msg-item .close{cursor:pointer;color:#9fb3ff;font-size:.85rem}
+    .msg-form{display:grid;gap:8px;margin-top:8px}
+    .msg-form textarea{width:100%;min-height:60px;padding:8px;border-radius:8px;border:1px solid var(--border);background:#0b1220;color:#e8f4ff}
+    .msg-form button{align-self:flex-start}
+    .tab-btn{flex:1;background:rgba(37,99,235,.15);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:6px 8px;cursor:pointer;font-weight:600}
+    .tab-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+    /* ===============================
+       WIDE MODE: Trade Dashboard side
+       =============================== */
+
+    /* Default side is right; you can flip with body[data-trade-side="left"] */
+    body.trade-open .wrap{
+      width:760px;                 /* Chrome popups comfortably fit <= ~800px */
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      grid-auto-rows: min-content;
+      gap:14px;
+    }
+
+    /* Right-side (default) */
+    body.trade-open:not([data-trade-side="left"]) .wrap > :not(#tradePanel){ grid-column: 1; }
+    body.trade-open:not([data-trade-side="left"]) #tradePanel{
+      grid-column: 2;
+      grid-row: 1 / span 999;
+    }
+
+    /* Left-side */
+    body.trade-open[data-trade-side="left"] .wrap > :not(#tradePanel){ grid-column: 2; }
+    body.trade-open[data-trade-side="left"] #tradePanel{
+      grid-column: 1;
+      grid-row: 1 / span 999;
+    }
+
+    /* Trade panel visibility & behavior */
+    #tradePanel{ display:none; }
+    body.trade-open #tradePanel{
+      display:block;
+      position:sticky;
+      top:0;
+      max-height:calc(100vh - 28px);
+      overflow:auto;
+    }
+
+    /* Trade panel internal styles */
+    #tradePanel .mono{ font-family:ui-monospace,Menlo,Consolas,monospace }
+    #tradePanel canvas{
+      width:100%; height:220px;
+      background:#0b1220; border:1px solid var(--border); border-radius:6px
+    }
+    #tradePanel table{ width:100%; border-collapse:collapse; font-size:12px }
+    #tradePanel th,#tradePanel td{ padding:6px 8px; border-bottom:1px solid var(--border) }
+    #tradePanel th{ text-align:left; color:var(--muted); font-weight:600 }
+    .ok{ color:#10b981 } .bad{ color:#ef4444 }
+
+    /* Header arrow buttons */
+    .icon-btn{
+      display:inline-flex; align-items:center; justify-content:center;
+      min-width:34px; min-height:34px; padding:0 10px; font-size:16px;
+      background:#0b1220; border:1px solid var(--border); border-radius:6px;
+      color:var(--text); cursor:pointer; line-height:1;
+    }
+    .icon-btn:hover{ background:#0d1628 }
+    .icon-row{ display:flex; align-items:center; gap:6px }
+
+    /* Subtle pill styling for Lock control */
+    #btnLock{
+      background:#1d2740;             /* brighter pill for visibility */
+      border:1px solid #2d3a57;
+      border-radius:999px;
+      padding:6px 14px;
+      box-shadow:0 0 0 1px rgba(255,255,255,0.05) inset;
+    }
+    #btnLock:hover{ background:#263357 }
+  </style>
+</head>
+<body data-trade-side="right"><!-- default dock side -->
+<div class="wrap">
+  <div class="row right" style="align-items:flex-start;">
+    <div style="display:flex;align-items:flex-start;gap:6px;line-height:1;">
+      <img src="lock.png" width="20" alt="">
+      <b style="position:relative; top:-1px;">QP</b>
+    </div>
+    <div class="small muted" style="position:relative">
+      <span id="walletVersion" class="small muted" style="margin-right:8px;opacity:0.75"></span>
+      <div class="settings" style="position:relative; display:inline-block">
+        <button id="btnSettings" class="icon-btn" title="Settings">⚙️</button>
+        <div id="settingsMenu" style="display:none; position:absolute; right:0; top:32px; background:#0b1220; border:1px solid var(--border); border-radius:6px; padding:6px; min-width:160px; z-index:10">
+          <div class="small muted" style="padding:4px 6px;">Settings</div>
+          <button id="miExport" class="btn ghost" style="display:block; width:100%; text-align:left; margin-top:6px">Export Wallet</button>
+          <button id="miLock" class="btn ghost" style="display:block; width:100%; text-align:left; margin-top:6px">Lock</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Locked / First-run -->
+  <div id="locked" class="card" style="display:none">
+    <h2>Unlock</h2>
+    <label>Password</label>
+    <input id="pw" type="password" autocomplete="current-password" />
+    <div class="row mt8">
+      <button id="btnUnlock" class="btn">Unlock</button>
+      <button id="btnCreateNew" class="btn ghost">Create New Wallet</button>
+      <button id="btnImportInline" class="btn ghost">Import Wallet</button>
+    </div>
+    <div id="lockMsg" class="small muted mt6"></div>
+  </div>
+
+  <!-- Unlocked -->
+  <div id="wallet" style="display:none">
+    <!-- Account -->
+    <div class="card">
+      <div class="row right">
+        <h2 style="margin:0">Account</h2>
+        <button id="btnLock" class="btn ghost">Lock</button>
+      </div>
+
+      <div class="row right" style="align-items:flex-end">
+        <div>
+          <div class="small muted">Address</div>
+          <div class="mono" id="addr">(none)</div>
+        </div>
+        <button id="btnCopyAddr" class="icon-btn" title="Copy address">📋</button>
+      </div>
+
+      <div class="row mt8">
+        <div style="flex:1">
+          <div class="small muted">QP Balance</div>
+          <div class="mono" id="bal">0</div>
+        </div>
+        <div style="flex:1">
+          <div class="small muted">USDT Balance</div>
+          <div class="mono" id="usdt">0</div>
+        </div>
+      </div>
+
+      <div class="row mt8" style="align-items:center">
+        <div class="small muted">Shard</div>
+        <span id="shardStatus" class="small pill" style="margin-left:8px">—</span>
+      </div>
+
+      <input id="nodeUrl" style="display:none;" placeholder="http://localhost:8080" />
+      <div class="row mt8" id="nodeActions" style="display:none;">
+        <button id="btnNodeSave" class="btn ghost">Save Node</button>
+      </div>
+
+      <div class="row mt8">
+        <button id="btnRefreshBal" class="btn ghost" style="display:none;">Refresh</button>
+        <button id="btnImportShow" class="btn ghost" style="display:none;">Import</button>
+      </div>
+
+      <div id="msg" class="small muted mt6"></div>
+
+      <!-- Export panel -->
+      <div id="exportWrap" class="card" style="display:none; margin-top:10px">
+        <div class="row right">
+          <b>Wallet Export</b>
+          <button id="btnExportHide" class="btn ghost">Hide</button>
+        </div>
+        <div class="small muted mt6">Copy this encrypted export block and store it safely.</div>
+        <textarea id="exportBox" rows="6" readonly class="mt8 mono"></textarea>
+        <div id="exportMsg" class="small muted mt6"></div>
+      </div>
+
+      <!-- Import panel -->
+      <div id="importWrap" class="card" style="display:none; margin-top:10px">
+        <div class="row right">
+          <b>Wallet Import</b>
+          <button id="btnImportHide" class="btn ghost">Cancel</button>
+        </div>
+        <div class="small muted mt6">Paste your exported block below to restore this wallet on this device.</div>
+        <textarea id="importBox" rows="6" class="mt8 mono" placeholder="Paste exported .qpwallet block here"></textarea>
+        <div class="row mt8">
+          <button id="btnImportDo" class="btn">Import Wallet</button>
+        </div>
+        <div id="importMsg" class="small muted mt6"></div>
+      </div>
+
+      <label style="display:none;" class="mt8">Vault Password</label>
+      <input style="display:none;"  id="importPw" type="password" placeholder="vault password to encrypt storage" />
+    </div>
+
+    <!-- Send -->
+    <div class="card">
+      <h2>Send</h2>
+      <label>To</label>
+      <input id="to" placeholder="recipient address (hex)" />
+      <div class="row">
+        <div style="flex:1">
+          <label>Amount</label>
+          <input id="amount" value="0" />
+        </div>
+        <div style="flex:1" hidden>
+          <label>Nonce</label>
+          <input id="nonce" value="1" />
+        </div>
+      </div>
+      <label>Data</label>
+      <input id="data" placeholder="memo (optional)" />
+      <div class="row mt8">
+        <button id="btnSend" class="btn">Send</button>
+        <button id="btnRefreshBal2" class="btn ghost">Refresh</button>
+      </div>
+      <div id="last" class="small muted mt6"></div>
+      <div class="small muted">Sender pays a small QP gas (auto-calculated, lower than typical ETH gas).</div>
+    </div>
+
+    <!-- Buy/Sell (DEX) -->
+    <div class="card">
+      <div class="row right">
+        <h2 style="margin:0">Buy / Sell</h2>
+        <span class="small pill" title="DEX trading with signature auth">DEX</span>
+      </div>
+      <div class="row">
+        <div style="flex:1">
+          <label>Side</label>
+          <select id="dexSide">
+            <option value="BUY">BUY</option>
+            <option value="SELL">SELL</option>
+          </select>
+        </div>
+        <div style="flex:1">
+          <label>Asset</label>
+          <select id="dexToken">
+            <option value="QP">QP</option>
+            <option value="QP_STAKE_6M">QP (Staked 6m)</option>
+            <option value="QP_STAKE_12M">QP (Staked 12m)</option>
+            <option value="QL">QL</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div style="flex:1">
+          <label>Quantity</label>
+          <input id="dexQty" value="100" />
+        </div>
+        <div style="flex:1">
+          <label>Last Quote</label>
+          <div id="dexQuoteBox" class="mono small muted" style="min-height:32px;display:flex;align-items:center">—</div>
+        </div>
+      </div>
+      <div class="row mt8">
+        <button id="btnDexQuote" class="btn">Quote</button>
+        <button id="btnDexExec" class="btn">Execute</button>
+
+        <!-- Toggle Trade Dashboard -->
+        <div style="margin-left:auto">
+          <button id="btnToggleTrade" class="btn ghost" title="Show charts & recent trades">◀ Charts</button>
+        </div>
+      </div>
+      <div id="dexExecuted" style="font-size:12px;opacity:.8;margin-top:6px;"></div>
+      <div id="dexMsg" class="small muted mt6"></div>
+    </div>
+
+    <!-- Add Funds / Withdraw tabs -->
+    <div class="card" id="fundsCard">
+      <div class="row right">
+        <h2 style="margin:0">Funds</h2>
+        <div class="row" style="gap:8px; align-items:center">
+          <button id="btnFundsToggle" class="icon-btn" title="Collapse/Expand">▾</button>
+        </div>
+      </div>
+      <div id="fundsBody">
+        <div class="row mt6" style="gap:8px">
+          <button id="btnFundsTabDeposit" class="tab-btn active" type="button">Deposit</button>
+          <button id="btnFundsTabWithdraw" class="tab-btn" type="button">Withdraw</button>
+        </div>
+
+        <div id="fundsDepositSection" class="mt8">
+          <div id="fundsEth" style="margin-top:10px">
+            <h2>Add Funds (ETH via MetaMask)</h2>
+            <div class="row mt8">
+              <input id="ethAmount" type="number" step="0.001" min="0" value="0.001" />
+              <button id="btnPayETH" class="btn" style="display:flex;align-items:center;gap:6px">
+                <span aria-hidden="true">🦊</span>
+                <span>Pay</span>
+              </button>
+            </div>
+            <div class="small muted">Opens MetaMask to send ETH to your deposit address.</div>
+            <div class="small muted" id="ethConversionNote">ETH deposits convert to USDT at a live CoinGecko rate.</div>
+          </div>
+
+          <div id="fundsEthManual" class="mt12">
+            <h2>Manual Deposit (ETH)
+              <span class="icon-btn" title="How manual deposits work" id="manualInfoBtn">ℹ</span>
+            </h2>
+            <div class="small muted">Send ETH to your deposit address using any wallet. Paste the on-chain transaction hash to request credit.</div>
+            <label class="mt8">Transaction Hash</label>
+            <input id="depEthTxid" placeholder="0x…" />
+            <label>Amount (ETH)</label>
+            <input id="depEthAmount" type="number" min="0" step="0.0001" />
+            <div class="row mt8">
+              <button id="btnRegisterEthDeposit" class="btn">Register Deposit</button>
+            </div>
+            <div id="depEthMsg" class="small muted mt6"></div>
+          </div>
+
+          <!-- USDT deposit options are hidden until ETH flow is fully vetted -->
+          <div id="fundsUsdtMeta" style="margin-top:14px; display:none;">
+            <h2>Add Funds (USDT via MetaMask)</h2>
+            <div class="row mt8">
+              <input id="usdtAmount" type="number" step="0.01" min="0" value="50" />
+              <button id="btnPayUSDT" class="btn" style="display:flex;align-items:center;gap:6px">
+                <span aria-hidden="true">🦊</span>
+                <span>Pay</span>
+              </button>
+            </div>
+            <div class="small muted">Sends USDT to your deposit address and credits your balance.</div>
+          </div>
+
+          <div id="fundsUsdt" style="margin-top:14px; display:none;">
+            <h2>Manual Deposit (USDT)</h2>
+            <div class="small muted">Paste a USDT on-chain transaction ID you sent to the exchange hot wallet. For testing, this credits synthetic USDT.</div>
+            <label class="mt8">Transaction ID</label>
+            <input id="depTxid" placeholder="0x…" />
+            <label>Amount (USDT)</label>
+            <input id="depAmount" value="1000" />
+            <div class="row mt8">
+              <button id="btnRegisterDeposit" class="btn">Register Deposit</button>
+            </div>
+            <div id="depMsg" class="small muted mt6"></div>
+          </div>
+        </div>
+
+        <div id="fundsWithdrawSection" class="mt8" style="display:none;">
+          <h2>Withdraw</h2>
+          <div class="small muted">Send USDT to an external USDT (0x) address. Requests stay pending until admin completes payout.</div>
+          <div class="small muted">A small ops/gas fee applies to cover L1 USDT transfer gas (currently much lower than typical ETH gas).</div>
+          <div class="row mt6">
+            <input id="wdCustomAddr" placeholder="USDT destination (0x…)" />
+          </div>
+          <label class="mt8">Amount (USDT)</label>
+          <input id="wdAmount" type="number" min="1" step="0.01" value="100" />
+          <div class="row mt8">
+            <button id="btnWithdraw" class="btn" type="button">Withdraw</button>
+          </div>
+          <div class="small muted mt6">Withdrawals usually take an hour to process but please allow up to 12 hours.</div>
+          <div id="wdMsg" class="small muted mt6"></div>
+          <div id="wdStatus" class="small muted mt4"></div>
+          <div id="withdrawHistory" class="small mt8 muted"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent -->
+    <div class="card" id="recentCard">
+      <div class="row right">
+        <div class="row" style="gap:8px; align-items:center">
+          <h2 style="margin:0">Recent</h2>
+          <button id="btnRecentToggle" class="icon-btn" title="Collapse/Expand">▸</button>
+        </div>
+        <button id="btnRecent" class="btn ghost">Refresh</button>
+      </div>
+      <div id="recentBody" style="display:none;">
+        <div id="recentFilters" class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0 2px">
+          <button class="chip active" data-filter="all">All</button>
+          <button class="chip" data-filter="deposit">Deposits</button>
+          <button class="chip" data-filter="withdrawal">Withdrawals</button>
+          <button class="chip" data-filter="transaction">Transactions</button>
+        </div>
+        <div id="recent" class="small"></div>
+        <div class="row mt8" id="recentPager" style="justify-content:space-between">
+          <button id="btnPrevPage" class="btn ghost">Prev</button>
+          <div class="small muted" id="recentPageInfo">Page 1</div>
+          <button id="btnNextPage" class="btn ghost">Next</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Search -->
+    <div class="card">
+      <h2>Search by Address</h2>
+      <div class="row">
+        <input id="searchAddr" placeholder="address hex" style="flex:1" />
+        <button id="btnSearch" class="btn ghost">Go</button>
+      </div>
+      <div id="searchList" class="small mt8"></div>
+      <div class="row mt8" style="justify-content:space-between;align-items:center">
+        <button id="btnSearchPrev" class="btn ghost" type="button">Prev</button>
+        <div class="small muted" id="searchPageInfo">Page 1</div>
+        <button id="btnSearchNext" class="btn ghost" type="button">Next</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Messages</h2>
+      <ul class="msg-list" id="msgList"><li class="small muted">No messages.</li></ul>
+      <div class="msg-form">
+        <textarea id="msgText" placeholder="Send a note to admin…"></textarea>
+        <button id="btnMsgSend" class="btn" type="button">Send Message</button>
+        <div id="msgStatus" class="small muted"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========= ETH Progress Overlay ========= -->
+  <style>
+    #ethFlowOverlay{
+      position: fixed; inset: 0; z-index: 9999;
+      background: rgba(11, 15, 24, 0.98);
+      display: none; align-items: center; justify-content: center; padding: 12px;
+    }
+    #ethFlowCard{ width: 100%; max-width: 360px; }
+    .progress{
+      height: 6px; background:#0b1220; border:1px solid var(--border);
+      border-radius: 999px; overflow:hidden;
+    }
+    .progress > div{ height:100%; width:0%; background: var(--accent); transition: width .25s ease; }
+    .ok  { background: var(--ok)  !important; }
+    .bad { background: var(--bad) !important; }
+  </style>
+
+  <div id="ethFlowOverlay">
+    <div id="ethFlowCard" class="card">
+      <div class="row right">
+        <h2 style="margin:0">Funding</h2>
+        <button id="btnFlowHide" class="btn ghost">Hide</button>
+      </div>
+
+      <div class="small mono"  id="ethFlowHash"></div>
+      <div class="small muted" id="ethFlowMsg">Starting…</div>
+
+      <div class="mt8 small">1) Transaction</div>
+      <div class="progress"><div id="bar1"></div></div>
+
+      <div class="mt8 small">2) Confirmations <span id="confNote" class="muted"></span></div>
+      <div class="progress"><div id="bar2"></div></div>
+
+      <div class="mt8 small">3) Credit USDT</div>
+      <div class="progress"><div id="bar3"></div></div>
+
+      <div id="ethSuccess" class="small"
+           style="display:none;margin-top:10px;color:var(--ok);font-weight:600">
+        Successful!
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== -->
+  <!-- Trade Dashboard (side) -->
+  <!-- ===================== -->
+  <div id="tradePanel" class="card">
+    <div class="row right">
+      <div class="icon-row">
+        <!-- Close = collapse & restore width -->
+        <button id="btnTradeClose" class="icon-btn" title="Close charts and collapse">«</button>
+        <!-- Flip = move left/right -->
+        <button id="btnTradeFlip" class="icon-btn" title="Move charts to the other side">⇄</button>
+      </div>
+      <div class="row" style="gap:10px">
+        <h2 style="margin:0">Trade Dashboard</h2>
+        <span class="small pill mono" id="tpNode">node</span>
+      </div>
+    </div>
+
+    <div class="mono small" style="margin:6px 0 10px">
+      Spot Buy: <span id="tpSpotBuy">—</span>
+      &nbsp;|&nbsp; Spot Sell: <span id="tpSpotSell">—</span>
+      &nbsp;|&nbsp; Supply: <span id="tpSupply">—</span>
+    </div>
+
+    <div class="small muted" style="margin:6px 0 6px">Price (last trades, marginal)</div>
+    <canvas id="tpPriceChart"></canvas>
+
+    <div class="small muted" style="margin:10px 0 6px">Volume (USDT, 5-min buckets)</div>
+    <div class="mono small" style="margin-bottom:6px">
+      1h: <span id="tpVol1h">—</span> &nbsp;|&nbsp; 24h: <span id="tpVol24h">—</span>
+    </div>
+    <canvas id="tpVolChart"></canvas>
+
+    <div class="small muted" style="margin:10px 0 6px">Recent Trades</div>
+    <table>
+      <thead>
+        <tr><th>Time</th><th>Side</th><th class="mono">Qty</th><th class="mono">Avg</th><th class="mono">Marg</th></tr>
+      </thead>
+      <tbody id="tpTradesBody"></tbody>
+    </table>
+  </div>
+  <!-- /Trade Dashboard -->
+  </div>
+
+<button id="btnResetWallet" class="danger" hidden>Reset Wallet (dev)</button>
+
+<!-- tiny toast for ephemeral notifications -->
+<div id="toast" class="small" style="display:none; position:fixed; right:12px; bottom:12px; background:#0b1220; border:1px solid var(--border); padding:6px 10px; border-radius:6px; box-shadow:0 4px 14px rgba(0,0,0,.4)"></div>
+
+<!-- Transaction review modal -->
+<div id="txModal" style="display:none; position:fixed; inset:0; z-index:9999; background:rgba(11,15,24,0.92); align-items:center; justify-content:center; padding:12px;">
+  <div class="card" style="max-width:540px; width:100%; max-height:90vh; overflow:auto;">
+    <div class="row right" style="align-items:center">
+      <h2 id="txModalTitle" style="margin:0">Transaction</h2>
+      <button id="txModalClose" class="btn ghost">Close</button>
+    </div>
+    <div id="txModalBody" class="small" style="margin-top:8px;"></div>
+  </div>
+</div>
+
+<!-- Keep external script (no inline JS due to CSP) -->
+<script type="module" src="popup.js"></script>
+</body>
+</html>

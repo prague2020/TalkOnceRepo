@@ -1,0 +1,32 @@
+{
+    "manifest_version": 3,
+    "name": "QP Wallet",
+    "version": "0.1.0",
+    "description": "Ed25519 wallet for Crypto2FAChain with shard-aware signing.",
+    "action": {
+      "default_title": "QP Wallet",
+      "default_popup": "src/popup.html"
+    },
+    "background": {
+      "service_worker": "src/background.js",
+      "type": "module"
+    },
+      "permissions": [
+  "storage",
+  "unlimitedStorage",
+  "notifications",
+  "activeTab",
+  "scripting",
+  "tabs"
+],
+    "host_permissions": [
+      "*://*/*"
+    ],
+    "icons": {
+      "16": "src/icon16.png",
+      "32": "src/icon32.png",
+      "48": "src/icon48.png",
+      "128": "src/icon128.png"
+    }
+  }
+  

@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "QP Wallet",
+  "version": "1.0.0",
+
+  "action": { "default_popup": "src/popup.html" },
+
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+
+  "permissions": ["storage", "scripting", "activeTab"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["src/content-bridge.js"],
+      "run_at": "document_start"
+    }
+  ],
+
+  "web_accessible_resources": [
+    {
+      "resources": ["src/inpage-bridge.js"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}

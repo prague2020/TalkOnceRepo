@@ -1,0 +1,7 @@
+export DEX_HOT_PUB_HEX=ae57c88c5489fe891194a4e3e0f4e5fb98e7c9a27c0947f7198369cc418c867f
+export DEX_HOT_PRIV_HEX=302e020100300506032b6570042204209e5cb44a665d255cc5d011f8b2c76c466d5ebc2fb53a78bb7d04f4d59dd67ce7
+export DEX_HOT_SHARD_HEX=784c74a5f8b20aceabd48d72f0a85289c6313e5b3e51e2fc5c336fd89b2bdaf1
+
+curl -sS -X POST http://127.0.0.1:8080/admin/mintQP \
+  -H 'Content-Type: application/json' \
+  -d '{"address":"ae57c88c5489fe891194a4e3e0f4e5fb98e7c9a27c0947f7198369cc418c867f","amount":50000000}'
