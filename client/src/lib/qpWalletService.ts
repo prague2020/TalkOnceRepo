@@ -66,6 +66,53 @@ function shardPartForNode0(fullHexRaw: string): string {
   return s.slice(0, 32); // First 16 bytes (32 hex chars) for node 0
 }
 
+// ---- Ensure shard is registered on node before transactions ----
+// This is the 2FA step: node must have matching shard to verify transactions
+// Throws on failure - caller must handle errors
+export async function ensureShardOnNode(address: string): Promise<void> {
+  if (isLocked()) throw new Error('Wallet is locked');
+  
+  const node = getNode();
+  const addr = address.toLowerCase();
+  const acct = getSelectedAccount();
+  
+  // Verify address matches selected account
+  if (acct.address.toLowerCase() !== addr) {
+    throw new Error('Address mismatch with selected account');
+  }
+  
+  try {
+    // Check if node already has shard for this address
+    const checkRes = await fetch(`${node}/k2/hasShard?address=${addr}`);
+    if (checkRes.ok) {
+      const data = await checkRes.json();
+      if (data.has || data.hasShard) {
+        return; // Shard already registered
+      }
+    }
+  } catch (err) {
+    console.warn('Failed to check shard status, will attempt registration:', err);
+  }
+  
+  // Shard not on node (or check failed), register it
+  const part0 = shardPartForNode0(acct.shard_full_hex);
+  
+  const res = await fetch(`${node}/k2/setShard`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ address: addr, shard: part0 }),
+  });
+  
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Failed to register shard with node: ${text}`);
+  }
+  
+  // Update account to mark shard as ensured
+  acct.shard_ensured = true;
+  saveUnlockedToSession();
+}
+
 // Account structure
 export interface QpAccount {
   name: string;
@@ -419,11 +466,36 @@ export async function fetchNonce(address: string): Promise<number> {
 }
 
 export async function broadcastTx(tx: QpTransaction): Promise<{ hash: string }> {
+  if (isLocked()) throw new Error('Wallet is locked');
+  
+  // Verify transaction has been signed
+  if (!tx.Signature) {
+    throw new Error('Transaction must be signed before broadcasting');
+  }
+  
   const node = getNode();
-  const res = await fetch(`${node}/tx`, {
+  const acct = getSelectedAccount();
+  
+  // Verify From address matches wallet
+  if (tx.From.toLowerCase() !== acct.address.toLowerCase()) {
+    throw new Error('Transaction From address does not match wallet');
+  }
+  
+  // Ensure shard is registered on node (2FA verification step)
+  // This throws on failure
+  await ensureShardOnNode(acct.address);
+  
+  // Get shard part for node0 to include with transaction
+  const shardPart = shardPartForNode0(acct.shard_full_hex);
+  
+  // Submit transaction with shard proof to /submitTransaction endpoint
+  const res = await fetch(`${node}/submitTransaction`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(tx),
+    body: JSON.stringify({ 
+      transaction: tx, 
+      shard: shardPart 
+    }),
   });
   
   if (!res.ok) {
