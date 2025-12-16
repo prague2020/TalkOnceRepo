@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -7,13 +7,14 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Wallet, Plus, Send, Clock, Network, ArrowDownToLine } from "lucide-react";
+import { Wallet, Plus, Send, Clock, Network, ArrowDownToLine, Lock, Unlock, Key, Copy, Eye, EyeOff, RefreshCw, Download, Upload, Settings } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Wallet as WalletType, QpTransactionWithUsers, User, QpWithdrawal } from "@shared/schema";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { format } from "date-fns";
 import { SendMoneyModal } from "@/components/SendMoneyModal";
+import * as qpWallet from "@/lib/qpWalletService";
 
 interface WalletPanelProps {
   open: boolean;
@@ -28,6 +29,63 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
   const [accountDetails, setAccountDetails] = useState("");
   const { toast } = useToast();
 
+  // QP Wallet state
+  const [walletState, setWalletState] = useState(qpWallet.getWalletState());
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [isUnlocking, setIsUnlocking] = useState(false);
+  const [nodeBalance, setNodeBalance] = useState<number | null>(null);
+  const [nodeUrl, setNodeUrl] = useState(qpWallet.getNode());
+  const [exportBlock, setExportBlock] = useState("");
+  const [importBlock, setImportBlock] = useState("");
+  const [showExport, setShowExport] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [recentTxs, setRecentTxs] = useState<qpWallet.RecentTransaction[]>([]);
+
+  // Refresh wallet state
+  const refreshWalletState = useCallback(() => {
+    setWalletState(qpWallet.getWalletState());
+  }, []);
+
+  // Fetch balance from QP node
+  const fetchNodeBalance = useCallback(async () => {
+    const addr = qpWallet.getAddress();
+    if (!addr) return;
+    try {
+      const bal = await qpWallet.fetchBalance(addr);
+      setNodeBalance(bal);
+    } catch (err) {
+      console.error("Failed to fetch balance:", err);
+    }
+  }, []);
+
+  // Fetch recent transactions from node
+  const fetchRecentTxs = useCallback(async () => {
+    const addr = qpWallet.getAddress();
+    if (!addr) return;
+    try {
+      const txs = await qpWallet.fetchRecentTransactions(addr);
+      setRecentTxs(txs);
+    } catch (err) {
+      console.error("Failed to fetch recent txs:", err);
+    }
+  }, []);
+
+  // When dialog opens or wallet unlocks, refresh data
+  useEffect(() => {
+    if (open) {
+      refreshWalletState();
+      if (!walletState.locked && walletState.address) {
+        fetchNodeBalance();
+        fetchRecentTxs();
+      }
+    }
+  }, [open, walletState.locked, walletState.address, refreshWalletState, fetchNodeBalance, fetchRecentTxs]);
+
+  // Database wallet queries (legacy)
   const { data: wallet, isLoading: walletLoading } = useQuery<WalletType>({
     queryKey: ["/api/wallet"],
     enabled: open,
@@ -134,6 +192,773 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     withdrawMutation.mutate();
   };
 
+  // Create new wallet
+  const handleCreateWallet = async () => {
+    if (!password || password.length < 8) {
+      toast({
+        title: "Weak Password",
+        description: "Password must be at least 8 characters",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      toast({
+        title: "Password Mismatch",
+        description: "Passwords do not match",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsCreating(true);
+    try {
+      const result = await qpWallet.createVault(password);
+      toast({
+        title: "Wallet Created",
+        description: `Your address: ${result.address.slice(0, 10)}...`,
+      });
+      setPassword("");
+      setConfirmPassword("");
+      refreshWalletState();
+      fetchNodeBalance();
+    } catch (err: any) {
+      toast({
+        title: "Creation Failed",
+        description: err.message || "Could not create wallet",
+        variant: "destructive",
+      });
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  // Unlock wallet
+  const handleUnlock = async () => {
+    if (!password) {
+      toast({
+        title: "Password Required",
+        description: "Please enter your password",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsUnlocking(true);
+    try {
+      await qpWallet.unlockWithPassword(password);
+      toast({
+        title: "Wallet Unlocked",
+        description: "You can now use your wallet",
+      });
+      setPassword("");
+      refreshWalletState();
+      fetchNodeBalance();
+      fetchRecentTxs();
+    } catch (err: any) {
+      toast({
+        title: "Unlock Failed",
+        description: err.message || "Wrong password",
+        variant: "destructive",
+      });
+    } finally {
+      setIsUnlocking(false);
+    }
+  };
+
+  // Lock wallet
+  const handleLock = () => {
+    qpWallet.lockNow();
+    refreshWalletState();
+    setNodeBalance(null);
+    toast({
+      title: "Wallet Locked",
+      description: "Your wallet is now locked",
+    });
+  };
+
+  // Copy address to clipboard
+  const copyAddress = () => {
+    const addr = qpWallet.getAddress();
+    if (addr) {
+      navigator.clipboard.writeText(addr);
+      toast({
+        title: "Copied",
+        description: "Address copied to clipboard",
+      });
+    }
+  };
+
+  // Export wallet
+  const handleExport = () => {
+    try {
+      const block = qpWallet.buildExportBlock();
+      setExportBlock(block);
+      setShowExport(true);
+    } catch (err: any) {
+      toast({
+        title: "Export Failed",
+        description: err.message,
+        variant: "destructive",
+      });
+    }
+  };
+
+  // Import wallet
+  const handleImport = async () => {
+    if (!importBlock.trim()) {
+      toast({
+        title: "Import Block Required",
+        description: "Please paste your wallet export block",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!password || password.length < 8) {
+      toast({
+        title: "Password Required",
+        description: "Enter a password for the imported wallet",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      const result = await qpWallet.importWallet(importBlock, password);
+      toast({
+        title: "Wallet Imported",
+        description: `Address: ${result.address.slice(0, 10)}...`,
+      });
+      setImportBlock("");
+      setPassword("");
+      setShowImport(false);
+      refreshWalletState();
+    } catch (err: any) {
+      toast({
+        title: "Import Failed",
+        description: err.message,
+        variant: "destructive",
+      });
+    }
+  };
+
+  // Update node URL
+  const handleSaveNode = () => {
+    qpWallet.setNode(nodeUrl);
+    toast({
+      title: "Node Updated",
+      description: `Connected to ${nodeUrl}`,
+    });
+    setShowSettings(false);
+    fetchNodeBalance();
+  };
+
+  // Render create wallet screen
+  const renderCreateWallet = () => (
+    <div className="space-y-6 py-4">
+      <div className="text-center space-y-2">
+        <div className="w-16 h-16 mx-auto rounded-full bg-primary/10 flex items-center justify-center">
+          <Key className="w-8 h-8 text-primary" />
+        </div>
+        <h3 className="text-xl font-semibold">Create Your Wallet</h3>
+        <p className="text-sm text-muted-foreground">
+          Set a strong password to encrypt your Ed25519 wallet
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="create-password">Password</Label>
+          <div className="relative">
+            <Input
+              id="create-password"
+              type={showPassword ? "text" : "password"}
+              placeholder="At least 8 characters"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              data-testid="input-create-password"
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="absolute right-0 top-0 h-full"
+              onClick={() => setShowPassword(!showPassword)}
+            >
+              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </Button>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="confirm-password">Confirm Password</Label>
+          <Input
+            id="confirm-password"
+            type={showPassword ? "text" : "password"}
+            placeholder="Re-enter password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            data-testid="input-confirm-password"
+          />
+        </div>
+
+        <Button
+          onClick={handleCreateWallet}
+          disabled={isCreating}
+          className="w-full"
+          data-testid="button-create-wallet"
+        >
+          {isCreating ? (
+            <>
+              <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+              Creating...
+            </>
+          ) : (
+            <>
+              <Key className="w-4 h-4 mr-2" />
+              Create Wallet
+            </>
+          )}
+        </Button>
+
+        <div className="relative">
+          <div className="absolute inset-0 flex items-center">
+            <span className="w-full border-t" />
+          </div>
+          <div className="relative flex justify-center text-xs uppercase">
+            <span className="bg-background px-2 text-muted-foreground">or</span>
+          </div>
+        </div>
+
+        <Button
+          variant="outline"
+          onClick={() => setShowImport(true)}
+          className="w-full"
+          data-testid="button-import-wallet"
+        >
+          <Upload className="w-4 h-4 mr-2" />
+          Import Existing Wallet
+        </Button>
+      </div>
+    </div>
+  );
+
+  // Render unlock screen
+  const renderUnlock = () => (
+    <div className="space-y-6 py-4">
+      <div className="text-center space-y-2">
+        <div className="w-16 h-16 mx-auto rounded-full bg-primary/10 flex items-center justify-center">
+          <Lock className="w-8 h-8 text-primary" />
+        </div>
+        <h3 className="text-xl font-semibold">Wallet Locked</h3>
+        <p className="text-sm text-muted-foreground">
+          Enter your password to unlock
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="unlock-password">Password</Label>
+          <div className="relative">
+            <Input
+              id="unlock-password"
+              type={showPassword ? "text" : "password"}
+              placeholder="Enter your password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleUnlock()}
+              data-testid="input-unlock-password"
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="absolute right-0 top-0 h-full"
+              onClick={() => setShowPassword(!showPassword)}
+            >
+              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </Button>
+          </div>
+        </div>
+
+        <Button
+          onClick={handleUnlock}
+          disabled={isUnlocking}
+          className="w-full"
+          data-testid="button-unlock-wallet"
+        >
+          {isUnlocking ? (
+            <>
+              <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+              Unlocking...
+            </>
+          ) : (
+            <>
+              <Unlock className="w-4 h-4 mr-2" />
+              Unlock Wallet
+            </>
+          )}
+        </Button>
+      </div>
+    </div>
+  );
+
+  // Render import dialog
+  const renderImportDialog = () => (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <Label>Wallet Export Block</Label>
+        <textarea
+          className="w-full h-32 p-2 text-xs font-mono border rounded-md bg-muted resize-none"
+          placeholder="Paste your QP wallet export block here..."
+          value={importBlock}
+          onChange={(e) => setImportBlock(e.target.value)}
+          data-testid="textarea-import-block"
+        />
+      </div>
+      <div className="space-y-2">
+        <Label>New Password</Label>
+        <Input
+          type="password"
+          placeholder="Password for imported wallet"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          data-testid="input-import-password"
+        />
+      </div>
+      <div className="flex gap-2">
+        <Button variant="outline" onClick={() => setShowImport(false)} className="flex-1">
+          Cancel
+        </Button>
+        <Button onClick={handleImport} className="flex-1" data-testid="button-confirm-import">
+          Import
+        </Button>
+      </div>
+    </div>
+  );
+
+  // Render export dialog
+  const renderExportDialog = () => (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <Label>Your Wallet Export Block</Label>
+        <textarea
+          className="w-full h-32 p-2 text-xs font-mono border rounded-md bg-muted resize-none"
+          value={exportBlock}
+          readOnly
+          data-testid="textarea-export-block"
+        />
+      </div>
+      <p className="text-xs text-destructive">
+        Keep this safe! Anyone with this block can access your wallet.
+      </p>
+      <div className="flex gap-2">
+        <Button variant="outline" onClick={() => setShowExport(false)} className="flex-1">
+          Close
+        </Button>
+        <Button
+          onClick={() => {
+            navigator.clipboard.writeText(exportBlock);
+            toast({ title: "Copied", description: "Export block copied to clipboard" });
+          }}
+          className="flex-1"
+        >
+          <Copy className="w-4 h-4 mr-2" />
+          Copy
+        </Button>
+      </div>
+    </div>
+  );
+
+  // Render settings dialog
+  const renderSettings = () => (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <Label>QP Node URL</Label>
+        <Input
+          value={nodeUrl}
+          onChange={(e) => setNodeUrl(e.target.value)}
+          placeholder="https://qpnode.quantumpoints.io"
+          data-testid="input-node-url"
+        />
+      </div>
+      <div className="flex gap-2">
+        <Button variant="outline" onClick={() => setShowSettings(false)} className="flex-1">
+          Cancel
+        </Button>
+        <Button onClick={handleSaveNode} className="flex-1">
+          Save
+        </Button>
+      </div>
+    </div>
+  );
+
+  // Main wallet UI
+  const renderWalletUI = () => (
+    <div className="space-y-6">
+      {/* Address Card */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
+          <div className="flex items-center gap-2">
+            <Wallet className="w-4 h-4 text-primary" />
+            <CardTitle className="text-lg">Your Address</CardTitle>
+          </div>
+          <div className="flex gap-1">
+            <Button variant="ghost" size="icon" onClick={handleExport} title="Export wallet">
+              <Download className="w-4 h-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => setShowSettings(true)} title="Settings">
+              <Settings className="w-4 h-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={handleLock} title="Lock wallet">
+              <Lock className="w-4 h-4" />
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 text-sm font-mono bg-muted px-3 py-2 rounded truncate" data-testid="text-wallet-address">
+              {walletState.address}
+            </code>
+            <Button variant="outline" size="icon" onClick={copyAddress}>
+              <Copy className="w-4 h-4" />
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Balance Card */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
+          <CardTitle className="text-lg">Balance</CardTitle>
+          <Button variant="ghost" size="icon" onClick={fetchNodeBalance} title="Refresh balance">
+            <RefreshCw className="w-4 h-4" />
+          </Button>
+        </CardHeader>
+        <CardContent>
+          <div className="text-3xl font-bold" data-testid="text-node-balance">
+            {nodeBalance !== null ? `${nodeBalance.toLocaleString()} QP` : "Loading..."}
+          </div>
+          <p className="text-xs text-muted-foreground mt-1">
+            Node: {walletState.node}
+          </p>
+        </CardContent>
+      </Card>
+
+      {/* App Balance (from database) */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
+          <CardTitle className="text-lg">App Balance</CardTitle>
+          <Wallet className="w-4 h-4 text-muted-foreground" />
+        </CardHeader>
+        <CardContent>
+          <div className="text-2xl font-bold" data-testid="text-wallet-balance">
+            {walletLoading ? "Loading..." : `${wallet?.balance || "0.00"} QP`}
+          </div>
+          <p className="text-xs text-muted-foreground">In-app balance for tips and transfers</p>
+        </CardContent>
+      </Card>
+
+      <Tabs defaultValue="load">
+        <TabsList className="grid w-full grid-cols-4">
+          <TabsTrigger value="load" data-testid="tab-load-money">
+            <Plus className="w-4 h-4 mr-1" />
+            Load
+          </TabsTrigger>
+          <TabsTrigger value="withdraw" data-testid="tab-withdraw">
+            <ArrowDownToLine className="w-4 h-4 mr-1" />
+            Withdraw
+          </TabsTrigger>
+          <TabsTrigger value="history" data-testid="tab-transaction-history">
+            <Clock className="w-4 h-4 mr-1" />
+            History
+          </TabsTrigger>
+          <TabsTrigger value="blockchain" data-testid="tab-blockchain">
+            <Network className="w-4 h-4 mr-1" />
+            Blockchain
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="load" className="space-y-4">
+          <div className="space-y-3">
+            <div className="space-y-2">
+              <Label htmlFor="load-amount">Amount (QP)</Label>
+              <Input
+                id="load-amount"
+                type="number"
+                placeholder="0.00"
+                value={loadAmount}
+                onChange={(e) => setLoadAmount(e.target.value)}
+                data-testid="input-load-amount"
+              />
+            </div>
+            <Button
+              onClick={handleLoadMoney}
+              disabled={loadMoneyMutation.isPending}
+              className="w-full"
+              data-testid="button-load-money"
+            >
+              <Plus className="w-4 h-4 mr-2" />
+              {loadMoneyMutation.isPending ? "Loading..." : "Load Money"}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setIsSendMoneyOpen(true)}
+              className="w-full"
+              data-testid="button-send-money"
+            >
+              <Send className="w-4 h-4 mr-2" />
+              Send to Friend
+            </Button>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="withdraw" className="space-y-4">
+          <div className="space-y-3">
+            <div className="space-y-2">
+              <Label htmlFor="withdraw-amount">Amount (QP)</Label>
+              <Input
+                id="withdraw-amount"
+                type="number"
+                placeholder="0.00"
+                value={withdrawAmount}
+                onChange={(e) => setWithdrawAmount(e.target.value)}
+                data-testid="input-withdraw-amount"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="withdraw-method">Withdrawal Method</Label>
+              <Select value={withdrawMethod} onValueChange={setWithdrawMethod}>
+                <SelectTrigger id="withdraw-method" data-testid="select-withdraw-method">
+                  <SelectValue placeholder="Select method" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="bank">Bank Transfer</SelectItem>
+                  <SelectItem value="paypal">PayPal</SelectItem>
+                  <SelectItem value="crypto">Cryptocurrency</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="account-details">Account Details (Optional)</Label>
+              <Input
+                id="account-details"
+                type="text"
+                placeholder="e.g., account number, email, wallet address"
+                value={accountDetails}
+                onChange={(e) => setAccountDetails(e.target.value)}
+                data-testid="input-account-details"
+              />
+            </div>
+            <Button
+              onClick={handleWithdraw}
+              disabled={withdrawMutation.isPending}
+              className="w-full"
+              data-testid="button-withdraw"
+            >
+              <ArrowDownToLine className="w-4 h-4 mr-2" />
+              {withdrawMutation.isPending ? "Processing..." : "Request Withdrawal"}
+            </Button>
+
+            <div className="pt-4 border-t">
+              <h3 className="text-sm font-semibold mb-3">Withdrawal History</h3>
+              {withdrawalsLoading ? (
+                <div className="text-center py-4 text-muted-foreground text-sm">Loading...</div>
+              ) : withdrawals.length === 0 ? (
+                <div className="text-center py-4 text-muted-foreground text-sm">No withdrawals yet</div>
+              ) : (
+                <div className="space-y-2">
+                  {withdrawals.map((withdrawal) => (
+                    <Card key={withdrawal.id} data-testid={`withdrawal-${withdrawal.id}`}>
+                      <CardContent className="p-3 flex items-center justify-between gap-3">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-1">
+                            <Badge variant={
+                              withdrawal.status === "completed" ? "default" :
+                              withdrawal.status === "pending" ? "secondary" :
+                              withdrawal.status === "failed" ? "destructive" :
+                              "outline"
+                            }>
+                              {withdrawal.status}
+                            </Badge>
+                            <span className="text-xs text-muted-foreground">
+                              {format(new Date(withdrawal.createdAt!), "MMM d, h:mm a")}
+                            </span>
+                          </div>
+                          <p className="text-sm text-muted-foreground truncate">
+                            {withdrawal.withdrawalMethod === "bank" ? "Bank Transfer" :
+                             withdrawal.withdrawalMethod === "paypal" ? "PayPal" :
+                             withdrawal.withdrawalMethod === "crypto" ? "Cryptocurrency" :
+                             withdrawal.withdrawalMethod}
+                          </p>
+                        </div>
+                        <div className="text-lg font-semibold whitespace-nowrap">
+                          {withdrawal.amount} QP
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="history" className="space-y-3">
+          {/* Node transactions */}
+          {recentTxs.length > 0 && (
+            <div className="mb-4">
+              <h3 className="text-sm font-semibold mb-2">Blockchain Transactions</h3>
+              <div className="space-y-2">
+                {recentTxs.slice(0, 5).map((tx, i) => (
+                  <Card key={tx.hash || i}>
+                    <CardContent className="p-3">
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <Badge variant="secondary">{tx.kind || "TX"}</Badge>
+                        <span className="text-xs text-muted-foreground">
+                          {tx.stored_at_unix ? format(new Date(tx.stored_at_unix * 1000), "MMM d, h:mm a") : ""}
+                        </span>
+                      </div>
+                      <div className="text-sm font-mono truncate text-muted-foreground">
+                        {tx.hash?.slice(0, 16)}...
+                      </div>
+                      <div className="text-lg font-semibold">{tx.tx?.Amount || 0} QP</div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* App transactions */}
+          {txLoading ? (
+            <div className="text-center py-8 text-muted-foreground">Loading...</div>
+          ) : transactions.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">No transactions yet</div>
+          ) : (
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold mb-2">App Transactions</h3>
+              {transactions.map((tx) => (
+                <Card key={tx.id} data-testid={`transaction-${tx.id}`}>
+                  <CardContent className="p-4 flex items-center justify-between gap-3">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <Badge variant={tx.type === "load" ? "default" : "secondary"}>
+                          {tx.type}
+                        </Badge>
+                        <span className="text-xs text-muted-foreground">
+                          {format(new Date(tx.createdAt!), "MMM d, h:mm a")}
+                        </span>
+                      </div>
+                      <p className="text-sm text-muted-foreground truncate">
+                        {tx.type === "load" 
+                          ? "Loaded to wallet" 
+                          : tx.fromUser 
+                            ? `From ${tx.fromUser.displayName}` 
+                            : tx.toUser 
+                              ? `To ${tx.toUser.displayName}`
+                              : "Transfer"}
+                      </p>
+                    </div>
+                    <div className="text-lg font-semibold whitespace-nowrap">
+                      {tx.type === "load" || (tx.toUserId && !tx.fromUserId) ? "+" : "-"}
+                      {tx.amount} QP
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="blockchain" className="space-y-3">
+          {blockchainLoading ? (
+            <div className="text-center py-8 text-muted-foreground">Loading...</div>
+          ) : blockchain.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">No blockchain data yet</div>
+          ) : (
+            <div className="space-y-2">
+              {blockchain.map((tx, index) => (
+                <Card key={tx.id} data-testid={`block-${tx.id}`}>
+                  <CardContent className="p-4 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <Badge>Block #{blockchain.length - index}</Badge>
+                      <span className="text-xs text-muted-foreground">
+                        {format(new Date(tx.createdAt!), "MMM d, h:mm a")}
+                      </span>
+                    </div>
+                    <div className="text-sm space-y-1">
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Type:</span>
+                        <span className="font-medium">{tx.type.toUpperCase()}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Amount:</span>
+                        <span className="font-medium">{tx.amount} QP</span>
+                      </div>
+                      {tx.fromUser && (
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">From:</span>
+                          <span className="font-medium truncate ml-2">{tx.fromUser.displayName}</span>
+                        </div>
+                      )}
+                      {tx.toUser && (
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">To:</span>
+                          <span className="font-medium truncate ml-2">{tx.toUser.displayName}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Nonce:</span>
+                        <span className="font-mono text-xs">{tx.nonce}</span>
+                      </div>
+                      <div className="pt-2 border-t">
+                        <div className="text-xs text-muted-foreground mb-1">Block Hash:</div>
+                        <div className="font-mono text-xs break-all bg-muted p-2 rounded">
+                          {tx.blockHash}
+                        </div>
+                      </div>
+                      {tx.previousHash && (
+                        <div>
+                          <div className="text-xs text-muted-foreground mb-1">Previous Hash:</div>
+                          <div className="font-mono text-xs break-all bg-muted p-2 rounded">
+                            {tx.previousHash}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+
+  // Determine which view to show
+  const renderContent = () => {
+    if (showImport) {
+      return renderImportDialog();
+    }
+    if (showExport) {
+      return renderExportDialog();
+    }
+    if (showSettings) {
+      return renderSettings();
+    }
+    if (!walletState.hasVault) {
+      return renderCreateWallet();
+    }
+    if (walletState.locked) {
+      return renderUnlock();
+    }
+    return renderWalletUI();
+  };
+
   return (
     <>
       <Dialog open={open} onOpenChange={onClose}>
@@ -144,272 +969,11 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
               Quantum-Proof Wallet
             </DialogTitle>
             <DialogDescription>
-              Manage your QP (Quantum Points) currency with blockchain technology
+              Ed25519 encrypted wallet with quantum-resistant security
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-6">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-                <CardTitle className="text-lg">Your Balance</CardTitle>
-                <Wallet className="w-4 h-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold" data-testid="text-wallet-balance">
-                  {walletLoading ? "Loading..." : `${wallet?.balance || "0.00"} QP`}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Tabs defaultValue="load">
-              <TabsList className="grid w-full grid-cols-4">
-                <TabsTrigger value="load" data-testid="tab-load-money">
-                  <Plus className="w-4 h-4 mr-1" />
-                  Load
-                </TabsTrigger>
-                <TabsTrigger value="withdraw" data-testid="tab-withdraw">
-                  <ArrowDownToLine className="w-4 h-4 mr-1" />
-                  Withdraw
-                </TabsTrigger>
-                <TabsTrigger value="history" data-testid="tab-transaction-history">
-                  <Clock className="w-4 h-4 mr-1" />
-                  History
-                </TabsTrigger>
-                <TabsTrigger value="blockchain" data-testid="tab-blockchain">
-                  <Network className="w-4 h-4 mr-1" />
-                  Blockchain
-                </TabsTrigger>
-              </TabsList>
-
-              <TabsContent value="load" className="space-y-4">
-                <div className="space-y-3">
-                  <div className="space-y-2">
-                    <Label htmlFor="load-amount">Amount (QP)</Label>
-                    <Input
-                      id="load-amount"
-                      type="number"
-                      placeholder="0.00"
-                      value={loadAmount}
-                      onChange={(e) => setLoadAmount(e.target.value)}
-                      data-testid="input-load-amount"
-                    />
-                  </div>
-                  <Button
-                    onClick={handleLoadMoney}
-                    disabled={loadMoneyMutation.isPending}
-                    className="w-full"
-                    data-testid="button-load-money"
-                  >
-                    <Plus className="w-4 h-4 mr-2" />
-                    {loadMoneyMutation.isPending ? "Loading..." : "Load Money"}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => setIsSendMoneyOpen(true)}
-                    className="w-full"
-                    data-testid="button-send-money"
-                  >
-                    <Send className="w-4 h-4 mr-2" />
-                    Send to Friend
-                  </Button>
-                </div>
-              </TabsContent>
-
-              <TabsContent value="withdraw" className="space-y-4">
-                <div className="space-y-3">
-                  <div className="space-y-2">
-                    <Label htmlFor="withdraw-amount">Amount (QP)</Label>
-                    <Input
-                      id="withdraw-amount"
-                      type="number"
-                      placeholder="0.00"
-                      value={withdrawAmount}
-                      onChange={(e) => setWithdrawAmount(e.target.value)}
-                      data-testid="input-withdraw-amount"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="withdraw-method">Withdrawal Method</Label>
-                    <Select value={withdrawMethod} onValueChange={setWithdrawMethod}>
-                      <SelectTrigger id="withdraw-method" data-testid="select-withdraw-method">
-                        <SelectValue placeholder="Select method" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="bank">Bank Transfer</SelectItem>
-                        <SelectItem value="paypal">PayPal</SelectItem>
-                        <SelectItem value="crypto">Cryptocurrency</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="account-details">Account Details (Optional)</Label>
-                    <Input
-                      id="account-details"
-                      type="text"
-                      placeholder="e.g., account number, email, wallet address"
-                      value={accountDetails}
-                      onChange={(e) => setAccountDetails(e.target.value)}
-                      data-testid="input-account-details"
-                    />
-                  </div>
-                  <Button
-                    onClick={handleWithdraw}
-                    disabled={withdrawMutation.isPending}
-                    className="w-full"
-                    data-testid="button-withdraw"
-                  >
-                    <ArrowDownToLine className="w-4 h-4 mr-2" />
-                    {withdrawMutation.isPending ? "Processing..." : "Request Withdrawal"}
-                  </Button>
-
-                  <div className="pt-4 border-t">
-                    <h3 className="text-sm font-semibold mb-3">Withdrawal History</h3>
-                    {withdrawalsLoading ? (
-                      <div className="text-center py-4 text-muted-foreground text-sm">Loading...</div>
-                    ) : withdrawals.length === 0 ? (
-                      <div className="text-center py-4 text-muted-foreground text-sm">No withdrawals yet</div>
-                    ) : (
-                      <div className="space-y-2">
-                        {withdrawals.map((withdrawal) => (
-                          <Card key={withdrawal.id} data-testid={`withdrawal-${withdrawal.id}`}>
-                            <CardContent className="p-3 flex items-center justify-between gap-3">
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2 mb-1">
-                                  <Badge variant={
-                                    withdrawal.status === "completed" ? "default" :
-                                    withdrawal.status === "pending" ? "secondary" :
-                                    withdrawal.status === "failed" ? "destructive" :
-                                    "outline"
-                                  }>
-                                    {withdrawal.status}
-                                  </Badge>
-                                  <span className="text-xs text-muted-foreground">
-                                    {format(new Date(withdrawal.createdAt!), "MMM d, h:mm a")}
-                                  </span>
-                                </div>
-                                <p className="text-sm text-muted-foreground truncate">
-                                  {withdrawal.withdrawalMethod === "bank" ? "Bank Transfer" :
-                                   withdrawal.withdrawalMethod === "paypal" ? "PayPal" :
-                                   withdrawal.withdrawalMethod === "crypto" ? "Cryptocurrency" :
-                                   withdrawal.withdrawalMethod}
-                                </p>
-                              </div>
-                              <div className="text-lg font-semibold whitespace-nowrap">
-                                {withdrawal.amount} QP
-                              </div>
-                            </CardContent>
-                          </Card>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </TabsContent>
-
-              <TabsContent value="history" className="space-y-3">
-                {txLoading ? (
-                  <div className="text-center py-8 text-muted-foreground">Loading...</div>
-                ) : transactions.length === 0 ? (
-                  <div className="text-center py-8 text-muted-foreground">No transactions yet</div>
-                ) : (
-                  <div className="space-y-2">
-                    {transactions.map((tx) => (
-                      <Card key={tx.id} data-testid={`transaction-${tx.id}`}>
-                        <CardContent className="p-4 flex items-center justify-between gap-3">
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-1">
-                              <Badge variant={tx.type === "load" ? "default" : "secondary"}>
-                                {tx.type}
-                              </Badge>
-                              <span className="text-xs text-muted-foreground">
-                                {format(new Date(tx.createdAt!), "MMM d, h:mm a")}
-                              </span>
-                            </div>
-                            <p className="text-sm text-muted-foreground truncate">
-                              {tx.type === "load" 
-                                ? "Loaded to wallet" 
-                                : tx.fromUser 
-                                  ? `From ${tx.fromUser.displayName}` 
-                                  : tx.toUser 
-                                    ? `To ${tx.toUser.displayName}`
-                                    : "Transfer"}
-                            </p>
-                          </div>
-                          <div className="text-lg font-semibold whitespace-nowrap">
-                            {tx.type === "load" || (tx.toUserId && !tx.fromUserId) ? "+" : "-"}
-                            {tx.amount} QP
-                          </div>
-                        </CardContent>
-                      </Card>
-                    ))}
-                  </div>
-                )}
-              </TabsContent>
-
-              <TabsContent value="blockchain" className="space-y-3">
-                {blockchainLoading ? (
-                  <div className="text-center py-8 text-muted-foreground">Loading...</div>
-                ) : blockchain.length === 0 ? (
-                  <div className="text-center py-8 text-muted-foreground">No blockchain data yet</div>
-                ) : (
-                  <div className="space-y-2">
-                    {blockchain.map((tx, index) => (
-                      <Card key={tx.id} data-testid={`block-${tx.id}`}>
-                        <CardContent className="p-4 space-y-2">
-                          <div className="flex items-center justify-between">
-                            <Badge>Block #{blockchain.length - index}</Badge>
-                            <span className="text-xs text-muted-foreground">
-                              {format(new Date(tx.createdAt!), "MMM d, h:mm a")}
-                            </span>
-                          </div>
-                          <div className="text-sm space-y-1">
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Type:</span>
-                              <span className="font-medium">{tx.type.toUpperCase()}</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Amount:</span>
-                              <span className="font-medium">{tx.amount} QP</span>
-                            </div>
-                            {tx.fromUser && (
-                              <div className="flex justify-between">
-                                <span className="text-muted-foreground">From:</span>
-                                <span className="font-medium truncate ml-2">{tx.fromUser.displayName}</span>
-                              </div>
-                            )}
-                            {tx.toUser && (
-                              <div className="flex justify-between">
-                                <span className="text-muted-foreground">To:</span>
-                                <span className="font-medium truncate ml-2">{tx.toUser.displayName}</span>
-                              </div>
-                            )}
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Nonce:</span>
-                              <span className="font-mono text-xs">{tx.nonce}</span>
-                            </div>
-                            <div className="pt-2 border-t">
-                              <div className="text-xs text-muted-foreground mb-1">Block Hash:</div>
-                              <div className="font-mono text-xs break-all bg-muted p-2 rounded">
-                                {tx.blockHash}
-                              </div>
-                            </div>
-                            {tx.previousHash && (
-                              <div>
-                                <div className="text-xs text-muted-foreground mb-1">Previous Hash:</div>
-                                <div className="font-mono text-xs break-all bg-muted p-2 rounded">
-                                  {tx.previousHash}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        </CardContent>
-                      </Card>
-                    ))}
-                  </div>
-                )}
-              </TabsContent>
-            </Tabs>
-          </div>
+          {renderContent()}
         </DialogContent>
       </Dialog>
 

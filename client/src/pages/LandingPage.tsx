@@ -12,43 +12,42 @@ import { useMutation } from "@tanstack/react-query";
 export default function LandingPage() {
   const [showSignIn, setShowSignIn] = useState(false);
   const [isSignUp, setIsSignUp] = useState(false);
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [displayName, setDisplayName] = useState("");
   const { toast } = useToast();
 
   const loginMutation = useMutation({
-    mutationFn: async (data: { email: string; password: string }) => {
+    mutationFn: async (data: { username: string; password: string }) => {
       const response = await apiRequest("POST", "/api/auth/login", data);
       return response;
     },
-    onSuccess: (data) => {
+    onSuccess: (user: any) => {
       localStorage.setItem('authUser', JSON.stringify({
-        id: data.user.id,
-        displayName: data.user.displayName,
-        email: data.user.email,
+        id: user.id,
+        displayName: user.displayName,
+        email: user.email,
       }));
       window.location.href = "/app";
     },
     onError: () => {
       toast({
         title: "Login failed",
-        description: "Invalid email or password",
+        description: "Invalid username or password",
         variant: "destructive",
       });
     },
   });
 
   const signupMutation = useMutation({
-    mutationFn: async (data: { email: string; password: string; displayName: string }) => {
+    mutationFn: async (data: { username: string; password: string }) => {
       const response = await apiRequest("POST", "/api/auth/signup", data);
       return response;
     },
-    onSuccess: (data) => {
+    onSuccess: (user: any) => {
       localStorage.setItem('authUser', JSON.stringify({
-        id: data.user.id,
-        displayName: data.user.displayName,
-        email: data.user.email,
+        id: user.id,
+        displayName: user.displayName,
+        email: user.email,
       }));
       window.location.href = "/app";
     },
@@ -63,11 +62,12 @@ export default function LandingPage() {
 
   const handleAuth = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSignUp) {
-      signupMutation.mutate({ email, password, displayName });
-    } else {
-      loginMutation.mutate({ email, password });
-    }
+    signupMutation.mutate({ username, password });
+  };
+
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    loginMutation.mutate({ username, password });
   };
 
   const features = [
@@ -404,30 +404,17 @@ export default function LandingPage() {
           <DialogHeader>
             <DialogTitle>{isSignUp ? "Create Account" : "Sign In"}</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleAuth} className="space-y-4">
-            {isSignUp && (
-              <div className="space-y-2">
-                <Label htmlFor="displayName">Display Name</Label>
-                <Input
-                  id="displayName"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="Enter your name"
-                  required
-                  data-testid="input-display-name"
-                />
-              </div>
-            )}
+          <form onSubmit={isSignUp ? handleAuth : handleLogin} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="username">Username</Label>
               <Input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter your email"
+                id="username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Enter your username"
                 required
-                data-testid="input-email"
+                data-testid="input-username"
               />
             </div>
             <div className="space-y-2">

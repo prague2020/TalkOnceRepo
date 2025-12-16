@@ -1,0 +1,470 @@
+// QP Wallet Service for TalkOnce
+// Manages Ed25519 wallet creation, encryption, locking/unlocking using localStorage
+
+import {
+  enc,
+  ed25519Generate,
+  ed25519ImportFromPkcs8,
+  ed25519Sign,
+  sha256Bytes,
+  vaultEncrypt,
+  vaultDecrypt,
+  signTransaction,
+  type VaultBundle,
+} from './qpCrypto';
+
+const te = new TextEncoder();
+
+// Storage keys
+const STORE = {
+  VAULT: 'qp_vault',
+  UNLOCK_UNTIL: 'qp_unlock_until',
+  NODE_URL: 'qp_node_url',
+  LOCK: 'qp_locked',
+  SESSION_CACHE: 'qp_session_cache', // For sessionStorage
+};
+
+// Default QP node
+const DEFAULT_NODE = 'https://qpnode.quantumpoints.io';
+
+// ---- Session storage helpers for unlock persistence ----
+function saveUnlockedToSession(): void {
+  if (!unlocked) return;
+  try {
+    sessionStorage.setItem(STORE.SESSION_CACHE, JSON.stringify(unlocked));
+  } catch (err) {
+    console.warn('Failed to save to sessionStorage:', err);
+  }
+}
+
+function loadUnlockedFromSession(): boolean {
+  try {
+    const cached = sessionStorage.getItem(STORE.SESSION_CACHE);
+    if (cached) {
+      unlocked = JSON.parse(cached);
+      return true;
+    }
+  } catch (err) {
+    console.warn('Failed to load from sessionStorage:', err);
+  }
+  return false;
+}
+
+function clearSessionUnlocked(): void {
+  try {
+    sessionStorage.removeItem(STORE.SESSION_CACHE);
+  } catch (err) {
+    console.warn('Failed to clear sessionStorage:', err);
+  }
+}
+
+// ---- Shard helper for node registration ----
+function shardPartForNode0(fullHexRaw: string): string {
+  if (!fullHexRaw) throw new Error('missing full shard');
+  const s = String(fullHexRaw).trim().toLowerCase().replace(/^0x/, '');
+  if (!/^[0-9a-f]{64}$/.test(s)) throw new Error(`bad full shard hex (len=${s.length})`);
+  return s.slice(0, 32); // First 16 bytes (32 hex chars) for node 0
+}
+
+// Account structure
+export interface QpAccount {
+  name: string;
+  address: string;
+  pkcs8_b64: string;
+  pub_raw_b64: string;
+  shard_full_hex: string;
+  shard_ensured?: boolean;
+}
+
+// Vault structure stored in localStorage
+interface VaultData {
+  accounts: QpAccount[];
+  selectedIndex: number;
+}
+
+// In-memory unlocked state
+let unlocked: VaultData | null = null;
+
+// ---- Lock/Unlock helpers ----
+export function isLocked(): boolean {
+  const untilStr = localStorage.getItem(STORE.UNLOCK_UNTIL);
+  const until = untilStr ? parseInt(untilStr, 10) : 0;
+  const now = Math.floor(Date.now() / 1000);
+  const expired = !(typeof until === 'number' && until > now);
+  
+  // Try to restore from session storage if not expired but unlocked is null
+  if (!expired && !unlocked) {
+    loadUnlockedFromSession();
+  }
+  
+  return expired || !unlocked;
+}
+
+export function lockNow(): void {
+  unlocked = null;
+  clearSessionUnlocked();
+  localStorage.setItem(STORE.LOCK, 'true');
+  localStorage.setItem(STORE.UNLOCK_UNTIL, '0');
+}
+
+function setUnlockUntil(hours: number): void {
+  const until = Math.floor(Date.now() / 1000) + hours * 3600;
+  localStorage.setItem(STORE.UNLOCK_UNTIL, String(until));
+  localStorage.removeItem(STORE.LOCK);
+}
+
+// ---- Node URL ----
+export function getNode(): string {
+  return localStorage.getItem(STORE.NODE_URL) || DEFAULT_NODE;
+}
+
+export function setNode(url: string): void {
+  localStorage.setItem(STORE.NODE_URL, url);
+}
+
+// ---- Vault helpers ----
+export function hasVault(): boolean {
+  return !!localStorage.getItem(STORE.VAULT);
+}
+
+export async function unlockWithPassword(password: string): Promise<string> {
+  const vaultStr = localStorage.getItem(STORE.VAULT);
+  if (!vaultStr) throw new Error('No vault; create a wallet first');
+  
+  const vault: VaultBundle = JSON.parse(vaultStr);
+  let data: VaultData;
+  
+  try {
+    data = await vaultDecrypt(password, vault);
+  } catch (e: any) {
+    if (e && (e.name === 'OperationError' || String(e).includes('OperationError'))) {
+      throw new Error('Wrong password');
+    }
+    throw e;
+  }
+  
+  unlocked = data;
+  saveUnlockedToSession(); // Cache for page reload persistence
+  setUnlockUntil(24); // 24 hours
+  
+  const acct = getSelectedAccount();
+  return acct.address;
+}
+
+export async function createVault(password: string): Promise<{ address: string }> {
+  if (localStorage.getItem(STORE.VAULT)) {
+    throw new Error('Wallet already exists');
+  }
+  
+  const { publicKeyRaw, privateKeyPkcs8 } = await ed25519Generate();
+  const pubHex = enc.bytesToHex(publicKeyRaw);
+  const pkcs8B64 = enc.b64(privateKeyPkcs8);
+  const pubB64 = enc.b64(publicKeyRaw);
+  
+  // Generate shard for staking/security
+  const shardFull = crypto.getRandomValues(new Uint8Array(32));
+  const shardFullHex = enc.bytesToHex(shardFull);
+  
+  const payload: VaultData = {
+    accounts: [{
+      name: 'Main Wallet',
+      address: pubHex,
+      pkcs8_b64: pkcs8B64,
+      pub_raw_b64: pubB64,
+      shard_full_hex: shardFullHex,
+      shard_ensured: false,
+    }],
+    selectedIndex: 0,
+  };
+  
+  // Register shard with QP node
+  try {
+    const addr = pubHex.toLowerCase();
+    const part0 = shardPartForNode0(shardFullHex);
+    const node = getNode();
+    const res = await fetch(`${node}/k2/setShard`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ address: addr, shard: part0 }),
+    });
+    if (res.ok) {
+      payload.accounts[0].shard_ensured = true;
+    }
+  } catch (err) {
+    console.warn('Failed to register shard with node:', err);
+    // Continue anyway - shard can be registered later
+  }
+  
+  const bundle = await vaultEncrypt(password, payload);
+  localStorage.setItem(STORE.VAULT, JSON.stringify(bundle));
+  
+  unlocked = payload;
+  saveUnlockedToSession(); // Cache for page reload persistence
+  setUnlockUntil(24);
+  
+  return { address: pubHex };
+}
+
+// ---- Account management ----
+function getSelectedAccount(): QpAccount {
+  if (!unlocked) throw new Error('Wallet is locked');
+  const i = unlocked.selectedIndex ?? 0;
+  const acct = unlocked.accounts?.[i];
+  if (!acct) throw new Error('No account found');
+  return acct;
+}
+
+export function getAddress(): string | null {
+  if (isLocked()) return null;
+  try {
+    return getSelectedAccount().address;
+  } catch {
+    return null;
+  }
+}
+
+export function getShortAddress(): string | null {
+  const addr = getAddress();
+  if (!addr) return null;
+  return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
+}
+
+// ---- Transaction signing ----
+export interface QpTransaction {
+  From: string;
+  To: string;
+  Amount: number;
+  Nonce: number;
+  Data?: string;
+  Signature?: string;
+}
+
+export async function signTx(tx: QpTransaction): Promise<QpTransaction> {
+  if (isLocked()) throw new Error('Wallet is locked');
+  
+  const acct = getSelectedAccount();
+  if (tx.From.toLowerCase() !== acct.address.toLowerCase()) {
+    throw new Error('From address does not match wallet');
+  }
+  
+  const pub = new Uint8Array(enc.ub64(acct.pub_raw_b64));
+  const pkcs8 = new Uint8Array(enc.ub64(acct.pkcs8_b64));
+  const { privateKey } = await ed25519ImportFromPkcs8(pkcs8, pub);
+  
+  const signature = await signTransaction(privateKey, tx);
+  
+  return { ...tx, Signature: signature };
+}
+
+// ---- Message signing ----
+export async function signMessage(messageHex: string): Promise<string> {
+  if (isLocked()) throw new Error('Wallet is locked');
+  
+  const acct = getSelectedAccount();
+  const pub = new Uint8Array(enc.ub64(acct.pub_raw_b64));
+  const pkcs8 = new Uint8Array(enc.ub64(acct.pkcs8_b64));
+  const { privateKey } = await ed25519ImportFromPkcs8(pkcs8, pub);
+  
+  const messageBytes = enc.hexToBytes(messageHex);
+  const digest = await sha256Bytes(messageBytes);
+  const sig = await ed25519Sign(privateKey, digest);
+  
+  return enc.bytesToHex(sig);
+}
+
+// ---- Export/Import ----
+export function buildExportBlock(): string {
+  if (isLocked()) throw new Error('Wallet is locked');
+  
+  const acct = getSelectedAccount();
+  if (!acct.shard_full_hex || acct.shard_full_hex.length !== 64) {
+    throw new Error('Wallet missing full shard; re-create or import with shard');
+  }
+  
+  const payload = {
+    type: 'QP_WALLET_EXPORT_V1',
+    name: acct.name || '',
+    pubHex: acct.address,
+    pkcs8_b64: acct.pkcs8_b64,
+    shard_full_hex: acct.shard_full_hex,
+    created_at_unix: Math.floor(Date.now() / 1000),
+  };
+  
+  return `-----BEGIN QP WALLET EXPORT-----\n${JSON.stringify(payload)}\n-----END QP WALLET EXPORT-----`;
+}
+
+interface ExportBlockData {
+  type: string;
+  name: string;
+  pubHex: string;
+  pkcs8_b64: string;
+  shard_full_hex: string;
+  created_at_unix: number;
+}
+
+function parseExportBlock(block: string): ExportBlockData {
+  if (!block) throw new Error('Empty block');
+  const trimmed = block.trim();
+  let jsonStr = trimmed;
+  
+  const begin = '-----BEGIN QP WALLET EXPORT-----';
+  const end = '-----END QP WALLET EXPORT-----';
+  
+  if (trimmed.includes(begin) && trimmed.includes(end)) {
+    jsonStr = trimmed.split(begin)[1].split(end)[0].trim();
+  }
+  
+  const obj = JSON.parse(jsonStr);
+  if (!obj || obj.type !== 'QP_WALLET_EXPORT_V1') throw new Error('Bad export block');
+  if (!obj.pubHex || !obj.pkcs8_b64 || !obj.shard_full_hex) throw new Error('Missing fields in export');
+  if (obj.shard_full_hex.length !== 64) throw new Error('Bad shard length');
+  
+  return obj;
+}
+
+export async function importWallet(exportBlock: string, password: string): Promise<{ address: string }> {
+  const data = parseExportBlock(exportBlock);
+  
+  // Create new vault with imported wallet
+  const payload: VaultData = {
+    accounts: [{
+      name: data.name || 'Imported Wallet',
+      address: data.pubHex,
+      pkcs8_b64: data.pkcs8_b64,
+      pub_raw_b64: enc.b64(enc.hexToBytes(data.pubHex)),
+      shard_full_hex: data.shard_full_hex,
+      shard_ensured: false,
+    }],
+    selectedIndex: 0,
+  };
+  
+  // Register shard with QP node
+  try {
+    const addr = data.pubHex.toLowerCase();
+    const part0 = shardPartForNode0(data.shard_full_hex);
+    const node = getNode();
+    const res = await fetch(`${node}/k2/setShard`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ address: addr, shard: part0 }),
+    });
+    if (res.ok) {
+      payload.accounts[0].shard_ensured = true;
+    }
+  } catch (err) {
+    console.warn('Failed to register shard with node:', err);
+  }
+  
+  const bundle = await vaultEncrypt(password, payload);
+  localStorage.setItem(STORE.VAULT, JSON.stringify(bundle));
+  
+  unlocked = payload;
+  saveUnlockedToSession(); // Cache for page reload persistence
+  setUnlockUntil(24);
+  
+  return { address: data.pubHex };
+}
+
+export async function changePassword(oldPassword: string, newPassword: string): Promise<void> {
+  // First unlock with old password to verify
+  const vaultStr = localStorage.getItem(STORE.VAULT);
+  if (!vaultStr) throw new Error('No vault');
+  
+  const vault: VaultBundle = JSON.parse(vaultStr);
+  let data: VaultData;
+  
+  try {
+    data = await vaultDecrypt(oldPassword, vault);
+  } catch {
+    throw new Error('Wrong password');
+  }
+  
+  // Re-encrypt with new password
+  const bundle = await vaultEncrypt(newPassword, data);
+  localStorage.setItem(STORE.VAULT, JSON.stringify(bundle));
+}
+
+export function deleteWallet(): void {
+  localStorage.removeItem(STORE.VAULT);
+  localStorage.removeItem(STORE.UNLOCK_UNTIL);
+  localStorage.removeItem(STORE.LOCK);
+  unlocked = null;
+}
+
+// ---- Node API helpers ----
+export async function fetchBalance(address: string): Promise<number> {
+  const node = getNode();
+  try {
+    const res = await fetch(`${node}/balance/${address}`);
+    if (!res.ok) throw new Error(`Balance fetch failed: ${res.status}`);
+    const data = await res.json();
+    return data.balance ?? data.Balance ?? 0;
+  } catch (err) {
+    console.error('Failed to fetch balance:', err);
+    return 0;
+  }
+}
+
+export async function fetchNonce(address: string): Promise<number> {
+  const node = getNode();
+  try {
+    const res = await fetch(`${node}/nonce/${address}`);
+    if (!res.ok) throw new Error(`Nonce fetch failed: ${res.status}`);
+    const data = await res.json();
+    return data.nonce ?? data.Nonce ?? 0;
+  } catch (err) {
+    console.error('Failed to fetch nonce:', err);
+    return 0;
+  }
+}
+
+export async function broadcastTx(tx: QpTransaction): Promise<{ hash: string }> {
+  const node = getNode();
+  const res = await fetch(`${node}/tx`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(tx),
+  });
+  
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Broadcast failed: ${text}`);
+  }
+  
+  return await res.json();
+}
+
+export interface RecentTransaction {
+  hash: string;
+  tx: QpTransaction;
+  stored_at_unix: number;
+  kind?: string;
+  info?: Record<string, any>;
+}
+
+export async function fetchRecentTransactions(address: string): Promise<RecentTransaction[]> {
+  const node = getNode();
+  try {
+    const res = await fetch(`${node}/recent/${address}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.txs || data.transactions || [];
+  } catch {
+    return [];
+  }
+}
+
+// ---- Get wallet state ----
+export function getWalletState(): {
+  locked: boolean;
+  hasVault: boolean;
+  address: string | null;
+  node: string;
+} {
+  return {
+    locked: isLocked(),
+    hasVault: hasVault(),
+    address: getAddress(),
+    node: getNode(),
+  };
+}
