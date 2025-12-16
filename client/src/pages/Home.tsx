@@ -82,6 +82,7 @@ export default function Home() {
     streamId: null,
     isBroadcaster: false,
   });
+  const [livestreamWsMessage, setLivestreamWsMessage] = useState<any>(null);
   const { toast } = useToast();
 
   // WebSocket message handler
@@ -178,6 +179,14 @@ export default function Home() {
         title: "Livestream Ended",
         description: "The broadcast has ended",
       });
+    } else if (
+      message.type === "viewer_joined" ||
+      message.type === "stream_offer" ||
+      message.type === "stream_answer" ||
+      message.type === "stream_ice_candidate"
+    ) {
+      // Forward livestream signaling messages to the modal
+      setLivestreamWsMessage(message);
     }
   }, [toast, selectedConversationId]);
 
@@ -792,6 +801,7 @@ export default function Home() {
           streamerId={livestreamState.streamerId}
           sendWebSocketMessage={sendWebSocketMessage}
           currentUserId={currentUser.id}
+          wsMessage={livestreamWsMessage}
         />
       )}
 

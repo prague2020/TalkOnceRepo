@@ -117,6 +117,12 @@ class WebSocketService {
               fromId: clientId,
               candidate: message.candidate,
             });
+          } else if (message.type === "request_stream" && clientId) {
+            // Viewer requests to join the stream - forward to broadcaster
+            this.sendToUser(message.streamerId, {
+              type: "viewer_joined",
+              viewerId: clientId,
+            });
           }
         } catch (error) {
           console.error("WebSocket message error:", error);

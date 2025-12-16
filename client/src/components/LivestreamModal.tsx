@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Video, VideoOff, Mic, MicOff, PhoneOff, Users } from "lucide-react";
@@ -13,6 +13,7 @@ interface LivestreamModalProps {
   streamerId?: string;
   sendWebSocketMessage: (message: any) => void;
   currentUserId: string;
+  wsMessage?: any;
 }
 
 export function LivestreamModal({
@@ -24,6 +25,7 @@ export function LivestreamModal({
   streamerId,
   sendWebSocketMessage,
   currentUserId,
+  wsMessage,
 }: LivestreamModalProps) {
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(false);
@@ -32,8 +34,86 @@ export function LivestreamModal({
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
-  const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  const iceServersRef = useRef<RTCIceServer[]>([]);
+  
+  // For broadcaster: map of viewerId -> RTCPeerConnection
+  const viewerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  // For viewer: single peer connection to broadcaster
+  const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
+
+  // Fetch TURN credentials once
+  const fetchIceServers = useCallback(async () => {
+    let iceServers: RTCIceServer[] = [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun.cloudflare.com:3478" },
+    ];
+
+    try {
+      const turnResponse = await fetch("/api/turn-credentials");
+      if (turnResponse.ok) {
+        const turnData = await turnResponse.json();
+        if (turnData.iceServers && Array.isArray(turnData.iceServers)) {
+          iceServers = turnData.iceServers;
+        }
+      }
+    } catch (error) {
+      console.error("Failed to fetch TURN credentials:", error);
+    }
+
+    iceServersRef.current = iceServers;
+    return iceServers;
+  }, []);
+
+  // Broadcaster: create peer connection for a viewer
+  const createViewerConnection = useCallback(async (viewerId: string) => {
+    if (!localStreamRef.current) return;
+
+    let iceServers = iceServersRef.current;
+    if (iceServers.length === 0) {
+      iceServers = await fetchIceServers();
+    }
+
+    const pc = new RTCPeerConnection({
+      iceServers,
+      iceCandidatePoolSize: 10,
+    });
+
+    // Add local tracks to the connection
+    localStreamRef.current.getTracks().forEach(track => {
+      pc.addTrack(track, localStreamRef.current!);
+    });
+
+    pc.onicecandidate = (event) => {
+      if (event.candidate) {
+        sendWebSocketMessage({
+          type: "stream_ice_candidate",
+          targetId: viewerId,
+          candidate: event.candidate,
+        });
+      }
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
+        viewerConnectionsRef.current.delete(viewerId);
+        setViewerCount(viewerConnectionsRef.current.size);
+      }
+    };
+
+    viewerConnectionsRef.current.set(viewerId, pc);
+    setViewerCount(viewerConnectionsRef.current.size);
+
+    // Create and send offer
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+
+    sendWebSocketMessage({
+      type: "stream_offer",
+      viewerId,
+      offer: pc.localDescription,
+    });
+  }, [fetchIceServers, sendWebSocketMessage]);
 
   // Initialize broadcaster stream
   useEffect(() => {
@@ -41,6 +121,8 @@ export function LivestreamModal({
 
     const initBroadcasterStream = async () => {
       try {
+        await fetchIceServers();
+        
         const stream = await navigator.mediaDevices.getUserMedia({
           video: true,
           audio: true,
@@ -67,36 +149,21 @@ export function LivestreamModal({
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach(track => track.stop());
       }
+      // Close all viewer connections
+      viewerConnectionsRef.current.forEach(pc => pc.close());
+      viewerConnectionsRef.current.clear();
     };
-  }, [open, isBroadcaster, toast]);
+  }, [open, isBroadcaster, toast, fetchIceServers]);
 
   // Initialize viewer connection
   useEffect(() => {
     if (!open || isBroadcaster || !streamerId) return;
 
     const initViewerConnection = async () => {
+      const iceServers = await fetchIceServers();
+
       const pc = new RTCPeerConnection({
-        iceServers: [
-          { urls: "stun:stun.l.google.com:19302" },
-          { urls: "stun:stun1.l.google.com:19302" },
-          { urls: "stun:stun2.l.google.com:19302" },
-          // TURN servers for firewall/NAT traversal
-          {
-            urls: "turn:openrelay.metered.ca:80",
-            username: "openrelayproject",
-            credential: "openrelayproject",
-          },
-          {
-            urls: "turn:openrelay.metered.ca:443",
-            username: "openrelayproject",
-            credential: "openrelayproject",
-          },
-          {
-            urls: "turn:openrelay.metered.ca:443?transport=tcp",
-            username: "openrelayproject",
-            credential: "openrelayproject",
-          },
-        ],
+        iceServers,
         iceCandidatePoolSize: 10,
       });
 
@@ -133,7 +200,51 @@ export function LivestreamModal({
         peerConnectionRef.current.close();
       }
     };
-  }, [open, isBroadcaster, streamerId, sendWebSocketMessage, currentUserId]);
+  }, [open, isBroadcaster, streamerId, sendWebSocketMessage, currentUserId, fetchIceServers]);
+
+  // Handle incoming WebSocket messages for signaling
+  useEffect(() => {
+    if (!wsMessage || !open) return;
+
+    const handleSignaling = async () => {
+      if (wsMessage.type === "viewer_joined" && isBroadcaster) {
+        // A viewer wants to join - create connection and send offer
+        await createViewerConnection(wsMessage.viewerId);
+      } else if (wsMessage.type === "stream_offer" && !isBroadcaster && peerConnectionRef.current) {
+        // Viewer received offer from broadcaster
+        const pc = peerConnectionRef.current;
+        await pc.setRemoteDescription(new RTCSessionDescription(wsMessage.offer));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+
+        sendWebSocketMessage({
+          type: "stream_answer",
+          streamerId: wsMessage.streamerId,
+          answer: pc.localDescription,
+        });
+      } else if (wsMessage.type === "stream_answer" && isBroadcaster) {
+        // Broadcaster received answer from viewer
+        const viewerPc = viewerConnectionsRef.current.get(wsMessage.viewerId);
+        if (viewerPc) {
+          await viewerPc.setRemoteDescription(new RTCSessionDescription(wsMessage.answer));
+        }
+      } else if (wsMessage.type === "stream_ice_candidate") {
+        // ICE candidate from the other side
+        const candidate = new RTCIceCandidate(wsMessage.candidate);
+        
+        if (isBroadcaster) {
+          const viewerPc = viewerConnectionsRef.current.get(wsMessage.fromId);
+          if (viewerPc) {
+            await viewerPc.addIceCandidate(candidate);
+          }
+        } else if (peerConnectionRef.current) {
+          await peerConnectionRef.current.addIceCandidate(candidate);
+        }
+      }
+    };
+
+    handleSignaling().catch(console.error);
+  }, [wsMessage, open, isBroadcaster, createViewerConnection, sendWebSocketMessage]);
 
   const toggleMute = () => {
     if (localStreamRef.current) {
