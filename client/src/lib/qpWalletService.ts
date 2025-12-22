@@ -540,3 +540,128 @@ export function getWalletState(): {
     node: getNode(),
   };
 }
+
+// ---- Debug error result type ----
+export interface NodeOperationResult {
+  success: boolean;
+  data?: any;
+  error?: string;
+  statusCode?: number;
+  rawResponse?: string;
+}
+
+// ---- Faucet / Add Money ----
+// Request test QP from the node faucet
+export async function requestFaucet(amount?: number): Promise<NodeOperationResult> {
+  if (isLocked()) {
+    return { success: false, error: 'Wallet is locked' };
+  }
+  
+  const node = getNode();
+  const acct = getSelectedAccount();
+  const addr = acct.address.toLowerCase();
+  
+  // First ensure shard is registered (required for any operation)
+  try {
+    await ensureShardOnNode(addr);
+  } catch (err: any) {
+    return { 
+      success: false, 
+      error: `Shard registration failed: ${err.message}` 
+    };
+  }
+  
+  // Try faucet endpoint
+  try {
+    const res = await fetch(`${node}/faucet`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ 
+        address: addr,
+        amount: amount || 1000, // Default 1000 QP
+      }),
+    });
+    
+    const rawText = await res.text();
+    
+    if (!res.ok) {
+      return {
+        success: false,
+        error: `Faucet request failed`,
+        statusCode: res.status,
+        rawResponse: rawText,
+      };
+    }
+    
+    try {
+      const data = JSON.parse(rawText);
+      return { success: true, data, statusCode: res.status };
+    } catch {
+      return { success: true, data: rawText, statusCode: res.status };
+    }
+  } catch (err: any) {
+    return { 
+      success: false, 
+      error: `Network error: ${err.message}` 
+    };
+  }
+}
+
+// ---- Debug: Test shard status ----
+export async function debugCheckShardStatus(): Promise<NodeOperationResult> {
+  if (isLocked()) {
+    return { success: false, error: 'Wallet is locked' };
+  }
+  
+  const node = getNode();
+  const acct = getSelectedAccount();
+  const addr = acct.address.toLowerCase();
+  
+  try {
+    const res = await fetch(`${node}/k2/hasShard?address=${addr}`);
+    const rawText = await res.text();
+    
+    if (!res.ok) {
+      return {
+        success: false,
+        error: `Shard check failed`,
+        statusCode: res.status,
+        rawResponse: rawText,
+      };
+    }
+    
+    try {
+      const data = JSON.parse(rawText);
+      return { success: true, data, statusCode: res.status };
+    } catch {
+      return { success: true, data: rawText, statusCode: res.status };
+    }
+  } catch (err: any) {
+    return { 
+      success: false, 
+      error: `Network error: ${err.message}` 
+    };
+  }
+}
+
+// ---- Debug: Test node connectivity ----
+export async function debugNodePing(): Promise<NodeOperationResult> {
+  const node = getNode();
+  
+  try {
+    const res = await fetch(`${node}/health`);
+    const rawText = await res.text();
+    
+    return {
+      success: res.ok,
+      statusCode: res.status,
+      rawResponse: rawText,
+      error: res.ok ? undefined : `Node returned ${res.status}`,
+    };
+  } catch (err: any) {
+    return { 
+      success: false, 
+      error: `Network error: ${err.message}` 
+    };
+  }
+}

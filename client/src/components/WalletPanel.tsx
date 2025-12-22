@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Wallet, Plus, Send, Clock, Network, ArrowDownToLine, Lock, Unlock, Key, Copy, Eye, EyeOff, RefreshCw, Download, Upload, Settings } from "lucide-react";
+import { Wallet, Plus, Send, Clock, Network, ArrowDownToLine, Lock, Unlock, Key, Copy, Eye, EyeOff, RefreshCw, Download, Upload, Settings, Bug, Coins } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Wallet as WalletType, QpTransactionWithUsers, User, QpWithdrawal } from "@shared/schema";
@@ -44,6 +44,10 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
   const [showImport, setShowImport] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [recentTxs, setRecentTxs] = useState<qpWallet.RecentTransaction[]>([]);
+  const [showDebug, setShowDebug] = useState(false);
+  const [debugLog, setDebugLog] = useState<string[]>([]);
+  const [isFaucetLoading, setIsFaucetLoading] = useState(false);
+  const [faucetAmount, setFaucetAmount] = useState("1000");
 
   // Refresh wallet state
   const refreshWalletState = useCallback(() => {
@@ -355,6 +359,73 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     fetchNodeBalance();
   };
 
+  // Add debug log entry
+  const addDebugLog = (message: string) => {
+    const timestamp = new Date().toLocaleTimeString();
+    setDebugLog(prev => [`[${timestamp}] ${message}`, ...prev.slice(0, 49)]);
+  };
+
+  // Request QP from faucet
+  const handleFaucet = async () => {
+    const amount = parseInt(faucetAmount) || 1000;
+    setIsFaucetLoading(true);
+    addDebugLog(`Requesting ${amount} QP from faucet...`);
+    
+    try {
+      const result = await qpWallet.requestFaucet(amount);
+      
+      if (result.success) {
+        addDebugLog(`Faucet success! Response: ${JSON.stringify(result.data)}`);
+        toast({
+          title: "QP Added!",
+          description: `Successfully received ${amount} QP`,
+        });
+        fetchNodeBalance();
+      } else {
+        const errorDetail = result.rawResponse 
+          ? `${result.error} (${result.statusCode}): ${result.rawResponse}`
+          : result.error || 'Unknown error';
+        addDebugLog(`Faucet FAILED: ${errorDetail}`);
+        toast({
+          title: "Faucet Failed",
+          description: result.error || "Could not add QP",
+          variant: "destructive",
+        });
+      }
+    } catch (err: any) {
+      addDebugLog(`Faucet ERROR: ${err.message}`);
+      toast({
+        title: "Faucet Error",
+        description: err.message,
+        variant: "destructive",
+      });
+    } finally {
+      setIsFaucetLoading(false);
+    }
+  };
+
+  // Check shard status (debug)
+  const handleDebugShardCheck = async () => {
+    addDebugLog("Checking shard status...");
+    const result = await qpWallet.debugCheckShardStatus();
+    if (result.success) {
+      addDebugLog(`Shard status: ${JSON.stringify(result.data)}`);
+    } else {
+      addDebugLog(`Shard check FAILED: ${result.error} ${result.rawResponse || ''}`);
+    }
+  };
+
+  // Ping node (debug)
+  const handleDebugNodePing = async () => {
+    addDebugLog(`Pinging node ${qpWallet.getNode()}...`);
+    const result = await qpWallet.debugNodePing();
+    if (result.success) {
+      addDebugLog(`Node OK (${result.statusCode}): ${result.rawResponse}`);
+    } else {
+      addDebugLog(`Node FAILED: ${result.error}`);
+    }
+  };
+
   // Render create wallet screen
   const renderCreateWallet = () => (
     <div className="space-y-6 py-4">
@@ -633,19 +704,85 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
           <CardTitle className="text-lg">Balance</CardTitle>
-          <Button variant="ghost" size="icon" onClick={fetchNodeBalance} title="Refresh balance">
-            <RefreshCw className="w-4 h-4" />
-          </Button>
+          <div className="flex gap-1">
+            <Button variant="ghost" size="icon" onClick={() => setShowDebug(!showDebug)} title="Debug panel" data-testid="button-toggle-debug">
+              <Bug className="w-4 h-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={fetchNodeBalance} title="Refresh balance" data-testid="button-refresh-balance">
+              <RefreshCw className="w-4 h-4" />
+            </Button>
+          </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
           <div className="text-3xl font-bold" data-testid="text-node-balance">
             {nodeBalance !== null ? `${nodeBalance.toLocaleString()} QP` : "Loading..."}
           </div>
-          <p className="text-xs text-muted-foreground mt-1">
+          <p className="text-xs text-muted-foreground">
             Node: {walletState.node}
           </p>
+          
+          {/* Add Money / Faucet */}
+          <div className="flex gap-2 pt-2 border-t">
+            <Input
+              type="number"
+              placeholder="Amount"
+              value={faucetAmount}
+              onChange={(e) => setFaucetAmount(e.target.value)}
+              className="w-24"
+              data-testid="input-faucet-amount"
+            />
+            <Button 
+              onClick={handleFaucet}
+              disabled={isFaucetLoading}
+              className="flex-1"
+              data-testid="button-add-money"
+            >
+              {isFaucetLoading ? (
+                <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Coins className="w-4 h-4 mr-2" />
+              )}
+              Add Money
+            </Button>
+          </div>
         </CardContent>
       </Card>
+
+      {/* Debug Panel */}
+      {showDebug && (
+        <Card className="border-dashed border-yellow-500/50">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Bug className="w-4 h-4 text-yellow-500" />
+              Debug Panel
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={handleDebugNodePing} data-testid="button-debug-ping">
+                Ping Node
+              </Button>
+              <Button size="sm" variant="outline" onClick={handleDebugShardCheck} data-testid="button-debug-shard">
+                Check Shard
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setDebugLog([])} data-testid="button-debug-clear">
+                Clear
+              </Button>
+            </div>
+            <div className="bg-muted rounded p-2 h-32 overflow-y-auto font-mono text-xs" data-testid="container-debug-log">
+              {debugLog.length === 0 ? (
+                <span className="text-muted-foreground">No logs yet. Use buttons above to test.</span>
+              ) : (
+                debugLog.map((log, i) => (
+                  <div key={i} className={log.includes('FAILED') || log.includes('ERROR') ? 'text-red-500' : log.includes('success') || log.includes('OK') ? 'text-green-500' : ''} data-testid={`text-debug-log-${i}`}>
+                    {log}
+                  </div>
+                ))
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* App Balance (from database) */}
       <Card>
