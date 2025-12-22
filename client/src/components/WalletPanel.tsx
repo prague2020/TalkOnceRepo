@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Wallet, Plus, Send, Clock, Network, ArrowDownToLine, Lock, Unlock, Key, Copy, Eye, EyeOff, RefreshCw, Download, Upload, Settings, Bug, Coins } from "lucide-react";
+import { SiEthereum } from "react-icons/si";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Wallet as WalletType, QpTransactionWithUsers, User, QpWithdrawal } from "@shared/schema";
@@ -15,6 +16,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { format } from "date-fns";
 import { SendMoneyModal } from "@/components/SendMoneyModal";
 import * as qpWallet from "@/lib/qpWalletService";
+import * as evmPayments from "@/lib/evmPayments";
+import { Progress } from "@/components/ui/progress";
 
 interface WalletPanelProps {
   open: boolean;
@@ -46,8 +49,15 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
   const [recentTxs, setRecentTxs] = useState<qpWallet.RecentTransaction[]>([]);
   const [showDebug, setShowDebug] = useState(false);
   const [debugLog, setDebugLog] = useState<string[]>([]);
-  const [isFaucetLoading, setIsFaucetLoading] = useState(false);
-  const [faucetAmount, setFaucetAmount] = useState("1000");
+  
+  // ETH Payment state (MetaMask)
+  const [ethAmount, setEthAmount] = useState("0.01");
+  const [ethPrice, setEthPrice] = useState<number | null>(null);
+  const [isPayingETH, setIsPayingETH] = useState(false);
+  const [ethPaymentStep, setEthPaymentStep] = useState<'idle' | 'sending' | 'confirming' | 'crediting' | 'done' | 'error'>('idle');
+  const [ethConfirmations, setEthConfirmations] = useState(0);
+  const [ethTxHash, setEthTxHash] = useState<string | null>(null);
+  const [ethPaymentError, setEthPaymentError] = useState<string | null>(null);
 
   // Refresh wallet state
   const refreshWalletState = useCallback(() => {
@@ -365,43 +375,118 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     setDebugLog(prev => [`[${timestamp}] ${message}`, ...prev.slice(0, 49)]);
   };
 
-  // Request QP from faucet
-  const handleFaucet = async () => {
-    const amount = parseInt(faucetAmount) || 1000;
-    setIsFaucetLoading(true);
-    addDebugLog(`Requesting ${amount} QP from faucet...`);
-    
-    try {
-      const result = await qpWallet.requestFaucet(amount);
-      
-      if (result.success) {
-        addDebugLog(`Faucet success! Response: ${JSON.stringify(result.data)}`);
-        toast({
-          title: "QP Added!",
-          description: `Successfully received ${amount} QP`,
-        });
-        fetchNodeBalance();
-      } else {
-        const errorDetail = result.rawResponse 
-          ? `${result.error} (${result.statusCode}): ${result.rawResponse}`
-          : result.error || 'Unknown error';
-        addDebugLog(`Faucet FAILED: ${errorDetail}`);
-        toast({
-          title: "Faucet Failed",
-          description: result.error || "Could not add QP",
-          variant: "destructive",
-        });
-      }
-    } catch (err: any) {
-      addDebugLog(`Faucet ERROR: ${err.message}`);
+  // Fetch ETH price on mount
+  useEffect(() => {
+    evmPayments.fetchEthUsdPrice().then(setEthPrice);
+  }, []);
+
+  // Update estimated USDT when ETH amount changes
+  const estimatedUsdt = ethPrice && ethAmount ? (parseFloat(ethAmount) * ethPrice).toFixed(2) : null;
+
+  // Handle ETH payment via MetaMask
+  const handleETHPayment = async () => {
+    if (!evmPayments.isMetaMaskAvailable()) {
       toast({
-        title: "Faucet Error",
-        description: err.message,
+        title: "MetaMask Required",
+        description: "Please install MetaMask to add funds via ETH",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const amount = parseFloat(ethAmount);
+    if (!amount || amount <= 0) {
+      toast({
+        title: "Invalid Amount",
+        description: "Please enter a valid ETH amount",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const qpAddress = qpWallet.getAddress();
+    if (!qpAddress) {
+      toast({
+        title: "Wallet Not Ready",
+        description: "Please unlock your wallet first",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsPayingETH(true);
+    setEthPaymentStep('sending');
+    setEthTxHash(null);
+    setEthPaymentError(null);
+    setEthConfirmations(0);
+    addDebugLog(`Starting ETH payment: ${amount} ETH to deposit address...`);
+
+    try {
+      // Step 1: Send ETH via MetaMask
+      addDebugLog("Opening MetaMask...");
+      const txHash = await evmPayments.sendETH(amount);
+      setEthTxHash(txHash);
+      addDebugLog(`Transaction sent! Hash: ${txHash}`);
+      
+      // Step 2: Wait for confirmations
+      setEthPaymentStep('confirming');
+      addDebugLog("Waiting for confirmations...");
+      
+      const { amountEth } = await evmPayments.waitETHConfirmations(txHash, {
+        minConf: 2,
+        pollMs: 3000,
+        onConf: (current, required) => {
+          setEthConfirmations(current);
+          addDebugLog(`Confirmation ${current}/${required}`);
+        }
+      });
+      
+      // Step 3: Credit node
+      setEthPaymentStep('crediting');
+      addDebugLog("Crediting your QP wallet...");
+      
+      const nodeUrl = qpWallet.getNode();
+      const creditResult = await evmPayments.creditNodeWithETH(
+        nodeUrl,
+        qpAddress,
+        txHash,
+        amountEth,
+        { eth_usd_price: ethPrice || undefined }
+      );
+      
+      addDebugLog(`Credit success! Result: ${JSON.stringify(creditResult)}`);
+      setEthPaymentStep('done');
+      
+      toast({
+        title: "Funds Added!",
+        description: `Successfully deposited ${amountEth.toFixed(6)} ETH`,
+      });
+      
+      // Refresh balance
+      fetchNodeBalance();
+      
+    } catch (err: any) {
+      const errorMsg = err.message || 'Unknown error';
+      setEthPaymentError(errorMsg);
+      setEthPaymentStep('error');
+      addDebugLog(`ETH payment ERROR: ${errorMsg}`);
+      
+      toast({
+        title: "Payment Failed",
+        description: errorMsg,
         variant: "destructive",
       });
     } finally {
-      setIsFaucetLoading(false);
+      setIsPayingETH(false);
     }
+  };
+
+  // Reset ETH payment state
+  const resetEthPayment = () => {
+    setEthPaymentStep('idle');
+    setEthTxHash(null);
+    setEthPaymentError(null);
+    setEthConfirmations(0);
   };
 
   // Check shard status (debug)
@@ -721,29 +806,122 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
             Node: {walletState.node}
           </p>
           
-          {/* Add Money / Faucet */}
-          <div className="flex gap-2 pt-2 border-t">
-            <Input
-              type="number"
-              placeholder="Amount"
-              value={faucetAmount}
-              onChange={(e) => setFaucetAmount(e.target.value)}
-              className="w-24"
-              data-testid="input-faucet-amount"
-            />
-            <Button 
-              onClick={handleFaucet}
-              disabled={isFaucetLoading}
-              className="flex-1"
-              data-testid="button-add-money"
-            >
-              {isFaucetLoading ? (
-                <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
-              ) : (
-                <Coins className="w-4 h-4 mr-2" />
-              )}
-              Add Money
-            </Button>
+          {/* Add Funds via ETH (MetaMask) */}
+          <div className="pt-3 border-t space-y-3">
+            <div className="flex items-center gap-2">
+              <SiEthereum className="w-5 h-5 text-blue-400" />
+              <span className="text-sm font-medium">Add Funds (ETH via MetaMask)</span>
+            </div>
+            
+            {ethPaymentStep === 'idle' && (
+              <>
+                <div className="flex gap-2">
+                  <Input
+                    type="number"
+                    step="0.001"
+                    min="0"
+                    placeholder="ETH"
+                    value={ethAmount}
+                    onChange={(e) => setEthAmount(e.target.value)}
+                    className="w-28"
+                    data-testid="input-eth-amount"
+                  />
+                  <Button 
+                    onClick={handleETHPayment}
+                    disabled={isPayingETH || !evmPayments.isMetaMaskAvailable()}
+                    className="flex-1"
+                    data-testid="button-add-money"
+                  >
+                    {isPayingETH ? (
+                      <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                    ) : (
+                      <SiEthereum className="w-4 h-4 mr-2" />
+                    )}
+                    Pay with MetaMask
+                  </Button>
+                </div>
+                {estimatedUsdt && (
+                  <p className="text-xs text-muted-foreground">
+                    Estimated credit: ~${estimatedUsdt} USDT {ethPrice && `(1 ETH ≈ $${ethPrice.toFixed(2)})`}
+                  </p>
+                )}
+                {!evmPayments.isMetaMaskAvailable() && (
+                  <p className="text-xs text-yellow-500">
+                    MetaMask not detected. Please install the MetaMask browser extension.
+                  </p>
+                )}
+              </>
+            )}
+
+            {ethPaymentStep !== 'idle' && (
+              <div className="space-y-3 p-3 bg-muted rounded-lg">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">
+                    {ethPaymentStep === 'sending' && 'Sending transaction...'}
+                    {ethPaymentStep === 'confirming' && `Waiting for confirmations (${ethConfirmations}/2)...`}
+                    {ethPaymentStep === 'crediting' && 'Crediting your wallet...'}
+                    {ethPaymentStep === 'done' && 'Payment complete!'}
+                    {ethPaymentStep === 'error' && 'Payment failed'}
+                  </span>
+                  {(ethPaymentStep === 'done' || ethPaymentStep === 'error') && (
+                    <Button size="sm" variant="ghost" onClick={resetEthPayment} data-testid="button-reset-payment">
+                      Dismiss
+                    </Button>
+                  )}
+                </div>
+                
+                {/* Progress bars */}
+                <div className="space-y-2">
+                  <div>
+                    <div className="flex justify-between text-xs mb-1">
+                      <span>1. Transaction</span>
+                      <span>{ethPaymentStep === 'sending' ? 'Pending...' : ethTxHash ? '✓' : ''}</span>
+                    </div>
+                    <Progress 
+                      value={ethPaymentStep === 'sending' ? 50 : ethTxHash ? 100 : 0} 
+                      className="h-1"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-xs mb-1">
+                      <span>2. Confirmations</span>
+                      <span>{ethConfirmations}/2</span>
+                    </div>
+                    <Progress 
+                      value={ethPaymentStep === 'confirming' ? (ethConfirmations / 2) * 100 : 
+                             ['crediting', 'done'].includes(ethPaymentStep) ? 100 : 0} 
+                      className="h-1"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-xs mb-1">
+                      <span>3. Credit Wallet</span>
+                      <span>{ethPaymentStep === 'done' ? '✓' : ''}</span>
+                    </div>
+                    <Progress 
+                      value={ethPaymentStep === 'crediting' ? 50 : ethPaymentStep === 'done' ? 100 : 0} 
+                      className="h-1"
+                    />
+                  </div>
+                </div>
+
+                {ethTxHash && (
+                  <p className="text-xs font-mono text-muted-foreground break-all">
+                    TX: {ethTxHash}
+                  </p>
+                )}
+                
+                {ethPaymentError && (
+                  <p className="text-xs text-red-500">{ethPaymentError}</p>
+                )}
+                
+                {ethPaymentStep === 'done' && (
+                  <p className="text-xs text-green-500 font-medium">
+                    Funds successfully added to your wallet!
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
