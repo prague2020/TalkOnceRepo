@@ -49,6 +49,8 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
   const [recentTxs, setRecentTxs] = useState<qpWallet.RecentTransaction[]>([]);
   const [showDebug, setShowDebug] = useState(false);
   const [debugLog, setDebugLog] = useState<string[]>([]);
+  const [testFaucetAmount, setTestFaucetAmount] = useState("1000");
+  const [isDebugFaucetLoading, setIsDebugFaucetLoading] = useState(false);
   
   // ETH Payment state (MetaMask)
   const [ethAmount, setEthAmount] = useState("0.01");
@@ -532,6 +534,81 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
       addDebugLog(`Node OK (${result.statusCode}): ${result.rawResponse}`);
     } else {
       addDebugLog(`Node FAILED: ${result.error}`);
+      if (result.rawResponse) {
+        addDebugLog(`  └─ Server response: ${result.rawResponse}`);
+      }
+    }
+  };
+
+  // Fetch balance (debug)
+  const handleDebugFetchBalance = async () => {
+    const addr = qpWallet.getAddress();
+    if (!addr) {
+      addDebugLog("ERROR: Wallet not unlocked");
+      return;
+    }
+    addDebugLog(`Fetching balance for ${addr.slice(0, 10)}...`);
+    
+    try {
+      const node = qpWallet.getNode();
+      const res = await fetch(`${node}/balance?address=${addr.toLowerCase()}`);
+      const rawText = await res.text();
+      
+      if (res.ok) {
+        try {
+          const data = JSON.parse(rawText);
+          addDebugLog(`Balance OK: ${JSON.stringify(data)}`);
+        } catch {
+          addDebugLog(`Balance OK (raw): ${rawText}`);
+        }
+      } else {
+        addDebugLog(`Balance FAILED (${res.status}): ${rawText}`);
+      }
+    } catch (err: any) {
+      addDebugLog(`Balance ERROR: ${err.message}`);
+    }
+  };
+
+  // Test faucet / Add Money (debug)
+  const handleDebugFaucet = async () => {
+    const amount = parseInt(testFaucetAmount) || 1000;
+    setIsDebugFaucetLoading(true);
+    addDebugLog(`Requesting ${amount} QP from faucet...`);
+    
+    try {
+      const result = await qpWallet.requestFaucet(amount);
+      
+      if (result.success) {
+        addDebugLog(`Faucet success! Response: ${JSON.stringify(result.data)}`);
+        toast({
+          title: "Test QP Added!",
+          description: `Successfully received ${amount} QP from faucet`,
+        });
+        fetchNodeBalance();
+      } else {
+        // Show detailed error from server
+        const errorDetail = result.rawResponse 
+          ? `${result.error} (${result.statusCode})`
+          : result.error || 'Unknown error';
+        addDebugLog(`Faucet FAILED: ${errorDetail}`);
+        if (result.rawResponse) {
+          addDebugLog(`  └─ Server response: ${result.rawResponse}`);
+        }
+        toast({
+          title: "Faucet Failed",
+          description: result.error || "Could not add QP",
+          variant: "destructive",
+        });
+      }
+    } catch (err: any) {
+      addDebugLog(`Faucet ERROR: ${err.message}`);
+      toast({
+        title: "Faucet Error",
+        description: err.message,
+        variant: "destructive",
+      });
+    } finally {
+      setIsDebugFaucetLoading(false);
     }
   };
 
@@ -958,28 +1035,77 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
               <Bug className="w-4 h-4 text-yellow-500" />
               Debug Panel
             </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Node: {qpWallet.getNode()}
+            </p>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="flex gap-2">
+            {/* Debug Actions Row 1 */}
+            <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={handleDebugNodePing} data-testid="button-debug-ping">
                 Ping Node
               </Button>
               <Button size="sm" variant="outline" onClick={handleDebugShardCheck} data-testid="button-debug-shard">
                 Check Shard
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => setDebugLog([])} data-testid="button-debug-clear">
-                Clear
+              <Button size="sm" variant="outline" onClick={handleDebugFetchBalance} data-testid="button-debug-balance">
+                Fetch Balance
               </Button>
             </div>
-            <div className="bg-muted rounded p-2 h-32 overflow-y-auto font-mono text-xs" data-testid="container-debug-log">
+            
+            {/* Debug Actions Row 2 - Test Money */}
+            <div className="flex gap-2 items-center">
+              <Input
+                type="number"
+                placeholder="Amount"
+                value={testFaucetAmount}
+                onChange={(e) => setTestFaucetAmount(e.target.value)}
+                className="w-24"
+                data-testid="input-debug-faucet-amount"
+              />
+              <Button 
+                size="sm" 
+                variant="outline" 
+                onClick={handleDebugFaucet}
+                disabled={isDebugFaucetLoading}
+                data-testid="button-debug-faucet"
+              >
+                {isDebugFaucetLoading ? (
+                  <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
+                ) : (
+                  <Coins className="w-3 h-3 mr-1" />
+                )}
+                Test Add Money
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setDebugLog([])} data-testid="button-debug-clear">
+                Clear Log
+              </Button>
+            </div>
+            
+            {/* Debug Log Output */}
+            <div className="bg-muted rounded p-2 h-48 overflow-y-auto font-mono text-xs" data-testid="container-debug-log">
               {debugLog.length === 0 ? (
-                <span className="text-muted-foreground">No logs yet. Use buttons above to test.</span>
+                <span className="text-muted-foreground">No logs yet. Use buttons above to test node connectivity and operations.</span>
               ) : (
-                debugLog.map((log, i) => (
-                  <div key={i} className={log.includes('FAILED') || log.includes('ERROR') ? 'text-red-500' : log.includes('success') || log.includes('OK') ? 'text-green-500' : ''} data-testid={`text-debug-log-${i}`}>
-                    {log}
-                  </div>
-                ))
+                debugLog.map((log, i) => {
+                  const isError = log.includes('FAILED') || log.includes('ERROR') || log.includes('error');
+                  const isSuccess = log.includes('success') || log.includes('OK') || log.includes('✓');
+                  const isWarning = log.includes('WARNING') || log.includes('warn');
+                  return (
+                    <div 
+                      key={i} 
+                      className={
+                        isError ? 'text-red-500' : 
+                        isSuccess ? 'text-green-500' : 
+                        isWarning ? 'text-yellow-500' : 
+                        'text-foreground'
+                      } 
+                      data-testid={`text-debug-log-${i}`}
+                    >
+                      {log}
+                    </div>
+                  );
+                })
               )}
             </div>
           </CardContent>
