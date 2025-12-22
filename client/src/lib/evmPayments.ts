@@ -110,6 +110,7 @@ export interface ETHConfirmationResult {
   receipt: TransactionReceipt;
   tx: Transaction;
   amountEth: number;
+  amountWei: string;  // Canonical wei value for signature
 }
 
 export async function waitETHConfirmations(
@@ -144,7 +145,7 @@ export async function waitETHConfirmations(
 
   const wei = BigInt(tx.value || '0x0');
   const eth = Number(wei) / 1e18;
-  return { receipt: receipt!, tx, amountEth: eth };
+  return { receipt: receipt!, tx, amountEth: eth, amountWei: wei.toString() };
 }
 
 export interface USDTConfirmationResult {
@@ -197,6 +198,31 @@ export async function waitUSDTConfirmations(
 export interface CreditOptions {
   eth_usd_price?: number;
   usdt_fee?: number;
+  signature?: string;  // Ed25519 signature proving wallet ownership (2FA)
+  timestamp?: number;  // Timestamp of signature to prevent replay
+}
+
+/**
+ * Build a deterministic message to sign for credit requests.
+ * Format: "DEPOSIT:{address}:{txid}:{amountWei}:{timestamp}"
+ * Returns hex-encoded message for signMessage()
+ * 
+ * IMPORTANT: amountWei must be the exact canonical wei string from the transaction
+ * to ensure signature verification works correctly.
+ */
+export function buildCreditSignatureMessage(
+  qpAddressHex: string,
+  txHash: string,
+  amountWei: string,  // Canonical wei string (no floating point!)
+  timestamp: number
+): string {
+  const message = `DEPOSIT:${qpAddressHex.toLowerCase()}:${txHash.toLowerCase()}:${amountWei}:${timestamp}`;
+  // Convert to hex (simple ASCII)
+  let hex = '';
+  for (let i = 0; i < message.length; i++) {
+    hex += message.charCodeAt(i).toString(16).padStart(2, '0');
+  }
+  return hex;
 }
 
 export async function creditNodeWithETH(
@@ -206,9 +232,18 @@ export async function creditNodeWithETH(
   amountEth: number, 
   opts: CreditOptions = {}
 ): Promise<unknown> {
-  const payload: Record<string, unknown> = { address: qpAddressHex, txid: txHash, amount_eth: amountEth };
+  const payload: Record<string, unknown> = { 
+    address: qpAddressHex, 
+    txid: txHash, 
+    amount_eth: amountEth 
+  };
+  
   if (opts.eth_usd_price) payload.eth_usd_price = opts.eth_usd_price;
   if (opts.usdt_fee) payload.usdt_fee = opts.usdt_fee;
+  
+  // 2FA: Include signature and timestamp if provided
+  if (opts.signature) payload.signature = opts.signature;
+  if (opts.timestamp) payload.timestamp = opts.timestamp;
   
   const url = new URL('/eth/registerDeposit', nodeBaseUrl).toString();
   const r = await fetch(url, {

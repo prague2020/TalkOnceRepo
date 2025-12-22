@@ -422,6 +422,12 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     addDebugLog(`Starting ETH payment: ${amount} ETH to deposit address...`);
 
     try {
+      // Step 0: Ensure quantum-safe 2FA shard is registered on node
+      // This is required before any wallet operations
+      addDebugLog("Verifying shard with node (2FA)...");
+      await qpWallet.ensureShardOnNode(qpAddress);
+      addDebugLog("Shard verified ✓");
+
       // Step 1: Send ETH via MetaMask
       addDebugLog("Opening MetaMask...");
       const txHash = await evmPayments.sendETH(amount);
@@ -432,7 +438,7 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
       setEthPaymentStep('confirming');
       addDebugLog("Waiting for confirmations...");
       
-      const { amountEth } = await evmPayments.waitETHConfirmations(txHash, {
+      const { amountEth, amountWei } = await evmPayments.waitETHConfirmations(txHash, {
         minConf: 2,
         pollMs: 3000,
         onConf: (current, required) => {
@@ -441,17 +447,35 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
         }
       });
       
-      // Step 3: Credit node
+      // Step 3: Credit node with 2FA signature
       setEthPaymentStep('crediting');
-      addDebugLog("Crediting your QP wallet...");
+      addDebugLog("Signing credit request (2FA)...");
       
       const nodeUrl = qpWallet.getNode();
+      const timestamp = Date.now();
+      
+      // Build and sign the credit message for 2FA verification
+      // Use canonical wei string to prevent floating-point precision issues
+      const messageHex = evmPayments.buildCreditSignatureMessage(
+        qpAddress,
+        txHash,
+        amountWei,  // Use exact wei string, not floating-point ETH
+        timestamp
+      );
+      const signature = await qpWallet.signMessage(messageHex);
+      addDebugLog("Signature generated ✓");
+      
+      addDebugLog("Crediting your QP wallet...");
       const creditResult = await evmPayments.creditNodeWithETH(
         nodeUrl,
         qpAddress,
         txHash,
         amountEth,
-        { eth_usd_price: ethPrice || undefined }
+        { 
+          eth_usd_price: ethPrice || undefined,
+          signature,
+          timestamp 
+        }
       );
       
       addDebugLog(`Credit success! Result: ${JSON.stringify(creditResult)}`);
