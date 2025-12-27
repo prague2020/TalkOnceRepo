@@ -128,7 +128,7 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
     } catch (error: any) {
       toast({
         title: "Login failed",
-        description: error.message || "Invalid email or password",
+        description: error.message || "Invalid username or password",
         variant: "destructive",
       });
     } finally {
