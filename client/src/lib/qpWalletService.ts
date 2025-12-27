@@ -66,10 +66,17 @@ function shardPartForNode0(fullHexRaw: string): string {
   return s.slice(0, 32); // First 16 bytes (32 hex chars) for node 0
 }
 
+// Result from ensureShardOnNode - tells caller what happened
+export interface EnsureShardResult {
+  alreadyOnNode: boolean;  // true if shard was already registered
+  justEnsured: boolean;    // true if shard was just registered now
+}
+
 // ---- Ensure shard is registered on node before transactions ----
 // This is the 2FA step: node must have matching shard to verify transactions
 // Throws on failure - caller must handle errors
-export async function ensureShardOnNode(address: string): Promise<void> {
+// Returns info about whether shard was already on node or just ensured
+export async function ensureShardOnNode(address: string): Promise<EnsureShardResult> {
   if (isLocked()) throw new Error('Wallet is locked');
   
   const node = getNode();
@@ -87,7 +94,7 @@ export async function ensureShardOnNode(address: string): Promise<void> {
     if (checkRes.ok) {
       const data = await checkRes.json();
       if (data.has || data.hasShard) {
-        return; // Shard already registered
+        return { alreadyOnNode: true, justEnsured: false }; // Shard already registered
       }
     }
   } catch (err) {
@@ -111,6 +118,8 @@ export async function ensureShardOnNode(address: string): Promise<void> {
   // Update account to mark shard as ensured
   acct.shard_ensured = true;
   saveUnlockedToSession();
+  
+  return { alreadyOnNode: false, justEnsured: true };
 }
 
 // Account structure

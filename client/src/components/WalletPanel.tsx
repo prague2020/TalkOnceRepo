@@ -426,9 +426,13 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     try {
       // Step 0: Ensure quantum-safe 2FA shard is registered on node
       // This is required before any wallet operations
-      addDebugLog("Verifying shard with node (2FA)...");
-      await qpWallet.ensureShardOnNode(qpAddress);
-      addDebugLog("Shard verified ✓");
+      addDebugLog("Checking shard status with node...");
+      const shardResult = await qpWallet.ensureShardOnNode(qpAddress);
+      if (shardResult.justEnsured) {
+        addDebugLog("shard ensured ✓");
+      } else {
+        addDebugLog("shard already on node ✓");
+      }
 
       // Step 1: Send ETH via MetaMask
       addDebugLog("Opening MetaMask...");
