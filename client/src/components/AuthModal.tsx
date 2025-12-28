@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { useLocation } from "wouter";
 import {
   Dialog,
   DialogContent,
@@ -44,6 +45,13 @@ interface AuthModalProps {
 export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymous }: AuthModalProps) {
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
+
+  // Handle close button - redirect to landing page
+  const handleClose = () => {
+    onOpenChange(false);
+    setLocation("/landing");
+  };
 
   const signupForm = useForm<z.infer<typeof signupSchema>>({
     resolver: zodResolver(signupSchema),
@@ -138,15 +146,14 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
 
   return (
     <Dialog open={open} onOpenChange={(newOpen) => {
-      // Only allow closing if user explicitly chose an option
-      // This prevents dismissing by clicking outside or pressing escape
+      // If closing, redirect to landing page
       if (!newOpen) {
-        // Don't allow dismissing - user must choose login, signup, or guest
+        handleClose();
         return;
       }
       onOpenChange(newOpen);
     }}>
-      <DialogContent className="sm:max-w-md" data-testid="modal-auth" onPointerDownOutside={(e) => e.preventDefault()} onEscapeKeyDown={(e) => e.preventDefault()}>
+      <DialogContent className="sm:max-w-md" data-testid="modal-auth">
         <DialogHeader>
           <DialogTitle>Welcome to AnonChat</DialogTitle>
           <DialogDescription>
