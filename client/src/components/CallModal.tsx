@@ -51,6 +51,7 @@ export function CallModal({
   
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement>(null);
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
@@ -597,7 +598,7 @@ export function CallModal({
               remoteStreamRef.current = stream;
             }
             
-            // Attach stream to video element - but only call play() once
+            // Attach stream to video element for video calls
             if (remoteVideoRef.current && callType === "video") {
               const videoElement = remoteVideoRef.current;
               const needsNewSrcObject = videoElement.srcObject !== remoteStreamRef.current;
@@ -624,12 +625,29 @@ export function CallModal({
               } else {
                 addDebugLog("Remote stream already attached - skipping duplicate attachment");
               }
+            }
+            
+            // ALWAYS attach stream to audio element for voice calls (and as backup for video)
+            // This ensures audio plays even when video element is hidden
+            if (remoteAudioRef.current) {
+              const audioElement = remoteAudioRef.current;
+              const needsNewAudioSrc = audioElement.srcObject !== remoteStreamRef.current;
+              
+              if (needsNewAudioSrc) {
+                addDebugLog(`Attaching remote stream to audio element (${callType} call)`);
+                audioElement.srcObject = remoteStreamRef.current;
+                
+                setTimeout(() => {
+                  if (audioElement.srcObject === remoteStreamRef.current) {
+                    audioElement.play().catch((err) => {
+                      addDebugLog(`Remote audio autoplay issue (${err.name}): ${err.message}`, 'error');
+                      console.error('[CallModal] Remote audio autoplay issue:', err);
+                    });
+                  }
+                }, 100);
+              }
             } else {
-              console.log('[CallModal] Not attaching remote video:', {
-                hasVideoRef: !!remoteVideoRef.current,
-                callType,
-                isVideo: callType === "video"
-              });
+              console.log('[CallModal] No audio element ref available');
             }
           } else {
             console.error('[CallModal] ontrack event has no streams!');
@@ -1249,6 +1267,15 @@ export function CallModal({
             {callType === "video" ? "Video Call" : "Voice Call"} - {otherUser.displayName}
           </DialogTitle>
         </DialogHeader>
+
+        {/* Hidden audio element for voice calls - ALWAYS MOUNTED to ensure audio plays */}
+        <audio
+          ref={remoteAudioRef}
+          autoPlay
+          playsInline
+          data-testid="remote-audio"
+          style={{ display: 'none' }}
+        />
 
         {/* ALWAYS KEEP VIDEO ELEMENTS MOUNTED - never unmount during call */}
         <div className={`absolute inset-0 ${
