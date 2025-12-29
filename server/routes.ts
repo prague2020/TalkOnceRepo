@@ -1,8 +1,10 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { db } from "./db";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
-import { insertUserSchema, insertConversationSchema, insertMessageSchema, insertPaymentSchema, insertFriendRequestSchema, insertStorySchema, insertErrorReportSchema, type FriendRequest } from "@shared/schema";
+import { insertUserSchema, insertConversationSchema, insertMessageSchema, insertPaymentSchema, insertFriendRequestSchema, insertStorySchema, insertErrorReportSchema, type FriendRequest, groupMembers, users } from "@shared/schema";
+import { eq, and } from "drizzle-orm";
 import { wsService } from "./websocket";
 import bcrypt from "bcryptjs";
 
@@ -389,6 +391,232 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ error: "Failed to create message" });
     }
   });
+
+  // ============ CHAT MANAGEMENT FEATURES ============
+
+  // Block a user
+  app.post("/api/users/:userId/block", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { userId: blockedUserId } = req.params;
+
+      await storage.blockUser(currentUserId, blockedUserId);
+      res.json({ success: true, message: "User blocked" });
+    } catch (error) {
+      console.error("Error blocking user:", error);
+      res.status(500).json({ error: "Failed to block user" });
+    }
+  });
+
+  // Unblock a user
+  app.delete("/api/users/:userId/block", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { userId: blockedUserId } = req.params;
+
+      await storage.unblockUser(currentUserId, blockedUserId);
+      res.json({ success: true, message: "User unblocked" });
+    } catch (error) {
+      console.error("Error unblocking user:", error);
+      res.status(500).json({ error: "Failed to unblock user" });
+    }
+  });
+
+  // Get blocked users list
+  app.get("/api/blocked-users", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const blockedUsers = await storage.getBlockedUsers(currentUserId);
+      res.json(blockedUsers);
+    } catch (error) {
+      console.error("Error getting blocked users:", error);
+      res.status(500).json({ error: "Failed to get blocked users" });
+    }
+  });
+
+  // Check if user is blocked
+  app.get("/api/users/:userId/blocked", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { userId: otherUserId } = req.params;
+
+      const isBlocked = await storage.isUserBlocked(currentUserId, otherUserId);
+      res.json({ isBlocked });
+    } catch (error) {
+      console.error("Error checking block status:", error);
+      res.status(500).json({ error: "Failed to check block status" });
+    }
+  });
+
+  // Mute a conversation
+  app.post("/api/conversations/:conversationId/mute", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { conversationId } = req.params;
+      const { mutedUntil } = req.body; // null = forever, or ISO timestamp
+
+      await storage.muteConversation(currentUserId, conversationId, mutedUntil ? new Date(mutedUntil) : null);
+      res.json({ success: true, message: "Conversation muted" });
+    } catch (error) {
+      console.error("Error muting conversation:", error);
+      res.status(500).json({ error: "Failed to mute conversation" });
+    }
+  });
+
+  // Unmute a conversation
+  app.delete("/api/conversations/:conversationId/mute", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { conversationId } = req.params;
+
+      await storage.unmuteConversation(currentUserId, conversationId);
+      res.json({ success: true, message: "Conversation unmuted" });
+    } catch (error) {
+      console.error("Error unmuting conversation:", error);
+      res.status(500).json({ error: "Failed to unmute conversation" });
+    }
+  });
+
+  // Add conversation to favorites
+  app.post("/api/conversations/:conversationId/favorite", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { conversationId } = req.params;
+
+      await storage.addFavoriteConversation(currentUserId, conversationId);
+      res.json({ success: true, message: "Added to favorites" });
+    } catch (error) {
+      console.error("Error adding to favorites:", error);
+      res.status(500).json({ error: "Failed to add to favorites" });
+    }
+  });
+
+  // Remove conversation from favorites
+  app.delete("/api/conversations/:conversationId/favorite", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { conversationId } = req.params;
+
+      await storage.removeFavoriteConversation(currentUserId, conversationId);
+      res.json({ success: true, message: "Removed from favorites" });
+    } catch (error) {
+      console.error("Error removing from favorites:", error);
+      res.status(500).json({ error: "Failed to remove from favorites" });
+    }
+  });
+
+  // Clear all messages in a conversation (for current user only)
+  app.delete("/api/conversations/:conversationId/messages", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { conversationId } = req.params;
+
+      // For now, we delete all messages - in future could do per-user clearing
+      await storage.clearConversationMessages(conversationId);
+      res.json({ success: true, message: "Chat cleared" });
+    } catch (error) {
+      console.error("Error clearing chat:", error);
+      res.status(500).json({ error: "Failed to clear chat" });
+    }
+  });
+
+  // Delete entire conversation
+  app.delete("/api/conversations/:conversationId", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { conversationId } = req.params;
+
+      await storage.deleteConversation(conversationId);
+      res.json({ success: true, message: "Conversation deleted" });
+    } catch (error) {
+      console.error("Error deleting conversation:", error);
+      res.status(500).json({ error: "Failed to delete conversation" });
+    }
+  });
+
+  // Report a user
+  app.post("/api/users/:userId/report", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { userId: reportedUserId } = req.params;
+      const { reason, description, conversationId } = req.body;
+
+      if (!reason) {
+        return res.status(400).json({ error: "Reason is required" });
+      }
+
+      await storage.createUserReport(currentUserId, reportedUserId, reason, description, conversationId);
+      res.json({ success: true, message: "Report submitted" });
+    } catch (error) {
+      console.error("Error reporting user:", error);
+      res.status(500).json({ error: "Failed to submit report" });
+    }
+  });
+
+  // Get conversation settings (muted, favorite status)
+  app.get("/api/conversations/:conversationId/settings", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { conversationId } = req.params;
+
+      const settings = await storage.getConversationSettings(currentUserId, conversationId);
+      res.json(settings);
+    } catch (error) {
+      console.error("Error getting conversation settings:", error);
+      res.status(500).json({ error: "Failed to get conversation settings" });
+    }
+  });
+
+  // ============ END CHAT MANAGEMENT FEATURES ============
 
   app.post("/api/payments", async (req, res) => {
     try {

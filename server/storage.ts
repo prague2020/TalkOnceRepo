@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats, qpWithdrawals, stories, storyViews, livestreams, errorReports } from "@shared/schema";
+import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats, qpWithdrawals, stories, storyViews, livestreams, errorReports, blockedUsers, mutedConversations, favoriteConversations, userReports } from "@shared/schema";
 import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings, QpWithdrawal, InsertQpWithdrawal, UserWithNft, Story, InsertStory, StoryView, InsertStoryView, StoryWithUser, Livestream, InsertLivestream, ErrorReport, InsertErrorReport } from "@shared/schema";
 import { eq, and, or, desc, inArray, avg, count, sql as drizzleSql, lt } from "drizzle-orm";
 import crypto from "crypto";
@@ -99,6 +99,25 @@ export interface IStorage {
   getAllErrorReports(): Promise<ErrorReport[]>;
   getErrorReport(id: string): Promise<ErrorReport | undefined>;
   updateErrorReportStatus(id: string, status: string): Promise<ErrorReport | undefined>;
+
+  // Chat management features
+  blockUser(blockerId: string, blockedId: string): Promise<void>;
+  unblockUser(blockerId: string, blockedId: string): Promise<void>;
+  getBlockedUsers(userId: string): Promise<User[]>;
+  isUserBlocked(blockerId: string, blockedId: string): Promise<boolean>;
+  
+  muteConversation(userId: string, conversationId: string, mutedUntil: Date | null): Promise<void>;
+  unmuteConversation(userId: string, conversationId: string): Promise<void>;
+  
+  addFavoriteConversation(userId: string, conversationId: string): Promise<void>;
+  removeFavoriteConversation(userId: string, conversationId: string): Promise<void>;
+  
+  clearConversationMessages(conversationId: string): Promise<void>;
+  deleteConversation(conversationId: string): Promise<void>;
+  
+  createUserReport(reporterId: string, reportedUserId: string, reason: string, description?: string, conversationId?: string): Promise<void>;
+  
+  getConversationSettings(userId: string, conversationId: string): Promise<{ isMuted: boolean; isFavorite: boolean; mutedUntil: Date | null }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1168,6 +1187,167 @@ export class DatabaseStorage implements IStorage {
       .where(eq(errorReports.id, id))
       .returning();
     return result[0];
+  }
+
+  // ============ CHAT MANAGEMENT FEATURES ============
+
+  async blockUser(blockerId: string, blockedId: string): Promise<void> {
+    // Check if already blocked
+    const existing = await db
+      .select()
+      .from(blockedUsers)
+      .where(and(
+        eq(blockedUsers.blockerId, blockerId),
+        eq(blockedUsers.blockedId, blockedId)
+      ))
+      .limit(1);
+    
+    if (existing.length === 0) {
+      await db.insert(blockedUsers).values({ blockerId, blockedId });
+    }
+  }
+
+  async unblockUser(blockerId: string, blockedId: string): Promise<void> {
+    await db
+      .delete(blockedUsers)
+      .where(and(
+        eq(blockedUsers.blockerId, blockerId),
+        eq(blockedUsers.blockedId, blockedId)
+      ));
+  }
+
+  async getBlockedUsers(userId: string): Promise<User[]> {
+    const blocked = await db
+      .select({ user: users })
+      .from(blockedUsers)
+      .innerJoin(users, eq(blockedUsers.blockedId, users.id))
+      .where(eq(blockedUsers.blockerId, userId));
+    
+    return blocked.map(b => b.user);
+  }
+
+  async isUserBlocked(blockerId: string, blockedId: string): Promise<boolean> {
+    const result = await db
+      .select()
+      .from(blockedUsers)
+      .where(and(
+        eq(blockedUsers.blockerId, blockerId),
+        eq(blockedUsers.blockedId, blockedId)
+      ))
+      .limit(1);
+    
+    return result.length > 0;
+  }
+
+  async muteConversation(userId: string, conversationId: string, mutedUntil: Date | null): Promise<void> {
+    // Remove any existing mute first
+    await this.unmuteConversation(userId, conversationId);
+    
+    // Add new mute
+    await db.insert(mutedConversations).values({
+      userId,
+      conversationId,
+      mutedUntil,
+    });
+  }
+
+  async unmuteConversation(userId: string, conversationId: string): Promise<void> {
+    await db
+      .delete(mutedConversations)
+      .where(and(
+        eq(mutedConversations.userId, userId),
+        eq(mutedConversations.conversationId, conversationId)
+      ));
+  }
+
+  async addFavoriteConversation(userId: string, conversationId: string): Promise<void> {
+    // Check if already favorite
+    const existing = await db
+      .select()
+      .from(favoriteConversations)
+      .where(and(
+        eq(favoriteConversations.userId, userId),
+        eq(favoriteConversations.conversationId, conversationId)
+      ))
+      .limit(1);
+    
+    if (existing.length === 0) {
+      await db.insert(favoriteConversations).values({ userId, conversationId });
+    }
+  }
+
+  async removeFavoriteConversation(userId: string, conversationId: string): Promise<void> {
+    await db
+      .delete(favoriteConversations)
+      .where(and(
+        eq(favoriteConversations.userId, userId),
+        eq(favoriteConversations.conversationId, conversationId)
+      ));
+  }
+
+  async clearConversationMessages(conversationId: string): Promise<void> {
+    await db
+      .delete(messages)
+      .where(eq(messages.conversationId, conversationId));
+  }
+
+  async deleteConversation(conversationId: string): Promise<void> {
+    // First delete all messages
+    await this.clearConversationMessages(conversationId);
+    
+    // Delete mute/favorite entries
+    await db.delete(mutedConversations).where(eq(mutedConversations.conversationId, conversationId));
+    await db.delete(favoriteConversations).where(eq(favoriteConversations.conversationId, conversationId));
+    
+    // Delete the conversation itself
+    await db
+      .delete(conversations)
+      .where(eq(conversations.id, conversationId));
+  }
+
+  async createUserReport(
+    reporterId: string, 
+    reportedUserId: string, 
+    reason: string, 
+    description?: string, 
+    conversationId?: string
+  ): Promise<void> {
+    await db.insert(userReports).values({
+      reporterId,
+      reportedUserId,
+      reason,
+      description: description || null,
+      conversationId: conversationId || null,
+    });
+  }
+
+  async getConversationSettings(
+    userId: string, 
+    conversationId: string
+  ): Promise<{ isMuted: boolean; isFavorite: boolean; mutedUntil: Date | null }> {
+    const muteResult = await db
+      .select()
+      .from(mutedConversations)
+      .where(and(
+        eq(mutedConversations.userId, userId),
+        eq(mutedConversations.conversationId, conversationId)
+      ))
+      .limit(1);
+    
+    const favoriteResult = await db
+      .select()
+      .from(favoriteConversations)
+      .where(and(
+        eq(favoriteConversations.userId, userId),
+        eq(favoriteConversations.conversationId, conversationId)
+      ))
+      .limit(1);
+    
+    const isMuted = muteResult.length > 0;
+    const mutedUntil = isMuted ? muteResult[0].mutedUntil : null;
+    const isFavorite = favoriteResult.length > 0;
+    
+    return { isMuted, isFavorite, mutedUntil };
   }
 }
 
