@@ -308,7 +308,18 @@ export default function Home() {
     refetchInterval: 2000,
   });
 
+  // Fetch conversation settings (muted/favorite/blocked status)
+  const { data: conversationSettings = {} } = useQuery<Record<string, { isMuted: boolean; isFavorite: boolean; isBlocked?: boolean }>>({
+    queryKey: ["/api/conversations/settings"],
+    enabled: !!currentUser && conversations.length > 0,
+    refetchInterval: 10000,
+  });
+
   const selectedConversation = conversations.find(c => c.id === selectedConversationId);
+
+  const handleConversationDeleted = useCallback(() => {
+    setSelectedConversationId(null);
+  }, []);
 
   const handleStartLivestream = async () => {
     if (!selectedConversation?.isGroup || !selectedConversation.group || !currentUser) return;
@@ -535,6 +546,8 @@ export default function Home() {
               setSelectedConversationId(id);
               setIsMobileSidebarOpen(false);
             }}
+            conversationSettings={conversationSettings}
+            onConversationDeleted={handleConversationDeleted}
           />
         </TabsContent>
         <TabsContent value="friends" className="flex-1 overflow-hidden mt-0">

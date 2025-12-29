@@ -616,6 +616,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get all conversation settings for user (bulk)
+  app.get("/api/conversations/settings", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      // Get user's conversations first
+      const userConversations = await storage.getUserConversations(currentUserId);
+      
+      // Get settings for each conversation (including block status)
+      const settingsMap: Record<string, { isMuted: boolean; isFavorite: boolean; isBlocked: boolean }> = {};
+      
+      for (const conv of userConversations) {
+        const settings = await storage.getConversationSettings(currentUserId, conv.id);
+        // Check if the other user is blocked (for DM conversations)
+        let isBlocked = false;
+        if (!conv.isGroup && conv.otherUser) {
+          isBlocked = await storage.isUserBlocked(currentUserId, conv.otherUser.id);
+        }
+        settingsMap[conv.id] = { 
+          isMuted: settings.isMuted, 
+          isFavorite: settings.isFavorite,
+          isBlocked
+        };
+      }
+      
+      res.json(settingsMap);
+    } catch (error) {
+      console.error("Error getting all conversation settings:", error);
+      res.status(500).json({ error: "Failed to get conversation settings" });
+    }
+  });
+
   // ============ END CHAT MANAGEMENT FEATURES ============
 
   app.post("/api/payments", async (req, res) => {
