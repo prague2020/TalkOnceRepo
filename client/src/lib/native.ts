@@ -26,7 +26,20 @@ export const isWeb = platform === 'web';
 
 /**
  * Secure Storage - Uses Capacitor Preferences on native, localStorage on web
- * For wallet keys, this should eventually use iOS Keychain / Android Keystore
+ * 
+ * ⚠️ SECURITY WARNING: @capacitor/preferences is NOT a secure keychain/keystore!
+ * For production wallet apps, wallet private keys should use:
+ * - iOS: Keychain Services (@nicklockwood/react-native-keychain or custom plugin)
+ * - Android: EncryptedSharedPreferences or Android Keystore
+ * 
+ * This implementation is suitable for:
+ * - Non-sensitive user preferences
+ * - Session tokens (with short expiry)
+ * - Cached data
+ * 
+ * NOT suitable for (in production):
+ * - Wallet private keys
+ * - Long-lived authentication secrets
  */
 export const SecureStorage = {
   async get(key: string): Promise<string | null> {
@@ -191,16 +204,20 @@ export const NativeKeyboard = {
 
 /**
  * Status Bar - Native only
+ * Note: Style.Light = light icons (for dark backgrounds)
+ *       Style.Dark = dark icons (for light backgrounds)
  */
 export const NativeStatusBar = {
-  async setDark(): Promise<void> {
+  async setLightIcons(): Promise<void> {
     if (!isNative) return;
-    await StatusBar.setStyle({ style: Style.Dark });
+    // Light icons on dark background (TalkOnce uses dark theme)
+    await StatusBar.setStyle({ style: Style.Light });
   },
 
-  async setLight(): Promise<void> {
+  async setDarkIcons(): Promise<void> {
     if (!isNative) return;
-    await StatusBar.setStyle({ style: Style.Light });
+    // Dark icons on light background
+    await StatusBar.setStyle({ style: Style.Dark });
   },
 
   async hide(): Promise<void> {
@@ -246,8 +263,8 @@ export async function initializeNative(): Promise<void> {
       NativeSplash.hide();
     }, 500);
 
-    // Set status bar style
-    await NativeStatusBar.setDark();
+    // Set status bar style (light icons on dark background)
+    await NativeStatusBar.setLightIcons();
 
     // Register for push notifications
     const token = await NativePush.register();
