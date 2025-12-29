@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
-import { Phone, PhoneOff, Mic, MicOff, Video, VideoOff, Bug } from "lucide-react";
+import { Phone, PhoneOff, Mic, MicOff, Video, VideoOff, Bug, Wifi, WifiOff, Minimize2, Maximize2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { errorCollector } from "@/lib/errorCollector";
@@ -46,6 +46,16 @@ export function CallModal({
   const [videoAutoplayBlocked, setVideoAutoplayBlocked] = useState(false);
   const [connectionProgress, setConnectionProgress] = useState<string>("Initializing...");
   const [showDebugOverlay, setShowDebugOverlay] = useState(true); // Show connection status on screen
+  const [networkQuality, setNetworkQuality] = useState<"good" | "slow">("good");
+  const [isCondensedMode, setIsCondensedMode] = useState(false);
+  const [manualCondensedMode, setManualCondensedMode] = useState<boolean | null>(null); // User override
+  const networkQualityRef = useRef({ 
+    packetsLost: 0, 
+    lastPacketsReceived: 0, 
+    consecutiveSlowChecks: 0,
+    lastBytesReceived: 0,
+    lastStatsTime: 0
+  });
   const disconnectionTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const { toast } = useToast();
   
@@ -895,32 +905,80 @@ export function CallModal({
           }
         };
 
-        // Monitor connection quality
+        // Monitor connection quality and switch to condensed mode if slow
         statsIntervalRef.current = setInterval(async () => {
           if (peerConnection.connectionState === 'connected') {
             try {
               const stats = await peerConnection.getStats();
-              let packetsLost = 0;
-              let packetsReceived = 0;
+              let totalPacketsLost = 0;
+              let totalPacketsReceived = 0;
+              let totalBytesReceived = 0;
+              let jitter = 0;
+              const now = Date.now();
               
               stats.forEach(report => {
-                if (report.type === 'inbound-rtp') {
-                  packetsLost += report.packetsLost || 0;
-                  packetsReceived += report.packetsReceived || 0;
+                if (report.type === 'inbound-rtp' && report.kind === 'video') {
+                  totalPacketsLost += report.packetsLost || 0;
+                  totalPacketsReceived += report.packetsReceived || 0;
+                  jitter = Math.max(jitter, report.jitter || 0);
+                  totalBytesReceived += report.bytesReceived || 0;
                 }
               });
               
-              if (packetsReceived > 0) {
-                const lossRate = (packetsLost / (packetsLost + packetsReceived)) * 100;
-                if (lossRate > 10) {
-                  addDebugLog(`High packet loss detected: ${lossRate.toFixed(1)}%`, 'error');
+              const packetsThisInterval = totalPacketsReceived - networkQualityRef.current.lastPacketsReceived;
+              const lostThisInterval = totalPacketsLost - networkQualityRef.current.packetsLost;
+              
+              // Calculate actual bitrate from bytes delta
+              const bytesThisInterval = totalBytesReceived - networkQualityRef.current.lastBytesReceived;
+              const timeDeltaMs = now - networkQualityRef.current.lastStatsTime;
+              const timeDeltaSec = timeDeltaMs > 0 ? timeDeltaMs / 1000 : 2;
+              const currentBitrate = timeDeltaSec > 0 ? (bytesThisInterval * 8) / timeDeltaSec / 1000 : 0; // kbps
+              
+              // Update refs for next interval
+              networkQualityRef.current.lastPacketsReceived = totalPacketsReceived;
+              networkQualityRef.current.packetsLost = totalPacketsLost;
+              networkQualityRef.current.lastBytesReceived = totalBytesReceived;
+              networkQualityRef.current.lastStatsTime = now;
+              
+              // Calculate loss rate for this interval
+              let isSlowConnection = false;
+              
+              // Only evaluate after first interval (when we have a previous sample)
+              if (timeDeltaMs > 0 && packetsThisInterval >= 0) {
+                const lossRate = (packetsThisInterval + lostThisInterval) > 0 
+                  ? (lostThisInterval / (packetsThisInterval + lostThisInterval)) * 100 
+                  : 0;
+                
+                // Consider slow if: >15% packet loss, high jitter (>100ms), or very low bitrate (<100kbps for video)
+                if (lossRate > 15 || jitter > 0.1 || (currentBitrate > 0 && currentBitrate < 100)) {
+                  isSlowConnection = true;
+                  addDebugLog(`Slow connection: loss=${lossRate.toFixed(1)}%, jitter=${(jitter*1000).toFixed(0)}ms, bitrate=${currentBitrate.toFixed(0)}kbps`, 'error');
+                }
+              }
+              
+              // Track consecutive slow checks to avoid flickering
+              if (isSlowConnection) {
+                networkQualityRef.current.consecutiveSlowChecks++;
+              } else {
+                networkQualityRef.current.consecutiveSlowChecks = Math.max(0, networkQualityRef.current.consecutiveSlowChecks - 1);
+              }
+              
+              // Switch to slow mode after 3 consecutive slow checks, back to good after 3 good checks
+              const newQuality = networkQualityRef.current.consecutiveSlowChecks >= 3 ? "slow" : 
+                                 networkQualityRef.current.consecutiveSlowChecks === 0 ? "good" : networkQuality;
+              
+              if (newQuality !== networkQuality) {
+                setNetworkQuality(newQuality);
+                // Auto-switch to condensed mode when slow (unless user manually overrode)
+                if (manualCondensedMode === null) {
+                  setIsCondensedMode(newQuality === "slow");
                 }
               }
             } catch (error) {
               // Stats collection failed, not critical
             }
           }
-        }, 5000);
+        }, 2000);
 
         // If outgoing call, create and send offer
         if (isOutgoing) {
@@ -1259,14 +1317,34 @@ export function CallModal({
     }
   }, [handleEndCall]);
 
+  // Determine if we should show full-screen video
+  const isVideoConnected = (callStatus === "connected" || callStatus === "reconnecting") && callType === "video";
+  const showFullScreen = isVideoConnected && !isCondensedMode;
+  
+  // Toggle condensed mode handler
+  const handleToggleCondensedMode = () => {
+    const newMode = !isCondensedMode;
+    setIsCondensedMode(newMode);
+    setManualCondensedMode(newMode); // Mark as user override
+  };
+
   return (
     <Dialog open={open} onOpenChange={handleDialogClose}>
-      <DialogContent className="max-w-4xl h-[80vh]" data-testid="call-modal">
-        <DialogHeader>
-          <DialogTitle>
-            {callType === "video" ? "Video Call" : "Voice Call"} - {otherUser.displayName}
-          </DialogTitle>
-        </DialogHeader>
+      <DialogContent 
+        className={showFullScreen 
+          ? "fixed inset-0 w-screen h-screen max-w-none max-h-none m-0 p-0 rounded-none border-0 bg-black"
+          : "max-w-4xl h-[80vh]"
+        } 
+        data-testid="call-modal"
+      >
+        {/* Header - only show when not full-screen video */}
+        {!showFullScreen && (
+          <DialogHeader>
+            <DialogTitle>
+              {callType === "video" ? "Video Call" : "Voice Call"} - {otherUser.displayName}
+            </DialogTitle>
+          </DialogHeader>
+        )}
 
         {/* Hidden audio element for voice calls - ALWAYS MOUNTED to ensure audio plays */}
         <audio
@@ -1277,12 +1355,28 @@ export function CallModal({
           style={{ display: 'none' }}
         />
 
-        {/* ALWAYS KEEP VIDEO ELEMENTS MOUNTED - never unmount during call */}
-        <div className={`absolute inset-0 ${
-          (callStatus === "connected" || callStatus === "reconnecting") && callType === "video" ? "z-10" : "hidden"
-        }`}>
-          <div className="w-full h-full relative bg-black rounded-lg overflow-hidden m-4">
-            {/* Remote video - full screen */}
+        {/* FULL-SCREEN VIDEO LAYOUT (WhatsApp-style) */}
+        <div className={`${isVideoConnected ? "flex flex-col h-full" : "hidden"}`}>
+          {/* Slow connection banner */}
+          {networkQuality === "slow" && isCondensedMode && (
+            <div className="bg-amber-500/90 text-black px-4 py-2 flex items-center justify-center gap-2 text-sm font-medium">
+              <WifiOff className="h-4 w-4" />
+              Slow internet = condensed screen
+              <Button 
+                size="sm" 
+                variant="outline" 
+                className="ml-2 h-6 px-2 text-xs bg-white/20 border-black/30 hover:bg-white/30"
+                onClick={handleToggleCondensedMode}
+              >
+                <Maximize2 className="h-3 w-3 mr-1" />
+                Expand
+              </Button>
+            </div>
+          )}
+          
+          {/* Video container - full screen or condensed */}
+          <div className={`relative flex-1 bg-black ${isCondensedMode ? "max-w-2xl mx-auto w-full" : ""}`}>
+            {/* Remote video - fills container */}
             <video
               ref={remoteVideoRef}
               autoPlay
@@ -1291,8 +1385,12 @@ export function CallModal({
               data-testid="remote-video"
             />
             
-            {/* Local video - picture-in-picture */}
-            <div className="absolute top-4 right-4 w-48 h-36 bg-gray-800 rounded-lg overflow-hidden border-2 border-white z-10">
+            {/* Local video - picture-in-picture in corner */}
+            <div className={`absolute bg-gray-800 rounded-lg overflow-hidden border-2 border-white/50 shadow-lg z-10 ${
+              isCondensedMode 
+                ? "bottom-20 right-4 w-24 h-18" 
+                : "bottom-24 right-6 w-48 h-36"
+            }`}>
               <video
                 ref={localVideoRef}
                 autoPlay
@@ -1302,6 +1400,136 @@ export function CallModal({
                 data-testid="local-video"
               />
             </div>
+            
+            {/* Caller info overlay at top */}
+            <div className="absolute top-0 left-0 right-0 bg-gradient-to-b from-black/60 to-transparent p-4 z-10">
+              <div className="flex items-center gap-3">
+                <UserAvatar
+                  displayName={otherUser.displayName}
+                  avatarColor={otherUser.avatarColor}
+                  size="sm"
+                  isOnline={true}
+                />
+                <div>
+                  <p className="text-white font-medium text-lg">{otherUser.displayName}</p>
+                  <div className="flex items-center gap-2 text-white/70 text-sm">
+                    {networkQuality === "good" ? (
+                      <><Wifi className="h-3 w-3" /> Good connection</>
+                    ) : (
+                      <><WifiOff className="h-3 w-3 text-amber-400" /> Poor connection</>
+                    )}
+                  </div>
+                </div>
+                
+                {/* Full-screen toggle button */}
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="ml-auto text-white hover:bg-white/20"
+                  onClick={handleToggleCondensedMode}
+                  data-testid="button-toggle-fullscreen"
+                >
+                  {isCondensedMode ? <Maximize2 className="h-5 w-5" /> : <Minimize2 className="h-5 w-5" />}
+                </Button>
+              </div>
+            </div>
+            
+            {/* Controls at bottom */}
+            <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-6 z-10">
+              <div className="flex items-center justify-center gap-4">
+                <Button
+                  size="icon"
+                  variant={isMuted ? "destructive" : "secondary"}
+                  className="h-14 w-14 rounded-full"
+                  onClick={handleToggleMute}
+                  data-testid="button-toggle-mute-fullscreen"
+                >
+                  {isMuted ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
+                </Button>
+
+                <Button
+                  size="icon"
+                  variant={isVideoOff ? "destructive" : "secondary"}
+                  className="h-14 w-14 rounded-full"
+                  onClick={handleToggleVideo}
+                  data-testid="button-toggle-video-fullscreen"
+                >
+                  {isVideoOff ? <VideoOff className="h-6 w-6" /> : <Video className="h-6 w-6" />}
+                </Button>
+                
+                <Button
+                  size="icon"
+                  variant={showDebugOverlay ? "default" : "secondary"}
+                  className="h-14 w-14 rounded-full"
+                  onClick={() => setShowDebugOverlay(!showDebugOverlay)}
+                  data-testid="button-toggle-debug-fullscreen"
+                >
+                  <Bug className="h-6 w-6" />
+                </Button>
+
+                <Button
+                  size="lg"
+                  variant="destructive"
+                  className="h-14 px-8 rounded-full"
+                  onClick={handleEndCall}
+                  data-testid="button-end-call-fullscreen"
+                >
+                  <PhoneOff className="h-6 w-6" />
+                </Button>
+              </div>
+            </div>
+            
+            {/* Reconnecting overlay */}
+            {callStatus === "reconnecting" && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/50 z-20">
+                <div className="text-center text-white">
+                  <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto mb-3"></div>
+                  <p className="text-lg font-semibold">Reconnecting...</p>
+                </div>
+              </div>
+            )}
+            
+            {/* Autoplay blocked overlay */}
+            {videoAutoplayBlocked && callStatus === "connected" && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/70 cursor-pointer z-20"
+                   onClick={() => {
+                     if (remoteVideoRef.current) {
+                       remoteVideoRef.current.play()
+                         .then(() => setVideoAutoplayBlocked(false))
+                         .catch((e) => console.error("Failed to play:", e));
+                     }
+                   }}>
+                <div className="text-center text-white">
+                  <div className="bg-white/20 rounded-full p-6 mb-4 mx-auto w-24 h-24 flex items-center justify-center">
+                    <Video className="h-12 w-12" />
+                  </div>
+                  <p className="text-lg font-semibold">Tap to start video</p>
+                  <p className="text-sm text-gray-300 mt-1">iOS requires interaction to play video</p>
+                </div>
+              </div>
+            )}
+            
+            {/* Debug overlay */}
+            {showDebugOverlay && (
+              <div className="absolute top-20 left-4 right-4 bg-black/80 text-white p-3 rounded-lg text-xs font-mono z-30 max-h-40 overflow-y-auto">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-green-400 font-bold">{connectionProgress}</span>
+                  <button 
+                    onClick={() => setShowDebugOverlay(false)}
+                    className="text-gray-400 hover:text-white"
+                  >
+                    [x]
+                  </button>
+                </div>
+                <div className="space-y-0.5">
+                  {debugLogs.slice(-5).map((log, i) => (
+                    <div key={i} className={log.type === 'error' ? 'text-red-400' : 'text-gray-300'}>
+                      {log.message}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -1390,143 +1618,100 @@ export function CallModal({
             </div>
           </div>
 
-          {/* Connected state - Overlays and controls (videos are positioned absolutely above) */}
+          {/* Connected state - Voice calls only (video uses full-screen layout above) */}
           <div className={`w-full h-full flex flex-col ${
-            callStatus === "connected" || callStatus === "reconnecting" ? "" : "hidden"
+            (callStatus === "connected" || callStatus === "reconnecting") && callType === "voice" ? "" : "hidden"
           }`}>
-            {callType === "video" ? (
-              <div className="flex-1 relative">
-                {/* Video overlays */}
-                {callStatus === "reconnecting" && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/50 z-20">
-                    <div className="text-center text-white">
-                      <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto mb-3"></div>
-                      <p className="text-lg font-semibold">Reconnecting...</p>
-                      <p className="text-sm text-gray-300 mt-1">Attempting to restore connection</p>
-                    </div>
-                  </div>
-                )}
-                
-                {videoAutoplayBlocked && callStatus === "connected" && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/70 cursor-pointer z-20"
-                       onClick={() => {
-                         if (remoteVideoRef.current) {
-                           remoteVideoRef.current.play()
-                             .then(() => setVideoAutoplayBlocked(false))
-                             .catch((e) => console.error("Failed to play:", e));
-                         }
-                       }}>
-                    <div className="text-center text-white">
-                      <div className="bg-white/20 rounded-full p-6 mb-4 mx-auto w-24 h-24 flex items-center justify-center">
-                        <Video className="h-12 w-12" />
-                      </div>
-                      <p className="text-lg font-semibold">Tap to start video</p>
-                      <p className="text-sm text-gray-300 mt-1">iOS requires interaction to play video</p>
-                    </div>
-                  </div>
-                )}
-              </div>
-              ) : (
-                <div className="flex-1 flex items-center justify-center relative">
-                  <UserAvatar
-                    displayName={otherUser.displayName}
-                    avatarColor={otherUser.avatarColor}
-                    size="lg"
-                    isOnline={true}
-                  />
-                  {callStatus === "reconnecting" && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-background/80">
-                      <div className="text-center">
-                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-3"></div>
-                        <p className="text-lg font-semibold">Reconnecting...</p>
-                        <p className="text-sm text-muted-foreground mt-1">Attempting to restore connection</p>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-              
-              {/* Debug overlay for connected calls */}
-              {showDebugOverlay && (
-                <div className="absolute top-4 left-4 right-4 bg-black/70 text-white p-2 rounded-lg text-xs font-mono z-30 max-h-32 overflow-y-auto">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-green-400 font-bold">{connectionProgress}</span>
-                    <button 
-                      onClick={() => setShowDebugOverlay(false)}
-                      className="text-gray-400 hover:text-white"
-                    >
-                      [x]
-                    </button>
-                  </div>
-                  <div className="space-y-0.5">
-                    {debugLogs.slice(-5).map((log, i) => (
-                      <div key={i} className={log.type === 'error' ? 'text-red-400' : 'text-gray-300'}>
-                        {log.message}
-                      </div>
-                    ))}
+            <div className="flex-1 flex items-center justify-center relative">
+              <UserAvatar
+                displayName={otherUser.displayName}
+                avatarColor={otherUser.avatarColor}
+                size="lg"
+                isOnline={true}
+              />
+              {callStatus === "reconnecting" && (
+                <div className="absolute inset-0 flex items-center justify-center bg-background/80">
+                  <div className="text-center">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-3"></div>
+                    <p className="text-lg font-semibold">Reconnecting...</p>
+                    <p className="text-sm text-muted-foreground mt-1">Attempting to restore connection</p>
                   </div>
                 </div>
               )}
-
-              <div className="flex items-center justify-center gap-4 mt-6 relative z-30">
-                <Button
-                  size="icon"
-                  variant={isMuted ? "destructive" : "secondary"}
-                  onClick={handleToggleMute}
-                  data-testid="button-toggle-mute"
-                >
-                  {isMuted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
-                </Button>
-
-                {callType === "video" && (
-                  <Button
-                    size="icon"
-                    variant={isVideoOff ? "destructive" : "secondary"}
-                    onClick={handleToggleVideo}
-                    data-testid="button-toggle-video"
-                  >
-                    {isVideoOff ? <VideoOff className="h-5 w-5" /> : <Video className="h-5 w-5" />}
-                  </Button>
-                )}
-                
-                {/* Debug toggle button */}
-                <Button
-                  size="icon"
-                  variant={showDebugOverlay ? "default" : "secondary"}
-                  onClick={() => setShowDebugOverlay(!showDebugOverlay)}
-                  data-testid="button-toggle-debug"
-                  title="Toggle connection info"
-                >
-                  <Bug className="h-5 w-5" />
-                </Button>
-
-                <Button
-                  size="lg"
-                  variant="destructive"
-                  onClick={handleEndCall}
-                  data-testid="button-end-call"
-                >
-                  <PhoneOff className="h-5 w-5 mr-2" />
-                  End Call
-                </Button>
-              </div>
             </div>
+              
+            {/* Debug overlay for voice calls */}
+            {showDebugOverlay && (
+              <div className="absolute top-4 left-4 right-4 bg-black/70 text-white p-2 rounded-lg text-xs font-mono z-30 max-h-32 overflow-y-auto">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-green-400 font-bold">{connectionProgress}</span>
+                  <button 
+                    onClick={() => setShowDebugOverlay(false)}
+                    className="text-gray-400 hover:text-white"
+                  >
+                    [x]
+                  </button>
+                </div>
+                <div className="space-y-0.5">
+                  {debugLogs.slice(-5).map((log, i) => (
+                    <div key={i} className={log.type === 'error' ? 'text-red-400' : 'text-gray-300'}>
+                      {log.message}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-center gap-4 mt-6 relative z-30">
+              <Button
+                size="icon"
+                variant={isMuted ? "destructive" : "secondary"}
+                onClick={handleToggleMute}
+                data-testid="button-toggle-mute"
+              >
+                {isMuted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+              </Button>
+              
+              {/* Debug toggle button */}
+              <Button
+                size="icon"
+                variant={showDebugOverlay ? "default" : "secondary"}
+                onClick={() => setShowDebugOverlay(!showDebugOverlay)}
+                data-testid="button-toggle-debug"
+                title="Toggle connection info"
+              >
+                <Bug className="h-5 w-5" />
+              </Button>
+
+              <Button
+                size="lg"
+                variant="destructive"
+                onClick={handleEndCall}
+                data-testid="button-end-call"
+              >
+                <PhoneOff className="h-5 w-5 mr-2" />
+                End Call
+              </Button>
+            </div>
+          </div>
         </div>
 
-        {/* Bug Report Button */}
-        <div className="border-t border-border mt-4 pt-2 relative z-30">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleSubmitBugReport}
-            disabled={isSubmittingBugReport || debugLogs.length === 0}
-            className="w-full gap-2"
-            data-testid="button-report-video-bug"
-          >
-            <Bug className="h-4 w-4" />
-            {isSubmittingBugReport ? "Sending..." : "Report Video Call Issue"}
-          </Button>
-        </div>
+        {/* Bug Report Button - only show when not full-screen video */}
+        {!showFullScreen && (
+          <div className="border-t border-border mt-4 pt-2 relative z-30">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleSubmitBugReport}
+              disabled={isSubmittingBugReport || debugLogs.length === 0}
+              className="w-full gap-2"
+              data-testid="button-report-video-bug"
+            >
+              <Bug className="h-4 w-4" />
+              {isSubmittingBugReport ? "Sending..." : "Report Video Call Issue"}
+            </Button>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
