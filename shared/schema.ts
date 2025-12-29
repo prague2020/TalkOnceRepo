@@ -204,6 +204,43 @@ export const errorReports = pgTable("error_reports", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// Blocked users - prevents messages and calls
+export const blockedUsers = pgTable("blocked_users", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  blockerId: varchar("blocker_id").notNull().references(() => users.id),
+  blockedId: varchar("blocked_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Muted conversations - no notifications
+export const mutedConversations = pgTable("muted_conversations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  conversationId: varchar("conversation_id").notNull().references(() => conversations.id),
+  mutedUntil: timestamp("muted_until"), // null = forever, timestamp = until then
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Favorite/pinned conversations
+export const favoriteConversations = pgTable("favorite_conversations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  conversationId: varchar("conversation_id").notNull().references(() => conversations.id),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// User reports - for moderation
+export const userReports = pgTable("user_reports", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  reporterId: varchar("reporter_id").notNull().references(() => users.id),
+  reportedUserId: varchar("reported_user_id").notNull().references(() => users.id),
+  conversationId: varchar("conversation_id").references(() => conversations.id),
+  reason: text("reason").notNull(), // spam, harassment, inappropriate, scam, other
+  description: text("description"),
+  status: text("status").notNull().default("pending"), // pending, reviewed, resolved, dismissed
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
@@ -322,6 +359,27 @@ export const insertErrorReportSchema = createInsertSchema(errorReports).omit({
   createdAt: true,
 });
 
+export const insertBlockedUserSchema = createInsertSchema(blockedUsers).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertMutedConversationSchema = createInsertSchema(mutedConversations).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertFavoriteConversationSchema = createInsertSchema(favoriteConversations).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertUserReportSchema = createInsertSchema(userReports).omit({
+  id: true,
+  createdAt: true,
+  status: true,
+});
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type Conversation = typeof conversations.$inferSelect;
@@ -360,6 +418,14 @@ export type Livestream = typeof livestreams.$inferSelect;
 export type InsertLivestream = z.infer<typeof insertLivestreamSchema>;
 export type ErrorReport = typeof errorReports.$inferSelect;
 export type InsertErrorReport = z.infer<typeof insertErrorReportSchema>;
+export type BlockedUser = typeof blockedUsers.$inferSelect;
+export type InsertBlockedUser = z.infer<typeof insertBlockedUserSchema>;
+export type MutedConversation = typeof mutedConversations.$inferSelect;
+export type InsertMutedConversation = z.infer<typeof insertMutedConversationSchema>;
+export type FavoriteConversation = typeof favoriteConversations.$inferSelect;
+export type InsertFavoriteConversation = z.infer<typeof insertFavoriteConversationSchema>;
+export type UserReport = typeof userReports.$inferSelect;
+export type InsertUserReport = z.infer<typeof insertUserReportSchema>;
 
 export interface ConversationWithUser extends Conversation {
   otherUser?: UserWithNft;
