@@ -11,6 +11,7 @@ export interface IStorage {
   createUser(user: InsertUser): Promise<User>;
   createAuthUser(email: string | null, displayName: string, passwordHash: string, avatarColor: string): Promise<User>;
   getAllUsers(): Promise<User[]>;
+  searchUsers(query: string): Promise<User[]>;
   updateUserOnlineStatus(userId: string, isOnline: boolean): Promise<void>;
   updateUserPublicKey(userId: string, publicKey: string): Promise<void>;
   getUserByLocalId(localId: string): Promise<User | undefined>;
@@ -187,6 +188,16 @@ export class DatabaseStorage implements IStorage {
 
   async getAllUsers(): Promise<User[]> {
     return await db.select().from(users);
+  }
+
+  async searchUsers(query: string): Promise<User[]> {
+    const lowerQuery = `%${query.toLowerCase()}%`;
+    return await db.select().from(users).where(
+      or(
+        drizzleSql`LOWER(${users.displayName}) LIKE ${lowerQuery}`,
+        drizzleSql`LOWER(${users.email}) LIKE ${lowerQuery}`
+      )
+    ).limit(20);
   }
 
   async getUserByLocalId(localId: string): Promise<User | undefined> {
