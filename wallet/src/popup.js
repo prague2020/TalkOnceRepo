@@ -50,12 +50,31 @@ const OPS_FEES = {
   deposit_usdt: 0.00,      // ETH/USDT deposit ops fee (disabled)
   withdraw_usdt: 0.10      // withdrawal ops fee
 };
-const GAS_PCT = 0.001;        // 0.1% of amount
-const MIN_GAS_QP = 0.01;      // minimum gas
-const MAX_GAS_QP = 0.25;      // ceiling to keep below typical ETH gas in USD terms
+const GAS_PCT = 0.005;        // 0.5% of value (server-calculated)
+const GAS_CAP_USDT = 100;     // $100 cap (server-enforced)
 let cachedEthPrice = { ts:0, val:null };
 let msgInbox = [];
 let msgPollTimer = null;
+let balancePollTimer = null;
+let walletLocked = true;
+
+function stopBalancePoll(){
+  if (balancePollTimer) {
+    clearInterval(balancePollTimer);
+    balancePollTimer = null;
+  }
+}
+function triggerBalanceRefresh(){
+  if (walletLocked) return;
+  if (document.visibilityState !== 'visible') return;
+  try { refreshBalances(); } catch {}
+  try { loadRecent(); } catch {}
+}
+function startBalancePoll(){
+  stopBalancePoll();
+  triggerBalanceRefresh();
+  balancePollTimer = setInterval(triggerBalanceRefresh, 12000);
+}
 
 async function fetchEthUsdPrice(){
   const now = Date.now();
@@ -341,7 +360,7 @@ document.getElementById('manualInfoBtn')?.addEventListener('click', () => {
     'Manual ETH deposits:',
     '1) Send ETH from any wallet to your deposit address.',
     '2) Paste the on-chain transaction hash and amount here.',
-    '3) An admin will review and approve; it will show as pending until then.'
+    '3) The node will verify the on-chain hash; it shows as pending until confirmed and credited.'
   ].join('\\n'));
 });
 document.getElementById('btnRegisterEthDeposit')?.addEventListener('click', registerEthDeposit);
@@ -423,6 +442,7 @@ async function doEthFlow() {
   let qpAddress = '';
   let node = '';
   let settledEth = 0;
+  let ethUsd = null;
 
   const startTicker = (barId, hold = 95, stepPct = 1, everyMs = 500) => {
     let pct = 0, stopped = false, timer = null;
@@ -450,6 +470,7 @@ async function doEthFlow() {
     const noteEl = document.getElementById('ethConversionNote');
     const amt = Number(document.getElementById('ethAmount')?.value || 0);
     const price = await fetchEthUsdPrice();
+    ethUsd = price || null;
     if (!noteEl) return;
     if (!price || !(amt > 0)) {
       noteEl.textContent = price ? `Live rate from CoinGecko: 1 ETH ≈ $${price.toFixed(2)}.` : 'Live ETH→USDT price unavailable; fallback to backend rate.';
@@ -858,6 +879,7 @@ async function showLockedOrWallet(){
   setValue('nodeUrl', s.node || '');
 
   const locked = s.locked === true;
+  walletLocked = locked;
   const lockedEl = $('locked'), walletEl = $('wallet');
   if (lockedEl) lockedEl.style.display = locked ? '' : 'none';
   if (walletEl) walletEl.style.display = locked ? 'none' : '';
@@ -868,11 +890,29 @@ async function showLockedOrWallet(){
       const hasVault = !!obj.vault;
       const btnCreate = $('btnCreateNew');
       const btnImportInline = $('btnImportInline');
-      if (btnCreate) btnCreate.style.display = hasVault ? 'none' : '';
-      if (btnImportInline) btnImportInline.style.display = hasVault ? 'none' : '';
+      const btnUnlock = $('btnUnlock');
+      const pwLabel = $('pwLabel');
+      const lockTitle = $('lockTitle');
+      // First-run: no vault yet -> show Create/Import only
+      if (!hasVault) {
+        if (btnUnlock) btnUnlock.style.display = 'none';
+        if (pwLabel) pwLabel.style.display = 'none';
+        if (pw) pw.style.display = 'none';
+        if (lockTitle) lockTitle.textContent = 'Create or Import';
+        if (btnCreate) btnCreate.style.display = '';
+        if (btnImportInline) btnImportInline.style.display = '';
+      } else {
+        if (btnUnlock) btnUnlock.style.display = '';
+        if (pwLabel) pwLabel.style.display = '';
+        if (pw) pw.style.display = '';
+        if (lockTitle) lockTitle.textContent = 'Unlock';
+        if (btnCreate) btnCreate.style.display = 'none';
+        if (btnImportInline) btnImportInline.style.display = 'none';
+      }
     });
     setText('shardStatus', '');
     if (msgPollTimer) { clearInterval(msgPollTimer); msgPollTimer=null; }
+    stopBalancePoll();
     return;
   }
 
@@ -886,6 +926,7 @@ async function showLockedOrWallet(){
   await loadMessages(s.address);
   if (msgPollTimer) clearInterval(msgPollTimer);
   msgPollTimer = setInterval(() => loadMessages(s.address).catch(()=>{}), 30000);
+  startBalancePoll();
 
   // render staking panel on unlock
   const addr = (s.address || '').toLowerCase();
@@ -959,11 +1000,17 @@ function bind(){
     const nonce = Number($('nonce').value||1);
     const data = $('data').value||'';
     if (!to || !amount) { $('last').textContent = 'Enter recipient and amount'; return; }
-    const gas = Math.min(MAX_GAS_QP, Math.max(MIN_GAS_QP, amount * GAS_PCT));
-    const r = await send({ type:'SEND_TX', to, amount, nonce, data, gas });
-    $('last').textContent = r.ok
-      ? `Submitted: ${r.hash || '(ok)'} — Gas ${gas.toFixed(4)} QP (sender pays)`
-      : (r.error || 'failed');
+    try {
+      const r = await send({ type:'SEND_TX', to, amount, nonce, data });
+      if (!r || r.ok === false) {
+        $('last').textContent = r?.error || 'Send failed';
+        return;
+      }
+      const gasLine = (r.gas_usd != null) ? ` — Fee ${Number(r.gas_usd).toFixed(4)} USDT (sender pays)` : '';
+      $('last').textContent = `Submitted: ${r.hash || '(ok)'}${gasLine}`;
+    } catch (err) {
+      $('last').textContent = err?.message || 'Send failed';
+    }
     await loadRecent();
     await refreshBalances();
   };
@@ -994,13 +1041,17 @@ function bind(){
       const pTo   = (q.to_price_cents != null) ? q.to_price_cents/100 : null;
       const total = (q.total != null) ? q.total : (q.total_cents != null ? q.total_cents/100 : null);
       const avg   = (total != null && qty > 0) ? (total/qty) : null;
+      const fee   = (q.fee_usd != null) ? q.fee_usd : (q.fee_cents != null ? q.fee_cents/100 : null);
 
       $('dexQuoteBox').dataset.nonce = String(q.nonce ?? Date.now());
       const fmt = x => (Number.isFinite(+x) ? (+x).toFixed(4) : String(x));
+      // const rangeLine = (pFrom != null && pTo != null)
+      //   ? `Range: ${fmt(pFrom)} → ${fmt(pTo)}`
+      //   : (pFrom != null ? `Start: ${fmt(pFrom)}` : '');
       const lines = [
-        (pFrom != null && pTo != null) ? `Range: ${fmt(pFrom)} → ${fmt(pTo)}` : (pFrom != null ? `Start: ${fmt(pFrom)}` : ''),
         (avg   != null) ? `Avg:   ${fmt(avg)}`   : '',
-        (total != null) ? `Total: ${fmt(total)}` : '',
+        (fee   != null) ? `Swap/gas: ${fmt(fee)} USDT` : '',
+        (total != null) ? `<strong>Total: ${fmt(total)}</strong>` : '',
       ].filter(Boolean);
       $('dexQuoteBox').innerHTML = lines.join('<br>');
       $('dexMsg').textContent = '';
@@ -1024,7 +1075,11 @@ function bind(){
     if (isStakedToken(token)) return;
 
     const r = await send({ type:'DEX_EXECUTE', side, token, qty, nonce });
-    if (!r || !r.ok) { $('dexMsg').textContent = (r && r.error) || 'execute failed'; return; }
+    if (!r || !r.ok) {
+      const reason = r?.error || r?.reason || 'execute failed';
+      $('dexMsg').textContent = reason;
+      return;
+    }
     const res = r.result || {};
     const filled =
       Number(res.filled_qty ?? res.filled ?? res.qty_filled ?? res.executed_qty ?? 0);
@@ -1188,6 +1243,29 @@ function bind(){
     recentToggle.textContent = open ? '▸' : '▾';
     if (!open) { // just opened
       try { if (!window.__recentAll || !window.__recentAll.length) loadRecent(); else renderRecentPage(); } catch {}
+    }
+  });
+
+  // Add funds link scroll to funds section
+  const addFundsLink = $('lnkAddFunds');
+  if (addFundsLink) addFundsLink.addEventListener('click', (e) => {
+    e.preventDefault();
+    const fundsCard = document.getElementById('fundsCard');
+    const fundsBody = $('fundsBody');
+    if (fundsBody && fundsBody.style.display === 'none') {
+      fundsBody.style.display = '';
+      const toggle = $('btnFundsToggle');
+      if (toggle) toggle.textContent = '▾';
+    }
+    if (fundsCard && typeof fundsCard.scrollIntoView === 'function') {
+      fundsCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      fundsCard.classList.add('funds-highlight');
+      if (fundsCard.dataset.hlTimer) clearTimeout(Number(fundsCard.dataset.hlTimer));
+      const timer = setTimeout(() => {
+        fundsCard.classList.remove('funds-highlight');
+        delete fundsCard.dataset.hlTimer;
+      }, 1400);
+      fundsCard.dataset.hlTimer = String(timer);
     }
   });
 
@@ -1661,3 +1739,7 @@ document.getElementById('btnDexExec').addEventListener('click', async (e) => {
   const a = getCurrentAddr();
   if (a) renderStakePositions(a);
 })();
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') triggerBalanceRefresh();
+});

@@ -1,0 +1,716 @@
+package main
+
+import (
+	"crypto/ed25519"
+	"crypto/sha256"
+	//"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/syndtr/goleveldb/leveldb"
+)
+// === Secrets (DEV ONLY) ===
+// TODO: MOVE THESE TO ADMIN RESOURCES / SECURE CONFIG STORE ASAP.
+// NOTE: For now we hardcode to unblock testing. Replace with your real values.
+const STAKE_ADMIN_SECRET = "qp_stake_admin_secret_DEVONLY_move_to_admin_store"
+const HOT_WALLET_SECRET  = "qp_hot_wallet_secret_DEVONLY_move_to_admin_store
+/*
+DBs (safe defaults; can be overridden via env):
+  QP_CHAIN_DB   -> ./chain_db   (QP on-chain balances)
+  QP_LEDGER_DB  -> ./ledger_db  (synthetic USDT, DEX state)
+  QP_NODE_DB    -> ./node_db    (meta/admin)
+  QP_SHARDS_DB  -> ./shards_db  (per-node shard parts)
+
+Port (optional):
+  PORT -> ":8080" default
+*/
+
+var (
+	chainDB  *leveldb.DB
+	ledgerDB *leveldb.DB
+	nodeDB   *leveldb.DB
+	shardsDB *leveldb.DB
+
+	dbMu sync.Mutex
+)
+
+func openDB(envKey, fallback string) *leveldb.DB {
+	path := strings.TrimSpace(os.Getenv(envKey))
+	if path == "" {
+		path = fallback
+	}
+	db, err := leveldb.OpenFile(filepath.Clean(path), nil)
+	if err != nil {
+		log.Fatalf("open %s (%s): %v", envKey, path, err)
+	}
+	log.Printf("DB %s -> %s", envKey, path)
+	return db
+}
+func isHex32(s string) bool {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if len(s) != 32 { return false }
+	for _, c := range s {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) { return false }
+	}
+	return true
+}
+// func mustHex(s string, wantBytes int) []byte {
+// 	s = strings.ToLower(strings.TrimSpace(s))
+// 	b, err := hex.DecodeString(s)
+// 	if err != nil || (wantBytes > 0 && len(b) != wantBytes) {
+// 		log.Fatalf("bad hex for want=%d bytes", wantBytes)
+// 	}
+// 	return b
+// }
+
+// ----------------------- Keys/Storage -----------------------
+func keyQP(addr string) []byte    { return []byte("bal:" + strings.ToLower(addr)) }   // chain (QP)
+func keyUSDT(addr string) []byte  { return []byte("usdt:" + strings.ToLower(addr)) }  // synthetic USDT (micro)
+func keyShard(addr string) []byte { return []byte("shard:" + strings.ToLower(addr)) } // this node's shard part (16B -> 32 hex)
+
+func nowUnix() int64 { return time.Now().Unix() }
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}
+func bad(w http.ResponseWriter, code int, msg string) {
+	http.Error(w, msg, code)
+}
+
+// ----------------------- Recent Log (simple) -----------------------
+var (
+	recentCap  = 500
+	recentLock sync.Mutex
+)
+
+type RecentItem struct {
+	Hash         string      `json:"hash"`
+	StoredAtUnix int64       `json:"stored_at_unix"`
+	Tx           *Tx         `json:"tx,omitempty"`
+	Kind         string      `json:"kind,omitempty"`
+	Info         interface{} `json:"info,omitempty"`
+}
+
+func appendRecent(it RecentItem) {
+	recentLock.Lock()
+	defer recentLock.Unlock()
+	data, _ := nodeDB.Get([]byte("recent:list"), nil)
+	var arr []RecentItem
+	if len(data) > 0 {
+		_ = json.Unmarshal(data, &arr)
+	}
+	arr = append([]RecentItem{it}, arr...)
+	if len(arr) > recentCap {
+		arr = arr[:recentCap]
+	}
+	out, _ := json.Marshal(arr)
+	_ = nodeDB.Put([]byte("recent:list"), out, nil)
+}
+
+func loadRecent(limit int) []RecentItem {
+	recentLock.Lock()
+	defer recentLock.Unlock()
+	data, _ := nodeDB.Get([]byte("recent:list"), nil)
+	var arr []RecentItem
+	if len(data) > 0 {
+		_ = json.Unmarshal(data, &arr)
+	}
+	if limit > 0 && len(arr) > limit {
+		return arr[:limit]
+	}
+	return arr
+}
+
+func randHash() string { return fmt.Sprintf("%x", time.Now().UnixNano()) }
+
+// ----------------------- QP "Chain" (devnet) -----------------------
+func getQP(addr string) (int64, error) {
+	v, err := chainDB.Get(keyQP(addr), nil)
+	if errors.Is(err, leveldb.ErrNotFound) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	n, _ := strconv.ParseInt(string(v), 10, 64)
+	return n, nil
+}
+func setQP(addr string, val int64) error {
+	return chainDB.Put(keyQP(addr), []byte(strconv.FormatInt(val, 10)), nil)
+}
+func addQP(addr string, delta int64) error {
+	cur, err := getQP(addr)
+	if err != nil {
+		return err
+	}
+	return setQP(addr, cur+delta)
+}
+
+//------------------------ MINT function for initial mints and yearly mint
+// ----------------------- Admin: Mint QP (TEMP) -----------------------
+// POST /admin/mintQP  { "address": "<pubHex>", "amount": <int64> }
+// Guarded by env ALLOW_MINT=1. Intended for bootstrap only. REMOVE LATER.
+func adminMintQPHandler(w http.ResponseWriter, r *http.Request) {
+	// safety gate
+	if strings.TrimSpace(os.Getenv("ALLOW_MINT")) != "1" {
+		bad(w, http.StatusForbidden, "minting disabled")
+		return
+	}
+	var req struct {
+		Address string `json:"address"`
+		Amount  int64  `json:"amount"` // whole QP (your devnet unit)
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		bad(w, 400, "bad json")
+		return
+	}
+	addr := strings.ToLower(strings.TrimSpace(req.Address))
+	if addr == "" || req.Amount <= 0 {
+		bad(w, 400, "address and positive amount required")
+		return
+	}
+
+	// Do the mint (credits directly to chainDB balance)
+	if err := addQP(addr, req.Amount); err != nil {
+		bad(w, 500, err.Error())
+		return
+	}
+
+	// Log for /recent
+	appendRecent(RecentItem{
+		Hash:         randHash(),
+		StoredAtUnix: nowUnix(),
+		Kind:         "admin_mint_qp",
+		Info:         map[string]any{"address": addr, "amount": req.Amount},
+	})
+
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+// ----------------------- USDT (synthetic ledger) -----------------------
+// func toMicros(x float64) int64   { return int64(math.Round(x * 1e6)) }
+// func fromMicros(m int64) float64 { return float64(m) / 1e6 }
+
+func getUSDTMicros(addr string) (int64, error) {
+	v, err := ledgerDB.Get(keyUSDT(addr), nil)
+	if errors.Is(err, leveldb.ErrNotFound) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	n, _ := strconv.ParseInt(string(v), 10, 64)
+	return n, nil
+}
+func setUSDTMicros(addr string, m int64) error {
+	return ledgerDB.Put(keyUSDT(addr), []byte(strconv.FormatInt(m, 10)), nil)
+}
+func addUSDTMicros(addr string, delta int64) error {
+	cur, err := getUSDTMicros(addr)
+	if err != nil {
+		return err
+	}
+	return setUSDTMicros(addr, cur+delta)
+}
+
+// ----------------------- Shards (per-node part) -----------------------
+func hasShardPart(addr string) bool {
+	_, err := shardsDB.Get(keyShard(addr), nil)
+	return err == nil
+}
+func putShardPart(addr string, shardHex string) error {
+	b, err := hex.DecodeString(strings.ToLower(strings.TrimSpace(shardHex)))
+	if err != nil || len(b) != 16 {
+		return fmt.Errorf("shard must be 16 bytes (32 hex)")
+	}
+	return shardsDB.Put(keyShard(addr), []byte(strings.ToLower(shardHex)), nil)
+}
+
+// ----------------------- TX model & submit -----------------------
+// type Tx struct {
+// 	From      string `json:"From"`
+// 	To        string `json:"To"`
+// 	Amount    int64  `json:"Amount"`
+// 	Nonce     int64  `json:"Nonce"`
+// 	Data      string `json:"Data"`
+// 	Signature string `json:"Signature,omitempty"`
+// }
+
+// func canonicalTxString(tx Tx) string {
+// 	return fmt.Sprintf("%s|%s|%d|%d|%s",
+// 		strings.ToLower(tx.From),
+// 		strings.ToLower(tx.To),
+// 		tx.Amount, tx.Nonce, tx.Data)
+// }
+type submitTxReq struct {
+	Transaction Tx    `json:"transaction"`
+	Shard       string `json:"shard"` // REQUIRED: 32 hex chars (16 bytes)
+}
+
+// POST /submitTransaction
+func submitTxHandler(w http.ResponseWriter, r *http.Request) {
+	var req submitTxReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		bad(w, 400, "bad json")
+		return
+	}
+	tx := req.Transaction
+	tx.From = strings.ToLower(tx.From)
+	tx.To = strings.ToLower(tx.To)
+	// ---------- NEW shard checks (per-tx, mandatory) ----------
+	shard := strings.ToLower(strings.TrimSpace(req.Shard))
+	if !isHex32(shard) {
+		bad(w, 401, "missing/invalid shard (32 hex)")
+		return
+	}
+	exp, err := shardsDB.Get(keyShard(tx.From), nil)
+	if errors.Is(err, leveldb.ErrNotFound) {
+		bad(w, 401, "no shard on this node for sender")
+		return
+	}
+	if err != nil {
+		bad(w, 500, "shard db error")
+		return
+	}
+	if strings.ToLower(strings.TrimSpace(string(exp))) != shard {
+		bad(w, 401, "shard mismatch")
+		return
+	}
+	// ----------------------------------------------------------
+
+	// // 2FA gate
+	// if !hasShardPart(tx.From) {
+	// 	bad(w, 401, "no shard on this node for sender")
+	// 	return
+	// }
+
+	// verify sig (Ed25519 over SHA256(canonical string))
+	pub, err := hex.DecodeString(tx.From)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		bad(w, 400, "bad from pub hex")
+		return
+	}
+	sig, err := hex.DecodeString(tx.Signature)
+	if err != nil || len(sig) != ed25519.SignatureSize {
+		bad(w, 400, "bad signature hex")
+		return
+	}
+	d := sha256.Sum256([]byte(canonicalTxString(tx)))
+	if !ed25519.Verify(ed25519.PublicKey(pub), d[:], sig) {
+		bad(w, 401, "bad signature")
+		return
+	}
+
+	// balances
+	fromBal, _ := getQP(tx.From)
+	if fromBal < tx.Amount {
+		bad(w, 402, "insufficient balance")
+		return
+	}
+
+	// apply
+	dbMu.Lock()
+	defer dbMu.Unlock()
+	_ = setQP(tx.From, fromBal-tx.Amount)
+	_ = addQP(tx.To, tx.Amount)
+
+	h := randHash()
+	appendRecent(RecentItem{Hash: h, StoredAtUnix: nowUnix(), Tx: &tx})
+	writeJSON(w, map[string]any{"ok": true, "hash": h})
+}
+
+// ----------------------- Balance & search -----------------------
+func balanceHandler(w http.ResponseWriter, r *http.Request) {
+	addr := strings.TrimPrefix(r.URL.Path, "/balance/")
+	if addr == "" || addr == "balance" || addr == "/" {
+		addr = strings.ToLower(strings.TrimSpace(r.URL.Query().Get("address")))
+	} else {
+		addr = strings.ToLower(strings.TrimSpace(addr))
+	}
+	if addr == "" {
+		bad(w, 400, "address required")
+		return
+	}
+	qp, _ := getQP(addr)
+	writeJSON(w, map[string]any{"balance": qp})
+}
+func recentHandler(w http.ResponseWriter, r *http.Request) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	writeJSON(w, loadRecent(limit))
+}
+func txByAddressHandler(w http.ResponseWriter, r *http.Request) {
+	addr := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("address")))
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	all := loadRecent(0)
+	var out []RecentItem
+	for _, it := range all {
+		if it.Tx != nil && (strings.ToLower(it.Tx.From) == addr || strings.ToLower(it.Tx.To) == addr) {
+			out = append(out, it)
+			if limit > 0 && len(out) >= limit {
+				break
+			}
+		}
+	}
+	writeJSON(w, out)
+}
+
+// ----------------------- Shard endpoints -----------------------
+func hasShardHandler(w http.ResponseWriter, r *http.Request) {
+	addr := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("address")))
+	if addr == "" {
+		bad(w, 400, "address required")
+		return
+	}
+	_, err := shardsDB.Get(keyShard(addr), nil)
+	writeJSON(w, map[string]any{"has": err == nil})
+}
+func setShardHandler(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Address string `json:"address"`
+		Shard   string `json:"shard"` // 16B (32 hex) part for this node
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		bad(w, 400, "bad json")
+		return
+	}
+	addr := strings.ToLower(strings.TrimSpace(req.Address))
+	if addr == "" || len(req.Shard) != 32 {
+		bad(w, 400, "address and 32-hex shard required")
+		return
+	}
+	if err := putShardPart(addr, req.Shard); err != nil {
+		bad(w, 400, err.Error())
+		return
+	}
+	appendRecent(RecentItem{Hash: randHash(), StoredAtUnix: nowUnix(), Kind: "setShard", Info: map[string]any{"address": addr}})
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+// ----------------------- Faucet (USDT only) -----------------------
+func faucetHandler(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Address string  `json:"address"`
+		Amount  float64 `json:"amount"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		bad(w, 400, "bad json")
+		return
+	}
+	addr := strings.ToLower(strings.TrimSpace(req.Address))
+	if addr == "" {
+		bad(w, 400, "address required")
+		return
+	}
+	amt := req.Amount
+	if amt <= 0 {
+		amt = 1000
+	}
+	if err := addUSDTMicros(addr, toMicros(amt)); err != nil {
+		bad(w, 500, err.Error())
+		return
+	}
+	appendRecent(RecentItem{Hash: randHash(), StoredAtUnix: nowUnix(), Kind: "usdt_faucet", Info: map[string]any{"address": addr, "amount": amt}})
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+// ----------------------- USDT helpers -----------------------
+func usdtBalanceHandler(w http.ResponseWriter, r *http.Request) {
+	addr := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("address")))
+	if addr == "" {
+		bad(w, 400, "address required")
+		return
+	}
+	m, err := getUSDTMicros(addr)
+	if err != nil {
+		bad(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"balance": fromMicros(m)})
+}
+func usdtRegisterDepositHandler(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Address string  `json:"address"`
+		TxID    string  `json:"txid"`
+		Amount  float64 `json:"amount"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		bad(w, 400, "bad json")
+		return
+	}
+	addr := strings.ToLower(strings.TrimSpace(req.Address))
+	if addr == "" || strings.TrimSpace(req.TxID) == "" {
+		bad(w, 400, "address and txid required")
+		return
+	}
+	amt := req.Amount
+	if amt <= 0 {
+		amt = 1000
+	}
+	if err := addUSDTMicros(addr, toMicros(amt)); err != nil {
+		bad(w, 500, err.Error())
+		return
+	}
+	appendRecent(RecentItem{Hash: randHash(), StoredAtUnix: nowUnix(), Kind: "usdt_deposit", Info: map[string]any{"address": addr, "txid": req.TxID, "amount": amt}})
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+/* ---------------------- INLINE DEX (legacy) ----------------------
+   Kept here for reference. DO NOT mount these routes if using dex.go.
+   // mux.HandleFunc("/dex/lastPrice", dexLastPriceHandler) // DELETE IF USING dex.go
+   // mux.HandleFunc("/dex/quote",     dexQuoteHandler)     // DELETE IF USING dex.go
+   // mux.HandleFunc("/dex/execute",   dexExecuteHandler)   // DELETE IF USING dex.go
+   // mux.HandleFunc("/dex/hotInfo",   dexHotInfoHandler)   // DELETE IF USING dex.go
+------------------------------------------------------------------- */
+
+// ----------------------- Admin -----------------------
+func adminImportHotHandler(w http.ResponseWriter, r *http.Request) {
+	var req map[string]string
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		bad(w, 400, "bad json")
+		return
+	}
+	pubHex := strings.ToLower(strings.TrimSpace(req["pubHex"]))
+	if pubHex == "" {
+		bad(w, 400, "pubHex required")
+		return
+	}
+	// NOTE: this endpoint only persists the shard part for that address into shards_db.
+	// It does NOT configure any hot wallet here (kept minimal).
+	shardPart := strings.ToLower(strings.TrimSpace(req["shard_part_hex"]))
+	if shardPart == "" || len(shardPart) != 32 {
+		bad(w, 400, "shard_part_hex (32 hex) required")
+		return
+	}
+	if err := putShardPart(pubHex, shardPart); err != nil {
+		bad(w, 400, err.Error())
+		return
+	}
+	appendRecent(RecentItem{Hash: randHash(), StoredAtUnix: nowUnix(), Kind: "admin_import_hot", Info: map[string]any{"pub": pubHex}})
+	writeJSON(w, map[string]any{"ok": true, "hot_address": pubHex})
+}
+func adminGrantQPHandler(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Address string `json:"address"`
+		Amount  int64  `json:"amount"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		bad(w, 400, "bad json")
+		return
+	}
+	addr := strings.ToLower(strings.TrimSpace(req.Address))
+	if addr == "" || req.Amount == 0 {
+		bad(w, 400, "address and non-zero amount required")
+		return
+	}
+	if err := addQP(addr, req.Amount); err != nil {
+		bad(w, 500, err.Error())
+		return
+	}
+	appendRecent(RecentItem{Hash: randHash(), StoredAtUnix: nowUnix(), Kind: "admin_grant_qp", Info: map[string]any{"address": addr, "amount": req.Amount}})
+	writeJSON(w, map[string]any{"ok": true})
+}
+// add near the top of main.go
+func withCORS(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// allow any origin for quick testing; tighten later if needed
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Access-Control-Allow-Methods", "GET,POST,OPTIONS")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/syndtr/goleveldb/leveldb"
+	// import your stake module path:
+	"<your-module>/server/stake"
+)
+
+// ---------------- Hot wallet sender ----------------
+type HTTPHotWalletSender struct {
+	BaseURL  string // e.g. "http://127.0.0.1:8080"
+	AdminKey string // HOT_WALLET_KEY or reuse STAKE_ADMIN_KEY
+}
+
+// Adapt the payload to match your /admin/grantQP handler contract.
+func (h *HTTPHotWalletSender) SendQP(toAddress string, amount float64, memo string) (string, error) {
+	body := map[string]any{
+		"to":     toAddress,
+		"amount": amount,
+		"memo":   memo,
+	}
+	b, _ := json.Marshal(body)
+	req, _ := http.NewRequest(http.MethodPost, h.BaseURL+"/admin/grantQP", bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	if h.AdminKey != "" {
+		req.Header.Set("X-Admin-Key", h.AdminKey)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil { return "", err }
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		msg, _ := io.ReadAll(resp.Body)
+		return "", fmt.Errorf("grantQP failed: %s", string(msg))
+	}
+	var out struct{ TxID string `json:"tx_id"` }
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	return out.TxID, nil
+}
+
+// ----------------------- main -----------------------
+var (
+	chainDB  *leveldb.DB
+	ledgerDB *leveldb.DB
+	nodeDB   *leveldb.DB
+	shardsDB *leveldb.DB
+)
+
+func main() {
+    chainDB = openDB("QP_CHAIN_DB", "./chain_db")
+    ledgerDB = openDB("QP_LEDGER_DB", "./ledger_db")
+    nodeDB = openDB("QP_NODE_DB", "./node_db")
+    shardsDB = openDB("QP_SHARDS_DB", "./shards_db")
+    defer chainDB.Close()
+    defer ledgerDB.Close()
+    defer nodeDB.Close()
+    defer shardsDB.Close()
+
+    mux := http.NewServeMux()
+
+    // balances / tx
+    mux.HandleFunc("/balance/", balanceHandler)
+    mux.HandleFunc("/balance",  balanceHandler)
+    mux.HandleFunc("/submitTransaction", submitTxHandler)
+    mux.HandleFunc("/recent", recentHandler)
+    mux.HandleFunc("/tx/byAddress", txByAddressHandler)
+
+    // shard
+    mux.HandleFunc("/k2/hasShard", hasShardHandler)
+    mux.HandleFunc("/k2/setShard", setShardHandler)
+
+    // USDT
+    mux.HandleFunc("/usdt/balance",          usdtBalanceHandler)
+    mux.HandleFunc("/usdt/registerDeposit",  usdtRegisterDepositHandler)
+
+    // ETH
+    mux.HandleFunc("/eth/registerDeposit", ethRegisterDepositHandler)
+    mux.HandleFunc("/eth/depositInfo",    ethDepositInfoHandler)
+
+    // Faucet + Admin
+    mux.HandleFunc("/faucet",        faucetHandler)
+    mux.HandleFunc("/admin/importHot", adminImportHotHandler)
+    mux.HandleFunc("/admin/grantQP",  adminGrantQPHandler)
+    mux.HandleFunc("/admin/mintQP",   adminMintQPHandler)
+
+    // --- DEX routes ---
+    WireDexRoutes(mux, ledgerDB)
+
+    // --- ⬇️ ADD THESE LINES HERE (stake on same mux) ---
+    if err := WireStakeRoutes(mux); err != nil { log.Fatal(err) }
+    // Optional auto-maturity sweep every 60s (remove if you want manual-only)
+    // StartStakeAutoMaturer(60 * time.Second)
+    // --- ⬆️ ---
+
+    port := strings.TrimSpace(os.Getenv("PORT"))
+    if port == "" { port = ":8080" } else if !strings.HasPrefix(port, ":") { port = ":" + port }
+
+    log.Printf("QP node listening on http://0.0.0.0%s", port)
+    log.Fatal(http.ListenAndServe(port, withCORS(mux)))
+}
+// // ----------------------- main -----------------------
+// func main() {
+// 	chainDB = openDB("QP_CHAIN_DB", "./chain_db")
+// 	ledgerDB = openDB("QP_LEDGER_DB", "./ledger_db")
+// 	nodeDB = openDB("QP_NODE_DB", "./node_db")
+// 	shardsDB = openDB("QP_SHARDS_DB", "./shards_db")
+// 	defer chainDB.Close()
+// 	defer ledgerDB.Close()
+// 	defer nodeDB.Close()
+// 	defer shardsDB.Close()
+
+// 	mux := http.NewServeMux()
+
+// 	// balances / tx
+// 	mux.HandleFunc("/balance/", balanceHandler)  // /balance/{addr}
+// 	mux.HandleFunc("/balance", balanceHandler)   // /balance?address=...
+// 	mux.HandleFunc("/submitTransaction", submitTxHandler)
+// 	mux.HandleFunc("/recent", recentHandler)
+// 	mux.HandleFunc("/tx/byAddress", txByAddressHandler)
+
+// 	// shard (per-node part)
+// 	mux.HandleFunc("/k2/hasShard", hasShardHandler)
+// 	mux.HandleFunc("/k2/setShard", setShardHandler)
+
+// 	// USDT
+// 	mux.HandleFunc("/usdt/balance", usdtBalanceHandler)
+// 	mux.HandleFunc("/usdt/registerDeposit", usdtRegisterDepositHandler)
+
+// 	//Eth
+// 	mux.HandleFunc("/eth/registerDeposit", ethRegisterDepositHandler)
+// 	mux.HandleFunc("/eth/depositInfo",    ethDepositInfoHandler)
+
+// 	// Faucet (USDT only)
+// 	mux.HandleFunc("/faucet", faucetHandler)
+
+// 	// Admin
+// 	mux.HandleFunc("/admin/importHot", adminImportHotHandler)
+// 	mux.HandleFunc("/admin/grantQP", adminGrantQPHandler)
+// 	mux.HandleFunc("/admin/mintQP",   adminMintQPHandler) 
+
+// 	// TEMP: guarded by ALLOW_MINT
+// 	// ---- DEX (mounted from dex.go; DO NOT also mount inline legacy) ----
+// 	// checkShard := func(addr string) bool {
+// 	// 	_, err := shardsDB.Get(keyShard(strings.ToLower(addr)), nil)
+// 	// 	return err == nil
+// 	// }
+// 	// WireDexRoutes(mux, ledgerDB, checkShard)
+
+// 	WireDexRoutes(mux, ledgerDB)
+
+// 	addr := strings.TrimSpace(os.Getenv("PORT"))
+// 	if addr == "" {
+// 		addr = ":8080"
+// 	} else if !strings.HasPrefix(addr, ":") {
+// 		addr = ":" + addr
+// 	}
+
+// 	log.Printf("QP node listening on http://0.0.0.0%s", addr)
+// 	//log.Fatal(http.ListenAndServe(addr, mux))
+// 	log.Fatal(http.ListenAndServe(addr, withCORS(mux)))
+
+// 	// in main.go
+// 	mux := http.NewServeMux()
+// 	_, err := stake.NewStore(mux,
+// 	stake.WithLastPriceURL("http://localhost:8080/dex/lastPrice"),
+// 	stake.WithAdminKey(os.Getenv("STAKE_ADMIN_KEY")),
+// 	stake.WithHotWalletSender(myHotWalletInstance), // implement HotWalletSender to call your QP sender
+// 	)
+// 	if err != nil { log.Fatal(err) }
+// 	http.ListenAndServe(":8080", mux)
+// }

@@ -1,0 +1,684 @@
+package main
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"math"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/syndtr/goleveldb/leveldb"
+)
+
+/*
+Minimal step-curve DEX mounted inside the node.
+
+- Price(step) in USD = base + floor(supply/stepSize)*delta
+- BUY debits user's synthetic USDT (same ledger keys as /usdt/*), credits DEX reserve, and
+  submits a hot->user on-chain transfer with a per-tx shard.
+- SELL requires a user->hot chain tx (signed by the wallet) plus a shard part; upon accept,
+  the DEX credits the user's USDT and debits reserve.
+
+Client:
+- /dex/quote -> { ok, price, total, fee, nonce, ... }
+- /dex/execute expects { side, token, qty, address, nonce, signature, [tx], [shard] }
+  where signature = Ed25519 over SHA256("DEX|side|token|qty|nonce|addressLower")
+*/
+
+type dexConfig struct {
+	StepSize        uint64
+	BasePriceUSD    float64
+	DeltaPerStepUSD float64
+	MaxQtyPerTrade  uint64
+}
+
+var cfg = dexConfig{
+	StepSize:        1000,
+	BasePriceUSD:    0.01,
+	DeltaPerStepUSD: 0.01,
+	MaxQtyPerTrade:  100_000,
+}
+
+// SELL: embedded chain tx format
+type sellTx struct {
+	From      string `json:"From"`
+	To        string `json:"To"`
+	Amount    int64  `json:"Amount"`
+	Nonce     int64  `json:"Nonce"`
+	Data      string `json:"Data"`
+	Signature string `json:"Signature"`
+}
+
+var (
+	dexDB *leveldb.DB
+	dexMu sync.Mutex
+)
+
+/************ Hard-coded hot wallet (auto-load on restart) ************/
+const hotPubHexHard   = "ae57c88c5489fe891194a4e3e0f4e5fb98e7c9a27c0947f7198369cc418c867f"
+const hotPrivPkcs8B64 = "MC4CAQAwBQYDK2VwBCIEIJ5ctEpmXSVcxdAR+LLHbEZtXrwvtTp4u30E9NWd1nzn"
+const hotFullShardHex = "784c74a5f8b20aceabd48d72f0a85289c6313e5b3e51e2fc5c336fd89b2bdaf1"
+
+var (
+	hotOnce         sync.Once
+	hotPubHex       string
+	hotPriv         ed25519.PrivateKey
+	hotShardPart32  string // first 32 hex chars (16 bytes) of full shard
+	hotConfigured   bool
+	shardEnsureOnce sync.Once
+)
+
+/*********************** keys (in LEDGER DB) *************************/
+func kDexSupply() []byte           { return []byte("dex_supply_tokens") }       // uint64
+func kDexReserveMicros() []byte    { return []byte("dex_usdt_reserve_micros") } // int64 (micro-USDT)
+func kUSDT(addr string) []byte     { return []byte("usdt:" + strings.ToLower(addr)) }
+func kDexNonce(addr string) []byte { return []byte("dex_nonce:" + strings.ToLower(addr)) }
+
+/************************ small DB helpers ************************/
+func dexGetUint64(key []byte) (uint64, error) {
+	val, err := dexDB.Get(key, nil)
+	if err != nil {
+		if errors.Is(err, leveldb.ErrNotFound) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	var x uint64
+	_, err = fmt.Sscanf(string(val), "%d", &x)
+	return x, err
+}
+func dexPutUint64(key []byte, v uint64) error {
+	return dexDB.Put(key, []byte(fmt.Sprintf("%d", v)), nil)
+}
+func dexGetInt64(key []byte) (int64, error) {
+	val, err := dexDB.Get(key, nil)
+	if err != nil {
+		if errors.Is(err, leveldb.ErrNotFound) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	var x int64
+	_, err = fmt.Sscanf(string(val), "%d", &x)
+	return x, err
+}
+func dexPutInt64(key []byte, v int64) error {
+	return dexDB.Put(key, []byte(fmt.Sprintf("%d", v)), nil)
+}
+
+/************************ pricing ************************/
+func unitPriceUSD(supply uint64) float64 {
+	step := supply / cfg.StepSize
+	return cfg.BasePriceUSD + float64(step)*cfg.DeltaPerStepUSD
+}
+func quoteBuyUSD(supply, qty uint64) (totalUSD, fromUSD, toUSD float64) {
+	if qty == 0 {
+		p := unitPriceUSD(supply)
+		return 0, p, p
+	}
+	rem := qty
+	s := supply
+	for rem > 0 {
+		u := unitPriceUSD(s)
+		left := cfg.StepSize - (s % cfg.StepSize)
+		if left == 0 {
+			left = cfg.StepSize
+		}
+		take := rem
+		if take > left {
+			take = left
+		}
+		totalUSD += float64(take) * u
+		if fromUSD == 0 {
+			fromUSD = u
+		}
+		s += take
+		rem -= take
+	}
+	toUSD = unitPriceUSD(s)
+	return
+}
+func quoteSellUSD(supply, qty uint64) (totalUSD, fromUSD, toUSD float64) {
+	if qty == 0 {
+		p := unitPriceUSD(supply)
+		return 0, p, p
+	}
+	if qty > supply {
+		qty = supply
+	}
+	rem := qty
+	s := supply
+	for rem > 0 {
+		u := unitPriceUSD(s - 1)
+		totalUSD += u
+		if fromUSD == 0 {
+			fromUSD = u
+		}
+		s -= 1
+		rem -= 1
+	}
+	toUSD = unitPriceUSD(s)
+	return
+}
+
+/********************* hot wallet helpers *********************/
+func isHex(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, c := range s {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+// Load once from hard-coded constants. No env fallback.
+func loadHotFromEnvOnce() {
+	hotOnce.Do(func() {
+		pub := strings.ToLower(strings.TrimSpace(hotPubHexHard))
+		if len(pub) != ed25519.PublicKeySize*2 || !isHex(pub) {
+			log.Printf("DEX: invalid hard-coded hot pub key")
+			return
+		}
+
+		der, err := base64.StdEncoding.DecodeString(hotPrivPkcs8B64)
+		if err != nil {
+			log.Printf("DEX: bad PKCS#8 base64: %v", err)
+			return
+		}
+		anyKey, err := x509.ParsePKCS8PrivateKey(der)
+		if err != nil {
+			log.Printf("DEX: ParsePKCS8PrivateKey failed: %v", err)
+			return
+		}
+		k, ok := anyKey.(ed25519.PrivateKey)
+		if !ok || len(k) != ed25519.PrivateKeySize {
+			log.Printf("DEX: PKCS#8 did not contain ed25519 private key")
+			return
+		}
+
+		// check pub/priv match
+		wantPub := ed25519.PublicKey(mustHex(pub, ed25519.PublicKeySize))
+		if !k.Public().(ed25519.PublicKey).Equal(wantPub) {
+			log.Printf("DEX: hot pub/priv mismatch")
+			return
+		}
+
+		// compute shard part (first 16 bytes -> 32 hex)
+		full := strings.ToLower(strings.TrimSpace(hotFullShardHex))
+		if len(full) < 32 || !isHex(full[:32]) {
+			log.Printf("DEX: invalid full shard hex")
+			return
+		}
+
+		hotPriv = k
+		hotPubHex = pub
+		hotShardPart32 = full[:32]
+		hotConfigured = true
+
+		log.Printf("DEX: hot configured (pub=%s…)", hotPubHex[:12])
+	})
+}
+
+// ensure the node has the hot wallet’s shard part (idempotent)
+func ensureHotShardOnce() {
+	shardEnsureOnce.Do(func() {
+		if !hotConfigured {
+			return
+		}
+		part := hotShardPart32
+		if len(part) != 32 || !isHex(part) {
+			return
+		}
+
+		node := strings.TrimSpace(os.Getenv("NODE_INTERNAL_URL"))
+		if node == "" {
+			node = "http://127.0.0.1:8080"
+		}
+
+		// check first
+		req, _ := http.NewRequest("GET", node+"/k2/hasShard?address="+hotPubHex, nil)
+		res, err := http.DefaultClient.Do(req)
+		if err == nil && res.StatusCode/100 == 2 {
+			var v map[string]any
+			_ = json.NewDecoder(res.Body).Decode(&v)
+			res.Body.Close()
+			if ok, _ := v["has"].(bool); ok {
+				return
+			}
+		}
+
+		// set
+		body, _ := json.Marshal(map[string]string{
+			"address": hotPubHex,
+			"shard":   part,
+		})
+		req2, _ := http.NewRequest("POST", node+"/k2/setShard", bytes.NewReader(body))
+		req2.Header.Set("Content-Type", "application/json")
+		res2, err2 := http.DefaultClient.Do(req2)
+		if err2 == nil {
+			io.Copy(io.Discard, res2.Body)
+			res2.Body.Close()
+		}
+	})
+}
+
+/*********************** submit helpers ************************/
+// submit a tx to the local node with a per-tx shard
+func submitLocalTxWithShard(t Tx, shardPart string) (string, error) {
+	node := strings.TrimSpace(os.Getenv("NODE_INTERNAL_URL"))
+	if node == "" {
+		node = "http://127.0.0.1:8080"
+	}
+
+	s := strings.ToLower(strings.TrimSpace(shardPart))
+	if len(s) != 32 || !isHex(s) {
+		return "", fmt.Errorf("bad shard (need 32 hex chars)")
+	}
+
+	payload, _ := json.Marshal(map[string]any{
+		"transaction": t,
+		"shard":       s,
+	})
+	req, _ := http.NewRequest("POST", node+"/submitTransaction", bytes.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{Timeout: 10 * time.Second}
+	res, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+
+	body, _ := io.ReadAll(io.LimitReader(res.Body, 16<<10))
+	if res.StatusCode/100 != 2 {
+		return "", fmt.Errorf("submitTransaction %s: %s", res.Status, string(body))
+	}
+	var out map[string]any
+	if err := json.Unmarshal(body, &out); err == nil {
+		if h, ok := out["hash"].(string); ok {
+			return h, nil
+		}
+	}
+	return "", nil
+}
+
+/************************ payloads ************************/
+type dexQuoteResp struct {
+	Ok      bool    `json:"ok"`
+	Price   float64 `json:"price"`
+	Fee     float64 `json:"fee"`
+	Total   float64 `json:"total"`
+	Nonce   int64   `json:"nonce"`
+	Side    string  `json:"side,omitempty"`
+	Token   string  `json:"token,omitempty"`
+	Qty     float64 `json:"qty,omitempty"`
+	Address string  `json:"address,omitempty"`
+
+	// legacy fields
+	FromPriceCents  int64  `json:"from_price_cents,omitempty"`
+	ToPriceCents    int64  `json:"to_price_cents,omitempty"`
+	TotalCents      int64  `json:"total_cents,omitempty"`
+	StepSize        uint64 `json:"step_size,omitempty"`
+	BaseCents       int64  `json:"base_cents,omitempty"`
+	DeltaPerStepCts int64  `json:"delta_per_step_cents,omitempty"`
+	SupplyAfter     uint64 `json:"supply_after,omitempty"`
+}
+
+/************************ handlers ************************/
+func dexState(w http.ResponseWriter, r *http.Request) {
+	s, _ := dexGetUint64(kDexSupply())
+	res, _ := dexGetInt64(kDexReserveMicros())
+	out := map[string]any{
+		"ok":                 true,
+		"supply":             s,
+		"reserve_usdt":       fromMicros(res),
+		"next_price_usd":     unitPriceUSD(s),
+		"step_size":          cfg.StepSize,
+		"base_usd":           cfg.BasePriceUSD,
+		"delta_per_step_usd": cfg.DeltaPerStepUSD,
+	}
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+func dexBalances(w http.ResponseWriter, r *http.Request) {
+	addr := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("address")))
+	usdt, _ := dexGetInt64(kUSDT(addr))
+	s, _ := dexGetUint64(kDexSupply())
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":           true,
+		"address":      addr,
+		"usdt_balance": fromMicros(usdt),
+		"next_price":   unitPriceUSD(s),
+	})
+}
+
+func dexQuote(w http.ResponseWriter, r *http.Request) {
+	side := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("side")))
+	token := strings.TrimSpace(r.URL.Query().Get("token"))
+	qParam := r.URL.Query().Get("qty")
+	addr := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("address")))
+	if side == "" {
+		side = "BUY"
+	}
+	if token == "" {
+		token = "QP"
+	}
+	var qtyF float64
+	if qParam != "" {
+		qtyF, _ = strconv.ParseFloat(qParam, 64)
+	}
+	if r.Method == http.MethodPost && qtyF == 0 {
+		var body struct {
+			Side    string  `json:"side"`
+			Token   string  `json:"token"`
+			Qty     float64 `json:"qty"`
+			Address string  `json:"address"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err == nil {
+			if body.Side != "" {
+				side = strings.ToUpper(body.Side)
+			}
+			if body.Token != "" {
+				token = body.Token
+			}
+			if body.Qty > 0 {
+				qtyF = body.Qty
+			}
+			if body.Address != "" {
+				addr = strings.ToLower(body.Address)
+			}
+		}
+	}
+	if qtyF <= 0 {
+		http.Error(w, "qty>0 required", http.StatusBadRequest)
+		return
+	}
+	qty := uint64(math.Round(qtyF))
+	if qty == 0 || qty > cfg.MaxQtyPerTrade {
+		http.Error(w, "qty invalid", http.StatusBadRequest)
+		return
+	}
+
+	supply, _ := dexGetUint64(kDexSupply())
+	var total, pFrom, pTo float64
+	if side == "BUY" {
+		total, pFrom, pTo = quoteBuyUSD(supply, qty)
+	} else if side == "SELL" {
+		total, pFrom, pTo = quoteSellUSD(supply, qty)
+	} else {
+		http.Error(w, "side must be BUY or SELL", http.StatusBadRequest)
+		return
+	}
+
+	resp := dexQuoteResp{
+		Ok:      true,
+		Price:   pFrom,
+		Total:   total,
+		Fee:     0,
+		Nonce:   time.Now().UnixMilli(),
+		Side:    side,
+		Token:   token,
+		Qty:     float64(qty),
+		Address: addr,
+
+		FromPriceCents:  int64(math.Round(pFrom * 100)),
+		ToPriceCents:    int64(math.Round(pTo * 100)),
+		TotalCents:      int64(math.Round(total * 100)),
+		StepSize:        cfg.StepSize,
+		BaseCents:       int64(math.Round(cfg.BasePriceUSD * 100)),
+		DeltaPerStepCts: int64(math.Round(cfg.DeltaPerStepUSD * 100)),
+	}
+	if side == "BUY" {
+		resp.SupplyAfter = supply + qty
+	} else {
+		if qty > supply {
+			resp.SupplyAfter = 0
+		} else {
+			resp.SupplyAfter = supply - qty
+		}
+	}
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func dexExecute(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Side      string  `json:"side"`
+		Token     string  `json:"token"`
+		Qty       float64 `json:"qty"`
+		Address   string  `json:"address"`
+		Nonce     int64   `json:"nonce"`
+		Signature string  `json:"signature"`
+		Tx        *sellTx `json:"tx,omitempty"`   // for SELL: user->hot on-chain tx
+		Shard     string  `json:"shard,omitempty"` // for SELL: user's shard part (32 hex)
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	side := strings.ToUpper(strings.TrimSpace(in.Side))
+	if side != "BUY" && side != "SELL" {
+		http.Error(w, "bad side", http.StatusBadRequest)
+		return
+	}
+	token := strings.TrimSpace(in.Token)
+	if token == "" {
+		token = "QP"
+	}
+	addr := strings.ToLower(strings.TrimSpace(in.Address))
+	if addr == "" || in.Qty <= 0 {
+		http.Error(w, "address and qty required", http.StatusBadRequest)
+		return
+	}
+
+	// anti-replay
+	lastB, _ := dexDB.Get(kDexNonce(addr), nil)
+	var last int64
+	if len(lastB) > 0 {
+		_, _ = fmt.Sscanf(string(lastB), "%d", &last)
+	}
+	if in.Nonce <= last {
+		http.Error(w, "nonce too low", http.StatusUnauthorized)
+		return
+	}
+
+	// verify auth sig over exact canonical string
+	msg := fmt.Sprintf("DEX|%s|%s|%v|%v|%s", side, token, in.Qty, in.Nonce, addr)
+	d := sha256.Sum256([]byte(msg))
+	pub, err := hex.DecodeString(addr)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		http.Error(w, "bad address pub hex", http.StatusBadRequest)
+		return
+	}
+	sig, err := hex.DecodeString(in.Signature)
+	if err != nil || len(sig) != ed25519.SignatureSize {
+		http.Error(w, "bad signature hex", http.StatusBadRequest)
+		return
+	}
+	if !ed25519.Verify(ed25519.PublicKey(pub), d[:], sig) {
+		http.Error(w, "bad signature", http.StatusUnauthorized)
+		return
+	}
+
+	qty := uint64(math.Round(in.Qty))
+
+	dexMu.Lock()
+	defer dexMu.Unlock()
+
+	// exact curve total (must match /dex/quote)
+	supply, _ := dexGetUint64(kDexSupply())
+	var totalUSD float64
+	if side == "BUY" {
+		totalUSD, _, _ = quoteBuyUSD(supply, qty)
+	} else {
+		totalUSD, _, _ = quoteSellUSD(supply, qty)
+	}
+	totalMicros := toMicros(totalUSD)
+
+	switch side {
+	case "BUY":
+		// debit user USDT; credit DEX reserve; move supply right
+		usdt, _ := dexGetInt64(kUSDT(addr))
+		if usdt < totalMicros {
+			http.Error(w, "insufficient USDT", http.StatusPaymentRequired)
+			return
+		}
+		_ = dexPutInt64(kUSDT(addr), usdt-totalMicros)
+		res, _ := dexGetInt64(kDexReserveMicros())
+		_ = dexPutInt64(kDexReserveMicros(), res+totalMicros)
+		_ = dexPutUint64(kDexSupply(), supply+qty)
+
+		// On-chain fill: hot -> user (requires shard)
+		loadHotFromEnvOnce()
+		if hotConfigured {
+			ensureHotShardOnce()
+			tx := Tx{
+				From:   strings.ToLower(hotPubHex),
+				To:     addr,
+				Amount: int64(qty),
+				Nonce:  time.Now().UnixMilli(),
+				Data:   "DEX_BUY",
+			}
+			dh := sha256.Sum256([]byte(canonicalTxString(tx)))
+			tx.Signature = hex.EncodeToString(ed25519.Sign(hotPriv, dh[:]))
+
+			part := hotShardPart32
+			if len(part) == 32 && isHex(part) {
+				if _, err := submitLocalTxWithShard(tx, part); err != nil {
+					log.Printf("DEX BUY fill submit failed: %v", err)
+				}
+			} else {
+				log.Printf("DEX BUY: hot shard part not initialized")
+			}
+		}
+
+		_ = dexDB.Put(kDexNonce(addr), []byte(fmt.Sprintf("%d", in.Nonce)), nil)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+
+	case "SELL":
+		if in.Tx == nil {
+			http.Error(w, "SELL requires tx (From,To,Amount,Nonce,Data,Signature)", http.StatusBadRequest)
+			return
+		}
+		loadHotFromEnvOnce()
+		if !hotConfigured {
+			http.Error(w, "hot wallet not configured on server", http.StatusServiceUnavailable)
+			return
+		}
+
+		// normalize + sanity
+		from := strings.ToLower(in.Tx.From)
+		to := strings.ToLower(in.Tx.To)
+		if from != addr {
+			http.Error(w, "tx.From doesn’t match address", http.StatusBadRequest)
+			return
+		}
+		if to != strings.ToLower(hotPubHex) {
+			http.Error(w, "tx.To must be hot wallet", http.StatusBadRequest)
+			return
+		}
+		if in.Tx.Amount != int64(qty) {
+			http.Error(w, "tx amount mismatch vs qty", http.StatusBadRequest)
+			return
+		}
+
+		// shard validation (user provided)
+		s := strings.ToLower(strings.TrimSpace(in.Shard))
+		if len(s) != 32 || !isHex(s) {
+			http.Error(w, "bad shard (need 32 hex chars)", http.StatusBadRequest)
+			return
+		}
+
+		// Precheck reserve so we don't accept on-chain and then fail settlement
+		resMicros, _ := dexGetInt64(kDexReserveMicros())
+		if resMicros < totalMicros {
+			http.Error(w, "reserve insufficient", http.StatusServiceUnavailable)
+			return
+		}
+
+		// 1) submit user->hot chain tx with shard
+		hash, err := submitLocalTxWithShard(Tx{
+			From:      in.Tx.From,
+			To:        in.Tx.To,
+			Amount:    in.Tx.Amount,
+			Nonce:     in.Tx.Nonce,
+			Data:      in.Tx.Data,
+			Signature: in.Tx.Signature,
+		}, s)
+		if err != nil {
+			log.Printf("DEX SELL submit failed: %v", err)
+			http.Error(w, "node submit failed: "+err.Error(), http.StatusBadGateway)
+			return
+		}
+
+		// 2) settle: reserve--, user USDT++, curve left
+		resMicros, _ = dexGetInt64(kDexReserveMicros())
+		_ = dexPutInt64(kDexReserveMicros(), resMicros-totalMicros)
+
+		usrMicros, _ := dexGetInt64(kUSDT(addr))
+		_ = dexPutInt64(kUSDT(addr), usrMicros+totalMicros)
+
+		if qty > supply {
+			_ = dexPutUint64(kDexSupply(), 0)
+		} else {
+			_ = dexPutUint64(kDexSupply(), supply-qty)
+		}
+
+		_ = dexDB.Put(kDexNonce(addr), []byte(fmt.Sprintf("%d", in.Nonce)), nil)
+
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok":           true,
+			"onchain_hash": hash,
+			"settled_usdt": fromMicros(totalMicros),
+			"supply_after": func() uint64 { if qty > supply { return 0 }; return supply - qty }(),
+		})
+	}
+}
+
+/**************** hot info ****************/
+func dexHotInfo(w http.ResponseWriter, r *http.Request) {
+	loadHotFromEnvOnce()
+	info := map[string]any{"configured": hotConfigured}
+	if hotConfigured {
+		info["hot_address"] = strings.ToLower(hotPubHex)
+		// best-effort shard check via node endpoint
+		node := strings.TrimSpace(os.Getenv("NODE_INTERNAL_URL"))
+		if node == "" {
+			node = "http://127.0.0.1:8080"
+		}
+		req, _ := http.NewRequest("GET", node+"/k2/hasShard?address="+hotPubHex, nil)
+		if res, err := http.DefaultClient.Do(req); err == nil && res.StatusCode/100 == 2 {
+			var v map[string]any
+			_ = json.NewDecoder(res.Body).Decode(&v)
+			res.Body.Close()
+			if b, ok := v["has"].(bool); ok {
+				info["shard_has"] = b
+			}
+		}
+	}
+	_ = json.NewEncoder(w).Encode(info)
+}
+
+/**************** public wire-up ****************/
+func WireDexRoutes(mux *http.ServeMux, ledger *leveldb.DB) {
+	dexDB = ledger
+	mux.HandleFunc("/dex/state", dexState)
+	mux.HandleFunc("/dex/balances", dexBalances)
+	mux.HandleFunc("/dex/quote", dexQuote)
+	mux.HandleFunc("/dex/execute", dexExecute)
+	mux.HandleFunc("/dex/hotInfo", dexHotInfo)
+}

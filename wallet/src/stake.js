@@ -37,13 +37,13 @@ function injectStakeOptions(sel) {
   if (!has6) {
     const o6 = document.createElement('option');
     o6.value = 'QP6M';
-    o6.textContent = 'QP (Staked 6M) — 25% off (BUY only)';
+    o6.textContent = 'QP (Staked 6M) — 20% off (BUY only)';
     sel.appendChild(o6);
   }
   if (!has12) {
     const o12 = document.createElement('option');
     o12.value = 'QP12M';
-    o12.textContent = 'QP (Staked 12M) — 50% off (BUY only)';
+    o12.textContent = 'QP (Staked 12M) — 40% off (BUY only)';
     sel.appendChild(o12);
   }
 }

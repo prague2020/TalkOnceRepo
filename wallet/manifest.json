@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "QP Wallet",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Ed25519 wallet for Crypto2FAChain with shard-aware signing.",
   "action": {
     "default_title": "QP Wallet",

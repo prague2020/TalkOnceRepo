@@ -1,0 +1,484 @@
+package main
+
+import (
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/syndtr/goleveldb/leveldb"
+)
+
+/*
+DEX design (step pricing):
+- Price increases by DeltaPerStepCts (in cents) every StepSize tokens of net circulating supply; decreases symmetrically on sells.
+- Circulating supply tracked as "dex_supply" (uint64).
+- User balances stored under asset:USD:<addr> (int64 cents) and asset:QP:<addr> (int64 tokens).
+- USD reserve tracked under "dex_reserve_usd" (int64 cents).
+- Each swap is Ed25519-signed over SHA-256("SWAP|<SIDE>|<QTY>|<ASSET>|<NONCE>|<ADDRESS>"), ADDRESS = hex pubkey.
+- 2FA gate: shard presence required. We check either "shard_<addr>" (your node’s format) or "k2:<addr>" for compatibility.
+- Nonce per address must strictly increase (anti-replay): stored as "dex_nonce:<addr>".
+*/
+
+type DexConfig struct {
+	StepSize        uint64 // tokens per bucket step (e.g., 1000)
+	BasePriceCents  int64  // starting price in cents (e.g., 3 = $0.03)
+	DeltaPerStepCts int64  // price change per step (e.g., 1 = +$0.01 per 1000)
+	MaxQtyPerTrade  uint64 // hard cap per trade
+}
+
+// Defaults (can move to env later)
+var dexCfg = DexConfig{
+	StepSize:        1000,
+	BasePriceCents:  3,
+	DeltaPerStepCts: 1,
+	MaxQtyPerTrade:  100000,
+}
+
+var (
+	dexMu sync.Mutex   // serialize state updates
+	dexDB *leveldb.DB  // set from main.go via SetDexDB
+)
+
+// Provide DB handle from main.go (we reuse your shardDB to avoid a second process).
+func SetDexDB(d *leveldb.DB) { dexDB = d }
+
+func mustDB() *leveldb.DB {
+	if dexDB == nil {
+		log.Fatal("DEX DB not set. Call SetDexDB(...) from main.go after opening LevelDB.")
+	}
+	return dexDB
+}
+
+// -------------------- Keys --------------------
+
+func kDexSupply() []byte                 { return []byte("dex_supply") }
+func kDexUsdReserve() []byte             { return []byte("dex_reserve_usd") }
+func kUsd(addr string) []byte            { return []byte("asset:USD:" + addr) }
+func kQp(addr string) []byte             { return []byte("asset:QP:" + addr) }
+func kShardLegacy(addr string) []byte    { return []byte("k2:" + addr) }       // legacy format
+func kShardNode(addr string) []byte      { return []byte("shard_" + addr) }    // your node’s format
+func kDexLastNonce(addr string) []byte   { return []byte("dex_nonce:" + addr) }
+
+// -------------------- Helpers --------------------
+
+func getUint64(key []byte) (uint64, error) {
+	val, err := mustDB().Get(key, nil)
+	if err != nil {
+		if errors.Is(err, leveldb.ErrNotFound) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	var x uint64
+	_, err = fmt.Sscanf(string(val), "%d", &x)
+	return x, err
+}
+
+func putUint64(key []byte, v uint64) error {
+	return mustDB().Put(key, []byte(fmt.Sprintf("%d", v)), nil)
+}
+
+func getInt64(key []byte) (int64, error) {
+	val, err := mustDB().Get(key, nil)
+	if err != nil {
+		if errors.Is(err, leveldb.ErrNotFound) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	var x int64
+	_, err = fmt.Sscanf(string(val), "%d", &x)
+	return x, err
+}
+
+func putInt64(key []byte, v int64) error {
+	return mustDB().Put(key, []byte(fmt.Sprintf("%d", v)), nil)
+}
+
+func hasShard(addr string) bool {
+	// Accept either key format
+	if _, err := mustDB().Get(kShardNode(addr), nil); err == nil {
+		return true
+	}
+	if _, err := mustDB().Get(kShardLegacy(addr), nil); err == nil {
+		return true
+	}
+	return false
+}
+
+// canonical message for signing swap orders
+func canonicalSwapString(side string, qty uint64, asset string, nonce uint64, address string) string {
+	return fmt.Sprintf("SWAP|%s|%d|%s|%d|%s", strings.ToUpper(side), qty, strings.ToUpper(asset), nonce, strings.ToLower(address))
+}
+
+func verifySig(addressHex, message string, sigHex string) bool {
+	pubBytes, err := hex.DecodeString(strings.ToLower(addressHex))
+	if err != nil {
+		return false
+	}
+	sigBytes, err := hex.DecodeString(sigHex)
+	if err != nil {
+		return false
+	}
+	d := sha256.Sum256([]byte(message))
+	return ed25519.Verify(ed25519.PublicKey(pubBytes), d[:], sigBytes)
+}
+
+// -------------------- Pricing --------------------
+
+func priceAtToken(supply uint64) int64 {
+	step := int64(supply / dexCfg.StepSize)
+	return dexCfg.BasePriceCents + step*dexCfg.DeltaPerStepCts
+}
+
+func quoteBuy(supply uint64, qty uint64) (totalCents, from, to int64) {
+	if qty == 0 {
+		p := priceAtToken(supply)
+		return 0, p, p
+	}
+	remaining := qty
+	s := supply
+	for remaining > 0 {
+		unit := priceAtToken(s)
+		left := dexCfg.StepSize - (s % dexCfg.StepSize)
+		if left == 0 {
+			left = dexCfg.StepSize
+		}
+		take := remaining
+		if take > left {
+			take = left
+		}
+		totalCents += int64(take) * unit
+		s += take
+		remaining -= take
+		if from == 0 {
+			from = unit
+		}
+	}
+	to = priceAtToken(s)
+	return
+}
+
+func quoteSell(supply uint64, qty uint64) (totalCents, from, to int64) {
+	if qty == 0 {
+		p := priceAtToken(supply)
+		return 0, p, p
+	}
+	if qty > supply {
+		qty = supply
+	}
+	remaining := qty
+	s := supply
+	for remaining > 0 {
+		unit := priceAtToken(s - 1) // removing at s-1
+		totalCents += unit
+		s -= 1
+		remaining -= 1
+		if from == 0 {
+			from = unit
+		}
+	}
+	to = priceAtToken(s)
+	return
+}
+
+// -------------------- Payloads --------------------
+
+type dexQuoteReq struct {
+	Side string `json:"side"` // BUY | SELL
+	Qty  uint64 `json:"qty"`
+}
+
+type dexQuoteResp struct {
+	Ok              bool   `json:"ok"`
+	Side            string `json:"side"`
+	Qty             uint64 `json:"qty"`
+	FromPriceCents  int64  `json:"from_price_cents"`
+	ToPriceCents    int64  `json:"to_price_cents"`
+	TotalCents      int64  `json:"total_cents"`
+	StepSize        uint64 `json:"step_size"`
+	BaseCents       int64  `json:"base_cents"`
+	DeltaPerStepCts int64  `json:"delta_per_step_cents"`
+	SupplyAfter     uint64 `json:"supply_after"`
+}
+
+type dexSwapReq struct {
+	Address   string `json:"address"`   // hex pubkey
+	Side      string `json:"side"`      // BUY | SELL
+	Qty       uint64 `json:"qty"`       // integer tokens
+	Asset     string `json:"asset"`     // "USD" for now
+	Nonce     uint64 `json:"nonce"`     // strictly increasing per address
+	Signature string `json:"signature"` // Ed25519 over SHA256(canonical string)
+}
+
+type dexSwapResp struct {
+	Ok          bool   `json:"ok"`
+	Side        string `json:"side"`
+	Qty         uint64 `json:"qty"`
+	TotalCents  int64  `json:"total_cents"`
+	SupplyAfter uint64 `json:"supply_after"`
+	NewUsd      int64  `json:"new_usd_cents"`
+	NewQp       int64  `json:"new_qp_tokens"`
+	Msg         string `json:"msg,omitempty"`
+}
+
+type dexBalancesResp struct {
+	Ok        bool   `json:"ok"`
+	Address   string `json:"address"`
+	UsdCents  int64  `json:"usd_cents"`
+	QpTokens  int64  `json:"qp_tokens"`
+	Supply    uint64 `json:"circulating_supply"`
+	BaseCts   int64  `json:"base_cents"`
+	DeltaCts  int64  `json:"delta_per_step_cents"`
+	StepSize  uint64 `json:"step_size"`
+	NextPrice int64  `json:"next_price_cents"`
+}
+
+// USD faucet (DEX side) – rename to avoid conflict with core faucetReq in main.go
+type dexUSDFaucetReq struct {
+	Address string `json:"address"`
+	AmountC int64  `json:"amount_cents"`
+}
+
+// -------------------- Handlers --------------------
+
+func handleDexState(w http.ResponseWriter, r *http.Request) {
+	s, _ := getUint64(kDexSupply())
+	reserve, _ := getInt64(kDexUsdReserve())
+	resp := map[string]any{
+		"ok":                 true,
+		"supply":             s,
+		"usd_reserve_cents":  reserve,
+		"base_cents":         dexCfg.BasePriceCents,
+		"delta_per_step_cts": dexCfg.DeltaPerStepCts,
+		"step_size":          dexCfg.StepSize,
+		"next_price_cents":   priceAtToken(s),
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func handleDexBalances(w http.ResponseWriter, r *http.Request) {
+	addr := strings.TrimSpace(r.URL.Query().Get("address"))
+	if addr == "" {
+		http.Error(w, "address required", http.StatusBadRequest)
+		return
+	}
+	usd, _ := getInt64(kUsd(addr))
+	qp, _ := getInt64(kQp(addr))
+	s, _ := getUint64(kDexSupply())
+	resp := dexBalancesResp{
+		Ok:        true,
+		Address:   addr,
+		UsdCents:  usd,
+		QpTokens:  qp,
+		Supply:    s,
+		BaseCts:   dexCfg.BasePriceCents,
+		DeltaCts:  dexCfg.DeltaPerStepCts,
+		StepSize:  dexCfg.StepSize,
+		NextPrice: priceAtToken(s),
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func handleDexQuote(w http.ResponseWriter, r *http.Request) {
+	var req dexQuoteReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	side := strings.ToUpper(strings.TrimSpace(req.Side))
+	if side != "BUY" && side != "SELL" {
+		http.Error(w, "side must be BUY or SELL", http.StatusBadRequest)
+		return
+	}
+	if req.Qty == 0 || req.Qty > dexCfg.MaxQtyPerTrade {
+		http.Error(w, "qty invalid", http.StatusBadRequest)
+		return
+	}
+	s, _ := getUint64(kDexSupply())
+
+	var total, from, to int64
+	if side == "BUY" {
+		total, from, to = quoteBuy(s, req.Qty)
+	} else {
+		total, from, to = quoteSell(s, req.Qty)
+	}
+
+	resp := dexQuoteResp{
+		Ok:              true,
+		Side:            side,
+		Qty:             req.Qty,
+		FromPriceCents:  from,
+		ToPriceCents:    to,
+		TotalCents:      total,
+		StepSize:        dexCfg.StepSize,
+		BaseCents:       dexCfg.BasePriceCents,
+		DeltaPerStepCts: dexCfg.DeltaPerStepCts,
+	}
+	if side == "BUY" {
+		resp.SupplyAfter = s + req.Qty
+	} else {
+		if req.Qty > s {
+			resp.SupplyAfter = 0
+		} else {
+			resp.SupplyAfter = s - req.Qty
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func handleDexSwap(w http.ResponseWriter, r *http.Request) {
+	var req dexSwapReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	req.Side = strings.ToUpper(strings.TrimSpace(req.Side))
+	req.Asset = strings.ToUpper(strings.TrimSpace(req.Asset))
+	req.Address = strings.ToLower(strings.TrimSpace(req.Address))
+
+	if req.Side != "BUY" && req.Side != "SELL" {
+		http.Error(w, "side must be BUY or SELL", http.StatusBadRequest)
+		return
+	}
+	if req.Asset != "USD" {
+		http.Error(w, "only USD supported for now", http.StatusBadRequest)
+		return
+	}
+	if req.Qty == 0 || req.Qty > dexCfg.MaxQtyPerTrade {
+		http.Error(w, "qty invalid", http.StatusBadRequest)
+		return
+	}
+	// 2FA shard presence
+	if !hasShard(req.Address) {
+		http.Error(w, "2FA shard missing on this node", http.StatusUnauthorized)
+		return
+	}
+	// Nonce must increase
+	last, _ := getUint64(kDexLastNonce(req.Address))
+	if req.Nonce <= last {
+		http.Error(w, "nonce too low", http.StatusUnauthorized)
+		return
+	}
+	// Signature verification
+	msg := canonicalSwapString(req.Side, req.Qty, req.Asset, req.Nonce, req.Address)
+	if !verifySig(req.Address, msg, req.Signature) {
+		http.Error(w, "bad signature", http.StatusUnauthorized)
+		return
+	}
+
+	dexMu.Lock()
+	defer dexMu.Unlock()
+
+	supply, _ := getUint64(kDexSupply())
+	reserve, _ := getInt64(kDexUsdReserve())
+	usrUSD, _ := getInt64(kUsd(req.Address))
+	usrQP, _ := getInt64(kQp(req.Address))
+
+	var totalCents, from, to int64
+	if req.Side == "BUY" {
+		totalCents, from, to = quoteBuy(supply, req.Qty)
+		if usrUSD < totalCents {
+			http.Error(w, "insufficient USD", http.StatusPaymentRequired)
+			return
+		}
+		usrUSD -= totalCents
+		usrQP += int64(req.Qty)
+		reserve += totalCents
+		supply += req.Qty
+	} else {
+		totalCents, from, to = quoteSell(supply, req.Qty)
+		if usrQP < int64(req.Qty) {
+			http.Error(w, "insufficient QP", http.StatusPaymentRequired)
+			return
+		}
+		if reserve < totalCents {
+			http.Error(w, "reserve insufficient", http.StatusServiceUnavailable)
+			return
+		}
+		usrQP -= int64(req.Qty)
+		usrUSD += totalCents
+		reserve -= totalCents
+		if req.Qty > supply {
+			supply = 0
+		} else {
+			supply -= req.Qty
+		}
+	}
+
+	// persist batch
+	b := new(leveldb.Batch)
+	b.Put(kDexSupply(), []byte(fmt.Sprintf("%d", supply)))
+	b.Put(kDexUsdReserve(), []byte(fmt.Sprintf("%d", reserve)))
+	b.Put(kUsd(req.Address), []byte(fmt.Sprintf("%d", usrUSD)))
+	b.Put(kQp(req.Address), []byte(fmt.Sprintf("%d", usrQP)))
+	b.Put(kDexLastNonce(req.Address), []byte(fmt.Sprintf("%d", req.Nonce)))
+	if err := mustDB().Write(b, nil); err != nil {
+		http.Error(w, "db error", http.StatusInternalServerError)
+		return
+	}
+
+	resp := dexSwapResp{
+		Ok:          true,
+		Side:        req.Side,
+		Qty:         req.Qty,
+		TotalCents:  totalCents,
+		SupplyAfter: supply,
+		NewUsd:      usrUSD,
+		NewQp:       usrQP,
+		Msg:         fmt.Sprintf("%s %d @ %.2f→%.2f¢", req.Side, req.Qty, float64(from)/100.0, float64(to)/100.0),
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func handleDexUsdFaucet(w http.ResponseWriter, r *http.Request) {
+	var req dexUSDFaucetReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	addr := strings.ToLower(strings.TrimSpace(req.Address))
+	if addr == "" || req.AmountC <= 0 || req.AmountC > 10_000_00 { // <= $10,000
+		http.Error(w, "invalid", http.StatusBadRequest)
+		return
+	}
+	cur, _ := getInt64(kUsd(addr))
+	cur += req.AmountC
+	if err := putInt64(kUsd(addr), cur); err != nil {
+		http.Error(w, "db error", http.StatusInternalServerError)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "usd_cents": cur})
+}
+
+// Wire DEX routes onto your mux.
+func wireDexRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/dex/state", handleDexState)
+	mux.HandleFunc("/dex/quote", handleDexQuote)
+	mux.HandleFunc("/dex/swap", handleDexSwap)
+	mux.HandleFunc("/dex/balances", handleDexBalances)
+	mux.HandleFunc("/dex/usdFaucet", handleDexUsdFaucet)
+}
+
+// Optional: pretty print cents (unused by API but handy for logs)
+func centsToUSD(c int64) string {
+	sign := ""
+	if c < 0 {
+		sign = "-"
+		c = -c
+	}
+	d := float64(c) / 100.0
+	return sign + "$" + strconv.FormatFloat(d, 'f', 2, 64)
+}

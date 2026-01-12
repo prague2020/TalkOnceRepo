@@ -1,0 +1,103 @@
+package main
+
+import (
+	"crypto2FAchain/blockchain"
+	"crypto2FAchain/twofa"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+)
+
+var ledger *blockchain.Blockchain
+
+func main() {
+	ledger = blockchain.NewBlockchain("ledger_db") // Persistent storage
+
+	http.HandleFunc("/registerWallet", registerWalletHandler)
+	http.HandleFunc("/submitTransaction", submitTransactionHandler)
+	http.HandleFunc("/transaction/", getTransactionHandler) // Etherscan-like lookup
+
+	fmt.Println("🚀 Starting Crypto2FAChain Node on :8080")
+	log.Fatal(http.ListenAndServe(":8080", nil))
+}
+
+type WalletRegistration struct {
+	Address string `json:"address"`
+	Secret  string `json:"secret"`
+	URL     string `json:"url"`
+}
+
+type TransactionPayload struct {
+	Transaction blockchain.Transaction `json:"transaction"`
+	Code        string                 `json:"code"`
+}
+
+func registerWalletHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Only POST allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var walletReg WalletRegistration
+	err := json.NewDecoder(r.Body).Decode(&walletReg)
+	if err != nil {
+		http.Error(w, "Invalid payload", http.StatusBadRequest)
+		return
+	}
+
+	err = twofa.SaveWalletSecret(walletReg.Address, walletReg.Secret, walletReg.URL)
+	if err != nil {
+		http.Error(w, "Failed to register wallet", http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte("Wallet registered"))
+}
+
+func submitTransactionHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Only POST allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var payload TransactionPayload
+	err := json.NewDecoder(r.Body).Decode(&payload)
+	if err != nil {
+		http.Error(w, "Invalid payload", http.StatusBadRequest)
+		return
+	}
+
+	// Validate 2FA Code
+	valid, err := twofa.ValidateCode(payload.Transaction.From, payload.Code)
+	if err != nil || !valid {
+		http.Error(w, "Invalid 2FA Code", http.StatusUnauthorized)
+		return
+	}
+
+
+
+	// Add Transaction to Ledger
+	err = ledger.AddTransaction(&payload.Transaction)
+	if err != nil {
+		http.Error(w, "Failed to add transaction", http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte("Transaction accepted"))
+}
+
+func getTransactionHandler(w http.ResponseWriter, r *http.Request) {
+	hash := r.URL.Path[len("/transaction/"):]
+	tx, err := ledger.GetTransaction(hash)
+	if err != nil {
+		http.Error(w, "Transaction not found", http.StatusNotFound)
+		return
+	}
+
+	resp, _ := json.Marshal(tx)
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(resp)
+}

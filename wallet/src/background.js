@@ -536,8 +536,12 @@ function handleMessage(msg, _sender, sendResponse) {
           };
           tx.Signature = await signTransaction(tx);
           const shardPart = shardPartForNode0(acct.shard_full_hex);
-          const res = await nodePost('/submitTransaction', { transaction: tx, shard: shardPart });
-          sendResponse({ ok: true, hash: res?.hash || null, tx });
+          try {
+            const res = await nodePost('/submitTransaction', { transaction: tx, shard: shardPart });
+            sendResponse({ ok: res?.ok !== false, hash: res?.hash || null, tx, gas_usd: res?.gas_usd, gas_micros: res?.gas_micros, error: res?.error });
+          } catch (err) {
+            sendResponse({ ok: false, error: err?.message || 'send failed' });
+          }
           break;
         }
 

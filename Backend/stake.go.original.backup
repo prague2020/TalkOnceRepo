@@ -1,0 +1,170 @@
+// File: stake.go
+// Package: main  (shares vars & helpers with dex.go)
+// Routes mounted via:  WireStakeRoutes(mux)
+//
+// Endpoints:
+//   GET  /stake/state                 -> global totals & cap
+//   GET  /stake/user?address=0x...    -> list user's stakes
+//   POST /stake/quote                 -> price preview (term_months, amount)
+//   POST /stake/buy                   -> create synthetic stake (BUY-ONLY)
+//   POST /stake/mature                -> payout matured stakes (admin-guarded)
+//
+// Pricing: last trade spot from /dex/lastPrice, discounts: 6M=25%, 12M=50%.
+// Payout:  signs a normal chain transfer HOT -> user using the SAME path as DEX:
+//          - loadHotFromEnvOnce()  (dex.go)
+//          - ensureHotShardOnce()  (dex.go)
+//          - sha256(canonicalTxString(Tx)) + ed25519.Sign(hotPriv, digest)
+//          - submitLocalTxWithShard(tx, hotShardPart32)
+//
+// Storage: LevelDB at ./data/stake.db (independent from dexDB/ledgerDB)
+
+package main
+
+import (
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/syndtr/goleveldb/leveldb"
+)
+
+/*********** DEV ONLY — MOVE TO ADMIN RESOURCES / SECURE CONFIG ***********/
+const STAKE_ADMIN_SECRET = "DEVONLY_move_to_admin_store"
+/**************************************************************************/
+
+// ---- DB & globals ----
+const (
+	stakeDBPathDefault = "./data/stake.db"
+
+	keyTotalActive    = "global:total_active"  // float64 JSON (QP units)
+	keyTotalMatured   = "global:total_matured" // float64 JSON
+	keyTotalBurned    = "global:total_burned"  // float64 JSON
+	keyLastPriceCache = "global:last_price"    // float64 JSON
+
+	maxStakedGlobal = 50_000_000.0 // cap across all ACTIVE synthetic stakes
+)
+
+var (
+	stakeDB *leveldb.DB
+	stakeMu sync.Mutex
+)
+
+// ---- Types ----
+type Stake struct {
+	ID            string     `json:"id"`
+	Address       string     `json:"address"`
+	Amount        float64    `json:"amount"`      // QP units (integer-valued; stored as float64)
+	TermMonths    int        `json:"term_months"` // 6 or 12
+	Discount      float64    `json:"discount"`    // 0.25 or 0.50
+	PriceAtBuy    float64    `json:"price_at_buy"`
+	CostUSD       float64    `json:"cost_usd"`
+	PurchaseDate  time.Time  `json:"purchase_date"`
+	MaturityDate  time.Time  `json:"maturity_date"`
+	Status        string     `json:"status"` // "locked" -> "matured" -> "paid" -> "burned"
+	PayoutTxID    string     `json:"payout_tx_id,omitempty"`
+	DeletedAt     *time.Time `json:"deleted_at,omitempty"`
+}
+
+// ---- Helpers: DB open/json float ----
+func stakeOpenDB(path string) (*leveldb.DB, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, err
+	}
+	return leveldb.OpenFile(path, nil)
+}
+
+func stakeGetFloat(k string) (float64, error) {
+	b, err := stakeDB.Get([]byte(k), nil)
+	if err != nil {
+		if errors.Is(err, leveldb.ErrNotFound) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	var f float64
+	if err := json.Unmarshal(b, &f); err != nil {
+		return 0, err
+	}
+	return f, nil
+}
+
+func stakeSetFloat(k string, v float64) error {
+	b, _ := json.Marshal(v)
+	return stakeDB.Put([]byte(k), b, nil)
+}
+
+func mustF(f float64, _ error) float64 { return f }
+
+// ---- Helpers: stake storage & user index ----
+func kStake(id string) []byte                  { return []byte("stake:" + id) }
+func kUserIdx(addr string) []byte              { return []byte("useridx:" + strings.ToLower(addr)) }
+func normalizeAddr(a string) string            { return strings.ToLower(strings.TrimSpace(a)) }
+func nowUTC() time.Time                        { return time.Now().UTC() }
+func genID() string                            { return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%d|%d", time.Now().UnixNano(), os.Getpid()))))[:24] }
+func isStakedStatusFinal(s string) bool        { return s == "burned" }
+func discountForTerm(m int) (float64, error)   { if m == 6 { return 0.25, nil }; if m == 12 { return 0.50, nil }; return 0, fmt.Errorf("invalid term %d", m) }
+
+func putStake(s *Stake) error {
+	j, _ := json.Marshal(s)
+	return stakeDB.Put(kStake(s.ID), j, nil)
+}
+func getStake(id string) (*Stake, error) {
+	b, err := stakeDB.Get(kStake(id), nil)
+	if err != nil {
+		return nil, err
+	}
+	var s Stake
+	if err := json.Unmarshal(b, &s); err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+func appendUserIdx(addr, id string) error {
+	k := kUserIdx(addr)
+	var ids []string
+	if b, err := stakeDB.Get(k, nil); err == nil {
+		_ = json.Unmarshal(b, &ids)
+	}
+	ids = append(ids, id)
+	j, _ := json.Marshal(ids)
+	return stakeDB.Put(k, j, nil)
+}
+func listUser(addr string) ([]*Stake, error) {
+	k := kUserIdx(addr)
+	b, err := stakeDB.Get(k, nil)
+	if err != nil {
+		if errors.Is(err, leveldb.ErrNotFound) {
+			return []*Stake{}, nil
+		}
+		return nil, err
+	}
+	var ids []string
+	if err := json.Unmarshal(b, &ids); err != nil {
+		return nil, err
+	}
+	out := make([]*Stake, 0, len(ids))
+	for _, id := range ids {
+		if s, err := getStake(id); err == nil {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+// ---- Pricing: fetch from /dex/lastPrice ----
+func nodeBaseURL() string {
+	base := strings.TrimSpace(os.Getenv("NODE_INTERNAL_URL"))
+	if base == "" {
+		base = "http://127.0.0.1:8080"
+	}
+	return base
+}
+

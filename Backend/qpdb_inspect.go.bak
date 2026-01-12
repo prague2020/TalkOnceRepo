@@ -1,0 +1,104 @@
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"log"
+	"path/filepath"
+	"strings"
+
+	"github.com/syndtr/goleveldb/leveldb"
+)
+
+func die(err error) { if err != nil { log.Fatal(err) } }
+
+func open(path string) *leveldb.DB {
+	db, err := leveldb.OpenFile(filepath.Clean(path), nil)
+	die(err)
+	return db
+}
+
+func dumpWithPrefix(db *leveldb.DB, prefix string, max int) {
+	it := db.NewIterator(nil, nil)
+	defer it.Release()
+	n := 0
+	for it.Next() {
+		k := string(it.Key())
+		if !strings.HasPrefix(k, prefix) { continue }
+		v := string(it.Value())
+		fmt.Printf("[%s] %s => %s\n", prefix, k, v)
+		n++
+		if max > 0 && n >= max { break }
+	}
+	die(it.Error())
+	fmt.Printf("---- %d keys with prefix %q ----\n", n, prefix)
+}
+
+func dumpRecentList(nodeDB *leveldb.DB) {
+	v, err := nodeDB.Get([]byte("recent:list"), nil)
+	if err != nil {
+		fmt.Println("recent:list not found")
+		return
+	}
+	var any interface{}
+	if json.Unmarshal(v, &any) == nil {
+		b, _ := json.MarshalIndent(any, "", "  ")
+		fmt.Printf("recent:list JSON (%d bytes):\n%s\n", len(v), string(b))
+	} else {
+		fmt.Printf("recent:list (raw %d bytes)\n", len(v))
+	}
+}
+
+func main() {
+	var chainPath, ledgerPath, nodePath, shardsPath string
+	var prefix string
+	var max int
+	flag.StringVar(&chainPath,  "chain",  "./chain_db",  "path to chain_db")
+	flag.StringVar(&ledgerPath, "ledger", "./ledger_db", "path to ledger_db")
+	flag.StringVar(&nodePath,   "node",   "./node_db",   "path to node_db")
+	flag.StringVar(&shardsPath, "shards", "./shards_db", "path to shards_db")
+	flag.StringVar(&prefix, "prefix", "", "limit dump to a key prefix (e.g. usdt:, evm_deposit:, bal:, shard:)")
+	flag.IntVar(&max,    "max",    200,   "max rows per prefix")
+	flag.Parse()
+
+	fmt.Println("== OPEN DBs ==")
+	fmt.Println(" chain  =", chainPath)
+	fmt.Println(" ledger =", ledgerPath)
+	fmt.Println(" node   =", nodePath)
+	fmt.Println(" shards =", shardsPath)
+
+	chainDB  := open(chainPath);  defer chainDB.Close()
+	ledgerDB := open(ledgerPath); defer ledgerDB.Close()
+	nodeDB   := open(nodePath);   defer nodeDB.Close()
+	shardsDB := open(shardsPath); defer shardsDB.Close()
+
+	// Common prefixes used by your node:
+	// chain_db:  "bal:<addr>"
+	// ledger_db: "usdt:<addr>", "evm_deposit:<txid>"
+	// node_db:   "recent:list" (JSON array)
+	// shards_db: "shard:<addr>"
+
+	fmt.Println("\n== LEDGER_DB ==")
+	if prefix != "" {
+		dumpWithPrefix(ledgerDB, prefix, max)
+	} else {
+		dumpWithPrefix(ledgerDB, "usdt:",        max)
+		dumpWithPrefix(ledgerDB, "evm_deposit:", max)
+	}
+
+	fmt.Println("\n== CHAIN_DB ==")
+	if prefix == "" || strings.HasPrefix(prefix, "bal:") {
+		dumpWithPrefix(chainDB, "bal:", max)
+	}
+
+	fmt.Println("\n== SHARDS_DB ==")
+	if prefix == "" || strings.HasPrefix(prefix, "shard:") {
+		dumpWithPrefix(shardsDB, "shard:", max)
+	}
+
+	fmt.Println("\n== NODE_DB recent:list ==")
+	dumpRecentList(nodeDB)
+
+	fmt.Println("\nDone.")
+}

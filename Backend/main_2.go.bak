@@ -1,0 +1,361 @@
+package main
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto2FAchain/blockchain"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/syndtr/goleveldb/leveldb"
+	"github.com/syndtr/goleveldb/leveldb/util"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+/*
+Node 1 – shard-gated, signature-enforced ledger
+
+Rules to accept a transaction:
+  1) ed25519 signature MUST verify (standard blockchain rule)
+  2) This node MUST already have the wallet’s shard (set via /k2/setShard)
+Then we persist tx + indexes to LevelDB.
+
+DB keys:
+  k2shard:<address>           -> shardEnvelope {enc: "plain"|"gcm", blob: base64}
+  tx:<hash>                   -> storedTx JSON
+  recent:<invts>:<hash>       -> "1" (invts = 9999999999 - unix_ts)
+  addr:<addr>:<ts>:<hash>     -> "in:<amt>" | "out:<amt>"
+  balance:<addr>              -> big-endian uint64
+
+Security:
+- If env K2_MASTER_KEY (base64) is set, shards are AES-GCM encrypted at rest.
+- Shards are never returned by APIs.
+*/
+
+var db *leveldb.DB
+
+// ── payloads/models ────────────────────────────────────────────────────────────
+
+type setShardPayload struct {
+	Address string `json:"address"`
+	Shard   string `json:"shard"` // wallet may resend every tx; idempotent on node
+}
+
+type hasShardResponse struct {
+	Has bool `json:"has"`
+}
+
+type submitPayload struct {
+	Transaction blockchain.Transaction `json:"transaction"`
+}
+
+type storedTx struct {
+	Hash     string                 `json:"hash"`
+	Tx       blockchain.Transaction `json:"tx"`
+	StoredAt int64                  `json:"stored_at_unix"`
+}
+
+type balanceResponse struct {
+	Address          string `json:"address"`
+	Balance          uint64 `json:"balance"`
+	TransactionCount int    `json:"transaction_count"`
+}
+
+// ── AES-GCM envelope for shard-at-rest ─────────────────────────────────────────
+
+type shardEnvelope struct {
+	Enc  string `json:"enc"`            // "plain" or "gcm"
+	Blob string `json:"blob,omitempty"` // base64(ciphertext) or base64(plaintext)
+}
+
+func k2Master() ([]byte, bool, error) {
+	env := os.Getenv("K2_MASTER_KEY")
+	if env == "" {
+		return nil, false, nil
+	}
+	key, err := base64.StdEncoding.DecodeString(env)
+	if err != nil {
+		return nil, false, fmt.Errorf("bad K2_MASTER_KEY (base64): %w", err)
+	}
+	if l := len(key); l != 16 && l != 24 && l != 32 {
+		return nil, false, errors.New("K2_MASTER_KEY must decode to 16/24/32 bytes (AES-128/192/256)")
+	}
+	return key, true, nil
+}
+
+func aesGCMEncrypt(key, plaintext []byte) ([]byte, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil { return nil, err }
+	gcm, err := cipher.NewGCM(block)
+	if err != nil { return nil, err }
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil { return nil, err }
+	return gcm.Seal(nonce, nonce, plaintext, nil), nil
+}
+
+func aesGCMDecrypt(key, blob []byte) ([]byte, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil { return nil, err }
+	gcm, err := cipher.NewGCM(block)
+	if err != nil { return nil, err }
+	if len(blob) < gcm.NonceSize() { return nil, errors.New("ciphertext too short") }
+	nonce := blob[:gcm.NonceSize()]
+	ct := blob[gcm.NonceSize():]
+	return gcm.Open(nil, nonce, ct, nil)
+}
+
+func putShard(address, shard string) error {
+	key, has, err := k2Master()
+	if err != nil { return err }
+
+	env := shardEnvelope{}
+	if has {
+		ct, err := aesGCMEncrypt(key, []byte(shard))
+		if err != nil { return err }
+		env.Enc = "gcm"
+		env.Blob = base64.StdEncoding.EncodeToString(ct)
+	} else {
+		env.Enc = "plain"
+		env.Blob = base64.StdEncoding.EncodeToString([]byte(shard))
+	}
+	b, _ := json.Marshal(env)
+	return db.Put([]byte("k2shard:"+address), b, nil)
+}
+
+func hasShard(address string) bool {
+	_, err := db.Get([]byte("k2shard:"+address), nil)
+	return err == nil
+}
+
+// ── HTTP boilerplate ───────────────────────────────────────────────────────────
+
+func withCORS(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		h(w, r)
+	}
+}
+
+// ── main ───────────────────────────────────────────────────────────────────────
+
+func main() {
+	var err error
+	db, err = leveldb.OpenFile("node_db", nil)
+	if err != nil {
+		log.Fatalf("Failed to open LevelDB: %v", err)
+	}
+	defer db.Close()
+
+	http.HandleFunc("/k2/setShard", withCORS(handleSetShard))
+	http.HandleFunc("/k2/hasShard/", withCORS(handleHasShard)) // /k2/hasShard/{address}
+	http.HandleFunc("/submitTransaction", withCORS(handleSubmit))
+	http.HandleFunc("/transaction/", withCORS(handleGetTransaction))
+	http.HandleFunc("/balance/", withCORS(handleGetBalance))
+	http.HandleFunc("/recent", withCORS(handleRecent))
+
+	fmt.Println("🚀 Node 1 listening on :8080 (signature REQUIRED, shard REQUIRED)")
+	log.Fatal(http.ListenAndServe(":8080", nil))
+}
+
+// ── handlers ───────────────────────────────────────────────────────────────────
+
+func handleSetShard(w http.ResponseWriter, r *http.Request) {
+	var p setShardPayload
+	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+		http.Error(w, "bad payload", http.StatusBadRequest)
+		return
+	}
+	if p.Address == "" || p.Shard == "" {
+		http.Error(w, "missing address or shard", http.StatusBadRequest)
+		return
+	}
+	if err := putShard(p.Address, p.Shard); err != nil {
+		http.Error(w, "failed to store shard", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+func handleHasShard(w http.ResponseWriter, r *http.Request) {
+	address := strings.TrimPrefix(r.URL.Path, "/k2/hasShard/")
+	if address == "" {
+		http.Error(w, "address required", http.StatusBadRequest)
+		return
+	}
+	resp := hasShardResponse{Has: hasShard(address)}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(resp)
+}
+
+func handleSubmit(w http.ResponseWriter, r *http.Request) {
+	var p submitPayload
+	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+		http.Error(w, "bad payload", http.StatusBadRequest)
+		return
+	}
+	addr := p.Transaction.From
+	if addr == "" {
+		http.Error(w, "missing from address", http.StatusBadRequest)
+		return
+	}
+	// 1) REQUIRE shard present locally
+	if !hasShard(addr) {
+		http.Error(w, "2FA shard missing on this node", http.StatusUnauthorized)
+		return
+	}
+	// 2) REQUIRE ed25519 signature verification
+	// Assumes: From == hex(pubkey), Signature == hex(sig), signed over tx.Hash() bytes
+	pubBytes, err := hex.DecodeString(addr)
+	if err != nil || len(pubBytes) != ed25519.PublicKeySize {
+		http.Error(w, "invalid from (expected hex ed25519 pubkey)", http.StatusBadRequest)
+		return
+	}
+	if p.Transaction.Signature == "" {
+		http.Error(w, "missing signature", http.StatusUnauthorized)
+		return
+	}
+	sigBytes, err := hex.DecodeString(p.Transaction.Signature)
+	if err != nil || len(sigBytes) != ed25519.SignatureSize {
+		http.Error(w, "invalid signature format", http.StatusUnauthorized)
+		return
+	}
+	hash := p.Transaction.Hash()
+	if len(hash) == 0 {
+		// fallback if Hash() not implemented: hash JSON deterministically
+		hash = hashTxJSON(p.Transaction)
+	}
+	if !ed25519.Verify(ed25519.PublicKey(pubBytes), hash, sigBytes) {
+		http.Error(w, "signature verification failed", http.StatusUnauthorized)
+		return
+	}
+
+	// 3) Persist tx + indexes
+	txHashHex := hex.EncodeToString(hash)
+	now := time.Now().Unix()
+	invTs := uint64(9999999999 - now)
+	st := storedTx{Hash: txHashHex, Tx: p.Transaction, StoredAt: now}
+	txJSON, _ := json.Marshal(st)
+
+	batch := new(leveldb.Batch)
+	batch.Put([]byte("tx:"+txHashHex), txJSON)
+	batch.Put([]byte(fmt.Sprintf("recent:%020d:%s", invTs, txHashHex)), []byte("1"))
+	batch.Put([]byte(fmt.Sprintf("addr:%s:%020d:%s", p.Transaction.From, now, txHashHex)), []byte(fmt.Sprintf("out:%d", p.Transaction.Amount)))
+	batch.Put([]byte(fmt.Sprintf("addr:%s:%020d:%s", p.Transaction.To, now, txHashHex)), []byte(fmt.Sprintf("in:%d", p.Transaction.Amount)))
+
+	fromBal := readUint64(db, "balance:"+p.Transaction.From)
+	toBal := readUint64(db, "balance:"+p.Transaction.To)
+	amt := p.Transaction.Amount
+	if fromBal >= amt {
+		fromBal -= amt
+	} else {
+		fromBal = 0 // prototype clamp
+	}
+	toBal += amt
+	batch.Put([]byte("balance:"+p.Transaction.From), u64be(fromBal))
+	batch.Put([]byte("balance:"+p.Transaction.To), u64be(toBal))
+
+	if err := db.Write(batch, nil); err != nil {
+		http.Error(w, "db write failed", http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+}
+
+func handleGetTransaction(w http.ResponseWriter, r *http.Request) {
+	hash := strings.TrimPrefix(r.URL.Path, "/transaction/")
+	if hash == "" {
+		http.Error(w, "hash required", http.StatusBadRequest)
+		return
+	}
+	data, err := db.Get([]byte("tx:"+hash), nil)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(data)
+}
+
+func handleGetBalance(w http.ResponseWriter, r *http.Request) {
+	address := strings.TrimPrefix(r.URL.Path, "/balance/")
+	if address == "" {
+		http.Error(w, "address required", http.StatusBadRequest)
+		return
+	}
+	bal := readUint64(db, "balance:"+address)
+	var cnt int
+	iter := db.NewIterator(util.BytesPrefix([]byte("addr:"+address+":")), nil)
+	for iter.Next() { cnt++ }
+	iter.Release()
+	resp := balanceResponse{Address: address, Balance: bal, TransactionCount: cnt}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(resp)
+}
+
+func handleRecent(w http.ResponseWriter, r *http.Request) {
+	limit := 50
+	if q := r.URL.Query().Get("limit"); q != "" {
+		if n, err := strconv.Atoi(q); err == nil && n > 0 && n <= 500 { limit = n }
+	}
+	var entries []struct{ Key, Hash string }
+	iter := db.NewIterator(util.BytesPrefix([]byte("recent:")), nil)
+	for iter.Next() {
+		k := string(iter.Key())
+		parts := strings.Split(k, ":")
+		if len(parts) == 3 { entries = append(entries, struct{ Key, Hash string }{k, parts[2]}) }
+	}
+	iter.Release()
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Key < entries[j].Key })
+	if len(entries) > limit { entries = entries[len(entries)-limit:] }
+	out := make([]storedTx, 0, len(entries))
+	for i := len(entries) - 1; i >= 0; i-- {
+		b, err := db.Get([]byte("tx:"+entries[i].Hash), nil)
+		if err != nil { continue }
+		var st storedTx
+		if err := json.Unmarshal(b, &st); err != nil { continue }
+		out = append(out, st)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(out)
+}
+
+// ── utils ──────────────────────────────────────────────────────────────────────
+
+func u64be(v uint64) []byte {
+	var b [8]byte
+	binary.BigEndian.PutUint64(b[:], v)
+	return b[:]
+}
+
+func readUint64(db *leveldb.DB, key string) uint64 {
+	b, err := db.Get([]byte(key), nil)
+	if err != nil { return 0 }
+	if len(b) != 8 { return 0 }
+	return binary.BigEndian.Uint64(b)
+}
+
+func hashTxJSON(t blockchain.Transaction) []byte {
+	x, _ := json.Marshal(t)
+	h := sha256.Sum256(x)
+	return h[:]
+}
