@@ -51,6 +51,10 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
   const [debugLog, setDebugLog] = useState<string[]>([]);
   const [testFaucetAmount, setTestFaucetAmount] = useState("1000");
   const [isDebugFaucetLoading, setIsDebugFaucetLoading] = useState(false);
+  const [debugPassword, setDebugPassword] = useState("");
+  const [isDebugClearing, setIsDebugClearing] = useState(false);
+  const [isDebugCreating, setIsDebugCreating] = useState(false);
+  const [showDebugCreateForm, setShowDebugCreateForm] = useState(false);
   
   // ETH Payment state (MetaMask)
   const [ethAmount, setEthAmount] = useState("0.01");
@@ -623,6 +627,94 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     }
   };
 
+  // Debug: Clear wallet (delete all storage, keys, shard)
+  const handleDebugClearWallet = async () => {
+    if (!confirm("This will DELETE your wallet, keys, and shard permanently. Are you sure?")) {
+      return;
+    }
+    setIsDebugClearing(true);
+    addDebugLog("Clearing wallet storage...");
+    try {
+      await qpWallet.deleteWallet();
+      addDebugLog("Wallet cleared successfully ✓");
+      addDebugLog(`  └─ Storage type: ${qpWallet.isNativePlatform() ? 'Capacitor Preferences' : 'localStorage'}`);
+      refreshWalletState();
+      setNodeBalance(null);
+      setRecentTxs([]);
+      setImportBlock("");
+      setExportBlock("");
+      toast({
+        title: "Wallet Cleared",
+        description: "All wallet data has been deleted",
+      });
+    } catch (err: any) {
+      addDebugLog(`Clear wallet FAILED: ${err.message}`);
+      toast({
+        title: "Clear Failed",
+        description: err.message,
+        variant: "destructive",
+      });
+    } finally {
+      setIsDebugClearing(false);
+    }
+  };
+
+  // Debug: Create new wallet and show export data
+  const handleDebugCreateWallet = async () => {
+    if (!debugPassword || debugPassword.length < 4) {
+      addDebugLog("ERROR: Password must be at least 4 characters");
+      toast({
+        title: "Invalid Password",
+        description: "Password must be at least 4 characters",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    setIsDebugCreating(true);
+    addDebugLog("Creating new wallet...");
+    addDebugLog(`  └─ Storage type: ${qpWallet.isNativePlatform() ? 'Capacitor Preferences' : 'localStorage'}`);
+    
+    try {
+      const result = await qpWallet.createVault(debugPassword);
+      addDebugLog(`Wallet created successfully ✓`);
+      addDebugLog(`  └─ Address: ${result.address.slice(0, 16)}...`);
+      
+      refreshWalletState();
+      
+      // Get export block to show in Import area for visibility
+      try {
+        const exportData = qpWallet.buildExportBlock();
+        setImportBlock(exportData);
+        setShowImport(true);
+        addDebugLog("Export data populated in Import block ✓");
+        addDebugLog("  └─ Contains: pubHex, pkcs8_b64, shard_full_hex");
+      } catch (exportErr: any) {
+        addDebugLog(`Could not build export: ${exportErr.message}`);
+      }
+      
+      // Fetch initial balance
+      fetchNodeBalance();
+      
+      toast({
+        title: "Wallet Created!",
+        description: `Address: ${result.address.slice(0, 12)}...`,
+      });
+      
+      setDebugPassword("");
+      setShowDebugCreateForm(false);
+    } catch (err: any) {
+      addDebugLog(`Create wallet FAILED: ${err.message}`);
+      toast({
+        title: "Create Failed",
+        description: err.message,
+        variant: "destructive",
+      });
+    } finally {
+      setIsDebugCreating(false);
+    }
+  };
+
   // Render create wallet screen
   const renderCreateWallet = () => (
     <div className="space-y-6 py-4">
@@ -1046,11 +1138,61 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
               <Bug className="w-4 h-4 text-yellow-500" />
               Debug Panel
             </CardTitle>
-            <p className="text-xs text-muted-foreground">
-              Node: {qpWallet.getNode()}
-            </p>
+            <div className="text-xs text-muted-foreground space-y-0.5">
+              <p>Node: {qpWallet.getNode()}</p>
+              <p>Storage: <Badge variant="outline" className="text-xs px-1 py-0">{qpWallet.isNativePlatform() ? 'Capacitor Preferences' : 'localStorage'}</Badge></p>
+            </div>
           </CardHeader>
           <CardContent className="space-y-3">
+            {/* Wallet Debug Actions */}
+            <div className="flex flex-wrap gap-2 items-center">
+              <Button 
+                size="sm" 
+                variant="destructive" 
+                onClick={handleDebugClearWallet}
+                disabled={isDebugClearing}
+                data-testid="button-debug-clear-wallet"
+              >
+                {isDebugClearing ? <RefreshCw className="w-3 h-3 mr-1 animate-spin" /> : null}
+                Clear Wallet
+              </Button>
+              <Button 
+                size="sm" 
+                variant="outline" 
+                onClick={() => setShowDebugCreateForm(!showDebugCreateForm)}
+                data-testid="button-debug-toggle-create"
+              >
+                <Key className="w-3 h-3 mr-1" />
+                Create Wallet
+              </Button>
+            </div>
+            
+            {/* Debug Create Wallet Form */}
+            {showDebugCreateForm && (
+              <div className="border border-dashed border-primary/30 rounded p-2 space-y-2">
+                <p className="text-xs text-muted-foreground">Enter password to create new wallet (min 4 chars):</p>
+                <div className="flex gap-2">
+                  <Input
+                    type="password"
+                    placeholder="Password"
+                    value={debugPassword}
+                    onChange={(e) => setDebugPassword(e.target.value)}
+                    className="flex-1"
+                    data-testid="input-debug-create-password"
+                  />
+                  <Button 
+                    size="sm" 
+                    onClick={handleDebugCreateWallet}
+                    disabled={isDebugCreating || debugPassword.length < 4}
+                    data-testid="button-debug-create-wallet"
+                  >
+                    {isDebugCreating ? <RefreshCw className="w-3 h-3 mr-1 animate-spin" /> : null}
+                    Create
+                  </Button>
+                </div>
+              </div>
+            )}
+            
             {/* Debug Actions Row 1 */}
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={handleDebugNodePing} data-testid="button-debug-ping">

@@ -712,6 +712,11 @@ export async function debugCheckShardStatus(): Promise<NodeOperationResult> {
   }
 }
 
+// ---- Platform detection helper (re-export) ----
+export function isNativePlatform(): boolean {
+  return isNative;
+}
+
 // ---- Debug: Test node connectivity ----
 export async function debugNodePing(): Promise<NodeOperationResult> {
   const node = getNode();
