@@ -18,7 +18,23 @@ The backend uses Express.js for REST APIs and `ws` for WebSocket real-time commu
 Key entities include Users (with optional email, anonymity flag, VIP status, NFT avatar), Conversations, Messages (with ephemeral options), Stories, Story Views, Payments (QP transfers), Friend Requests, NFT Profile Pictures, User NFT Ownership, and QP Withdrawals. Relationships link messages to conversations and senders, and payments to sender/recipient. Schema validation is performed using Zod generated from Drizzle tables.
 
 ### Native Mobile Apps (Capacitor)
-AnonChat supports native iOS and Android apps by wrapping the React web app using Capacitor. It provides a platform-agnostic utility layer (`client/src/lib/native.ts`) for features like secure storage, push notifications, haptics, and app lifecycle events. The approach maintains a single codebase for web and mobile platforms.
+AnonChat supports native iOS and Android apps by wrapping the React web app using Capacitor. The architecture uses a single codebase with platform-aware implementations:
+
+**Platform Detection**: Uses `Capacitor.isNativePlatform()` to detect native vs web at runtime. Native apps skip the landing page and boot directly to the messaging interface (like WhatsApp/Telegram).
+
+**Storage Abstraction Layer** (`client/src/lib/native.ts`):
+- `KeychainStorage`: For sensitive wallet vault data (uses localStorage on web, Capacitor Preferences on native - upgradeable to iOS Keychain)
+- `SecureStorage`: For user preferences (localStorage on web, Capacitor Preferences on native)  
+- `SessionStorage`: For temporary session data (sessionStorage on web, in-memory Map on native)
+- `NativeClipboard`: Cross-platform clipboard support
+
+**Web-Only Features**: MetaMask ETH payments (requires browser extension)
+
+**Key Files**:
+- `client/src/lib/native.ts` - Platform utilities and storage abstractions
+- `client/src/lib/qpWalletService.ts` - Wallet service using storage abstractions
+- `docs/NATIVE_APP_ARCHITECTURE.md` - Comprehensive architecture documentation
+- `capacitor.config.ts` - Capacitor configuration
 
 ## External Dependencies
 
