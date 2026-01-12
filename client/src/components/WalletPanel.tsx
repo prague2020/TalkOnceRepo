@@ -955,6 +955,144 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     </div>
   );
 
+  // Debug Panel (shown on all screens when toggled)
+  const renderDebugPanel = () => {
+    if (!showDebug) return null;
+    return (
+      <Card className="border-dashed border-yellow-500/50 mt-6">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <Bug className="w-4 h-4 text-yellow-500" />
+            Debug Panel
+          </CardTitle>
+          <div className="text-xs text-muted-foreground space-y-0.5">
+            <p>Node: {qpWallet.getNode()}</p>
+            <p>Storage: <Badge variant="outline" className="text-xs px-1 py-0">{qpWallet.isNativePlatform() ? 'Capacitor Preferences' : 'localStorage'}</Badge></p>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {/* Wallet Debug Actions */}
+          <div className="flex flex-wrap gap-2 items-center">
+            <Button 
+              size="sm" 
+              variant="destructive" 
+              onClick={handleDebugClearWallet}
+              disabled={isDebugClearing}
+              data-testid="button-debug-clear-wallet"
+            >
+              {isDebugClearing ? <RefreshCw className="w-3 h-3 mr-1 animate-spin" /> : null}
+              Clear Wallet
+            </Button>
+            <Button 
+              size="sm" 
+              variant="outline" 
+              onClick={() => setShowDebugCreateForm(!showDebugCreateForm)}
+              data-testid="button-debug-toggle-create"
+            >
+              <Key className="w-3 h-3 mr-1" />
+              Create Wallet
+            </Button>
+          </div>
+          
+          {/* Debug Create Wallet Form */}
+          {showDebugCreateForm && (
+            <div className="border border-dashed border-primary/30 rounded p-2 space-y-2">
+              <p className="text-xs text-muted-foreground">Enter password to create new wallet (min 4 chars):</p>
+              <div className="flex gap-2">
+                <Input
+                  type="password"
+                  placeholder="Password"
+                  value={debugPassword}
+                  onChange={(e) => setDebugPassword(e.target.value)}
+                  className="flex-1"
+                  data-testid="input-debug-create-password"
+                />
+                <Button 
+                  size="sm" 
+                  onClick={handleDebugCreateWallet}
+                  disabled={isDebugCreating || debugPassword.length < 4}
+                  data-testid="button-debug-create-wallet"
+                >
+                  {isDebugCreating ? <RefreshCw className="w-3 h-3 mr-1 animate-spin" /> : null}
+                  Create
+                </Button>
+              </div>
+            </div>
+          )}
+          
+          {/* Debug Actions Row 1 */}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={handleDebugNodePing} data-testid="button-debug-ping">
+              Ping Node
+            </Button>
+            <Button size="sm" variant="outline" onClick={handleDebugShardCheck} data-testid="button-debug-shard">
+              Check Shard
+            </Button>
+            <Button size="sm" variant="outline" onClick={handleDebugFetchBalance} data-testid="button-debug-balance">
+              Fetch Balance
+            </Button>
+          </div>
+          
+          {/* Debug Actions Row 2 - Test Money */}
+          <div className="flex gap-2 items-center">
+            <Input
+              type="number"
+              placeholder="Amount"
+              value={testFaucetAmount}
+              onChange={(e) => setTestFaucetAmount(e.target.value)}
+              className="w-24"
+              data-testid="input-debug-faucet-amount"
+            />
+            <Button 
+              size="sm" 
+              variant="outline" 
+              onClick={handleDebugFaucet}
+              disabled={isDebugFaucetLoading}
+              data-testid="button-debug-faucet"
+            >
+              {isDebugFaucetLoading ? (
+                <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
+              ) : (
+                <Coins className="w-3 h-3 mr-1" />
+              )}
+              Test Add Money
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setDebugLog([])} data-testid="button-debug-clear">
+              Clear Log
+            </Button>
+          </div>
+          
+          {/* Debug Log Output */}
+          <div className="bg-muted rounded p-2 h-48 overflow-y-auto font-mono text-xs" data-testid="container-debug-log">
+            {debugLog.length === 0 ? (
+              <span className="text-muted-foreground">No logs yet. Use buttons above to test node connectivity and operations.</span>
+            ) : (
+              debugLog.map((log, i) => {
+                const isError = log.includes('FAILED') || log.includes('ERROR') || log.includes('error');
+                const isSuccess = log.includes('success') || log.includes('OK') || log.includes('✓');
+                const isWarning = log.includes('WARNING') || log.includes('warn');
+                return (
+                  <div 
+                    key={i} 
+                    className={
+                      isError ? 'text-red-500' : 
+                      isSuccess ? 'text-green-500' : 
+                      isWarning ? 'text-yellow-500' : 
+                      'text-foreground'
+                    } 
+                    data-testid={`text-debug-log-${i}`}
+                  >
+                    {log}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
+
   // Main wallet UI
   const renderWalletUI = () => (
     <div className="space-y-6">
@@ -1129,141 +1267,6 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
           </div>
         </CardContent>
       </Card>
-
-      {/* Debug Panel */}
-      {showDebug && (
-        <Card className="border-dashed border-yellow-500/50">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm flex items-center gap-2">
-              <Bug className="w-4 h-4 text-yellow-500" />
-              Debug Panel
-            </CardTitle>
-            <div className="text-xs text-muted-foreground space-y-0.5">
-              <p>Node: {qpWallet.getNode()}</p>
-              <p>Storage: <Badge variant="outline" className="text-xs px-1 py-0">{qpWallet.isNativePlatform() ? 'Capacitor Preferences' : 'localStorage'}</Badge></p>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {/* Wallet Debug Actions */}
-            <div className="flex flex-wrap gap-2 items-center">
-              <Button 
-                size="sm" 
-                variant="destructive" 
-                onClick={handleDebugClearWallet}
-                disabled={isDebugClearing}
-                data-testid="button-debug-clear-wallet"
-              >
-                {isDebugClearing ? <RefreshCw className="w-3 h-3 mr-1 animate-spin" /> : null}
-                Clear Wallet
-              </Button>
-              <Button 
-                size="sm" 
-                variant="outline" 
-                onClick={() => setShowDebugCreateForm(!showDebugCreateForm)}
-                data-testid="button-debug-toggle-create"
-              >
-                <Key className="w-3 h-3 mr-1" />
-                Create Wallet
-              </Button>
-            </div>
-            
-            {/* Debug Create Wallet Form */}
-            {showDebugCreateForm && (
-              <div className="border border-dashed border-primary/30 rounded p-2 space-y-2">
-                <p className="text-xs text-muted-foreground">Enter password to create new wallet (min 4 chars):</p>
-                <div className="flex gap-2">
-                  <Input
-                    type="password"
-                    placeholder="Password"
-                    value={debugPassword}
-                    onChange={(e) => setDebugPassword(e.target.value)}
-                    className="flex-1"
-                    data-testid="input-debug-create-password"
-                  />
-                  <Button 
-                    size="sm" 
-                    onClick={handleDebugCreateWallet}
-                    disabled={isDebugCreating || debugPassword.length < 4}
-                    data-testid="button-debug-create-wallet"
-                  >
-                    {isDebugCreating ? <RefreshCw className="w-3 h-3 mr-1 animate-spin" /> : null}
-                    Create
-                  </Button>
-                </div>
-              </div>
-            )}
-            
-            {/* Debug Actions Row 1 */}
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" onClick={handleDebugNodePing} data-testid="button-debug-ping">
-                Ping Node
-              </Button>
-              <Button size="sm" variant="outline" onClick={handleDebugShardCheck} data-testid="button-debug-shard">
-                Check Shard
-              </Button>
-              <Button size="sm" variant="outline" onClick={handleDebugFetchBalance} data-testid="button-debug-balance">
-                Fetch Balance
-              </Button>
-            </div>
-            
-            {/* Debug Actions Row 2 - Test Money */}
-            <div className="flex gap-2 items-center">
-              <Input
-                type="number"
-                placeholder="Amount"
-                value={testFaucetAmount}
-                onChange={(e) => setTestFaucetAmount(e.target.value)}
-                className="w-24"
-                data-testid="input-debug-faucet-amount"
-              />
-              <Button 
-                size="sm" 
-                variant="outline" 
-                onClick={handleDebugFaucet}
-                disabled={isDebugFaucetLoading}
-                data-testid="button-debug-faucet"
-              >
-                {isDebugFaucetLoading ? (
-                  <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
-                ) : (
-                  <Coins className="w-3 h-3 mr-1" />
-                )}
-                Test Add Money
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setDebugLog([])} data-testid="button-debug-clear">
-                Clear Log
-              </Button>
-            </div>
-            
-            {/* Debug Log Output */}
-            <div className="bg-muted rounded p-2 h-48 overflow-y-auto font-mono text-xs" data-testid="container-debug-log">
-              {debugLog.length === 0 ? (
-                <span className="text-muted-foreground">No logs yet. Use buttons above to test node connectivity and operations.</span>
-              ) : (
-                debugLog.map((log, i) => {
-                  const isError = log.includes('FAILED') || log.includes('ERROR') || log.includes('error');
-                  const isSuccess = log.includes('success') || log.includes('OK') || log.includes('✓');
-                  const isWarning = log.includes('WARNING') || log.includes('warn');
-                  return (
-                    <div 
-                      key={i} 
-                      className={
-                        isError ? 'text-red-500' : 
-                        isSuccess ? 'text-green-500' : 
-                        isWarning ? 'text-yellow-500' : 
-                        'text-foreground'
-                      } 
-                      data-testid={`text-debug-log-${i}`}
-                    >
-                      {log}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      )}
 
       {/* App Balance (from database) */}
       <Card>
@@ -1582,16 +1585,29 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
       <Dialog open={open} onOpenChange={onClose}>
         <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Wallet className="w-5 h-5" />
-              Quantum-Proof Wallet
-            </DialogTitle>
+            <div className="flex items-center justify-between">
+              <DialogTitle className="flex items-center gap-2">
+                <Wallet className="w-5 h-5" />
+                Quantum-Proof Wallet
+              </DialogTitle>
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                onClick={() => setShowDebug(!showDebug)} 
+                title="Debug panel" 
+                data-testid="button-header-toggle-debug"
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <Bug className="w-4 h-4" />
+              </Button>
+            </div>
             <DialogDescription>
               Ed25519 encrypted wallet with quantum-resistant security
             </DialogDescription>
           </DialogHeader>
 
           {renderContent()}
+          {renderDebugPanel()}
         </DialogContent>
       </Dialog>
 
