@@ -1,8 +1,10 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { isNative, initializeNative } from "@/lib/native";
+import { useEffect } from "react";
 import LandingPage from "@/pages/LandingPage";
 import Home from "@/pages/Home";
 import Admin from "@/pages/Admin";
@@ -12,7 +14,10 @@ import NotFound from "@/pages/not-found";
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={LandingPage} />
+      {/* Native apps skip landing page, go directly to messaging */}
+      <Route path="/">
+        {isNative ? <Redirect to="/app" /> : <LandingPage />}
+      </Route>
       <Route path="/app" component={Home} />
       <Route path="/admin" component={Admin} />
       <Route path="/admin/errors" component={AdminErrorReports} />
@@ -22,6 +27,13 @@ function Router() {
 }
 
 function App() {
+  // Initialize native features when running as native app
+  useEffect(() => {
+    if (isNative) {
+      initializeNative();
+    }
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>

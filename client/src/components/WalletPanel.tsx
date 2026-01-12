@@ -90,6 +90,13 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     }
   }, []);
 
+  // Initialize wallet storage on mount (for native platform support)
+  useEffect(() => {
+    qpWallet.initWalletStorage().then(() => {
+      refreshWalletState();
+    });
+  }, [refreshWalletState]);
+
   // When dialog opens or wallet unlocks, refresh data
   useEffect(() => {
     if (open) {
@@ -284,8 +291,8 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
   };
 
   // Lock wallet
-  const handleLock = () => {
-    qpWallet.lockNow();
+  const handleLock = async () => {
+    await qpWallet.lockNow();
     refreshWalletState();
     setNodeBalance(null);
     toast({
@@ -361,8 +368,8 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
   };
 
   // Update node URL
-  const handleSaveNode = () => {
-    qpWallet.setNode(nodeUrl);
+  const handleSaveNode = async () => {
+    await qpWallet.setNode(nodeUrl);
     toast({
       title: "Node Updated",
       description: `Connected to ${nodeUrl}`,

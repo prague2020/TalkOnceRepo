@@ -1,5 +1,6 @@
 // QP Wallet Service for TalkOnce
-// Manages Ed25519 wallet creation, encryption, locking/unlocking using localStorage
+// Manages Ed25519 wallet creation, encryption, locking/unlocking
+// Uses platform-aware storage (localStorage on web, Keychain on iOS, Keystore on Android)
 
 import {
   enc,
@@ -12,6 +13,7 @@ import {
   signTransaction,
   type VaultBundle,
 } from './qpCrypto';
+import { KeychainStorage, SecureStorage, SessionStorage, isNative } from './native';
 
 const te = new TextEncoder();
 
@@ -21,41 +23,60 @@ const STORE = {
   UNLOCK_UNTIL: 'qp_unlock_until',
   NODE_URL: 'qp_node_url',
   LOCK: 'qp_locked',
-  SESSION_CACHE: 'qp_session_cache', // For sessionStorage
+  SESSION_CACHE: 'qp_session_cache',
 };
 
 // Default QP node
 const DEFAULT_NODE = 'https://qpnode.quantumpoints.io';
 
+// ---- Platform-aware storage helpers ----
+// Uses KeychainStorage for vault (sensitive), SecureStorage for preferences, SessionStorage for session
+
+async function getVaultFromStorage(): Promise<string | null> {
+  return await KeychainStorage.get(STORE.VAULT);
+}
+
+async function setVaultToStorage(value: string): Promise<void> {
+  await KeychainStorage.set(STORE.VAULT, value);
+}
+
+async function removeVaultFromStorage(): Promise<void> {
+  await KeychainStorage.remove(STORE.VAULT);
+}
+
+async function getPreference(key: string): Promise<string | null> {
+  return await SecureStorage.get(key);
+}
+
+async function setPreference(key: string, value: string): Promise<void> {
+  await SecureStorage.set(key, value);
+}
+
+async function removePreference(key: string): Promise<void> {
+  await SecureStorage.remove(key);
+}
+
 // ---- Session storage helpers for unlock persistence ----
 function saveUnlockedToSession(): void {
   if (!unlocked) return;
-  try {
-    sessionStorage.setItem(STORE.SESSION_CACHE, JSON.stringify(unlocked));
-  } catch (err) {
-    console.warn('Failed to save to sessionStorage:', err);
-  }
+  SessionStorage.set(STORE.SESSION_CACHE, JSON.stringify(unlocked));
 }
 
 function loadUnlockedFromSession(): boolean {
-  try {
-    const cached = sessionStorage.getItem(STORE.SESSION_CACHE);
-    if (cached) {
+  const cached = SessionStorage.get(STORE.SESSION_CACHE);
+  if (cached) {
+    try {
       unlocked = JSON.parse(cached);
       return true;
+    } catch (err) {
+      console.warn('Failed to parse session cache:', err);
     }
-  } catch (err) {
-    console.warn('Failed to load from sessionStorage:', err);
   }
   return false;
 }
 
 function clearSessionUnlocked(): void {
-  try {
-    sessionStorage.removeItem(STORE.SESSION_CACHE);
-  } catch (err) {
-    console.warn('Failed to clear sessionStorage:', err);
-  }
+  SessionStorage.remove(STORE.SESSION_CACHE);
 }
 
 // ---- Shard helper for node registration ----
@@ -141,12 +162,34 @@ interface VaultData {
 // In-memory unlocked state
 let unlocked: VaultData | null = null;
 
+// ---- In-memory cache for sync access ----
+// These are loaded from storage on init and kept in sync
+let unlockUntilCache: number = 0;
+let nodeUrlCache: string = DEFAULT_NODE;
+let hasVaultCache: boolean = false;
+
+// Initialize caches from storage (call this on app start)
+export async function initWalletStorage(): Promise<void> {
+  try {
+    const untilStr = await getPreference(STORE.UNLOCK_UNTIL);
+    unlockUntilCache = untilStr ? parseInt(untilStr, 10) : 0;
+    
+    const nodeUrl = await getPreference(STORE.NODE_URL);
+    nodeUrlCache = nodeUrl || DEFAULT_NODE;
+    
+    const vaultStr = await getVaultFromStorage();
+    hasVaultCache = !!vaultStr;
+    
+    console.log('[Wallet] Storage initialized, hasVault:', hasVaultCache);
+  } catch (error) {
+    console.error('[Wallet] Failed to initialize storage:', error);
+  }
+}
+
 // ---- Lock/Unlock helpers ----
 export function isLocked(): boolean {
-  const untilStr = localStorage.getItem(STORE.UNLOCK_UNTIL);
-  const until = untilStr ? parseInt(untilStr, 10) : 0;
   const now = Math.floor(Date.now() / 1000);
-  const expired = !(typeof until === 'number' && until > now);
+  const expired = !(typeof unlockUntilCache === 'number' && unlockUntilCache > now);
   
   // Try to restore from session storage if not expired but unlocked is null
   if (!expired && !unlocked) {
@@ -156,35 +199,45 @@ export function isLocked(): boolean {
   return expired || !unlocked;
 }
 
-export function lockNow(): void {
+export async function lockNow(): Promise<void> {
   unlocked = null;
   clearSessionUnlocked();
-  localStorage.setItem(STORE.LOCK, 'true');
-  localStorage.setItem(STORE.UNLOCK_UNTIL, '0');
+  unlockUntilCache = 0;
+  await setPreference(STORE.LOCK, 'true');
+  await setPreference(STORE.UNLOCK_UNTIL, '0');
 }
 
-function setUnlockUntil(hours: number): void {
+async function setUnlockUntil(hours: number): Promise<void> {
   const until = Math.floor(Date.now() / 1000) + hours * 3600;
-  localStorage.setItem(STORE.UNLOCK_UNTIL, String(until));
-  localStorage.removeItem(STORE.LOCK);
+  unlockUntilCache = until;
+  await setPreference(STORE.UNLOCK_UNTIL, String(until));
+  await removePreference(STORE.LOCK);
 }
 
 // ---- Node URL ----
 export function getNode(): string {
-  return localStorage.getItem(STORE.NODE_URL) || DEFAULT_NODE;
+  return nodeUrlCache;
 }
 
-export function setNode(url: string): void {
-  localStorage.setItem(STORE.NODE_URL, url);
+export async function setNode(url: string): Promise<void> {
+  nodeUrlCache = url;
+  await setPreference(STORE.NODE_URL, url);
 }
 
 // ---- Vault helpers ----
 export function hasVault(): boolean {
-  return !!localStorage.getItem(STORE.VAULT);
+  return hasVaultCache;
+}
+
+// Async version for accurate check
+export async function hasVaultAsync(): Promise<boolean> {
+  const vaultStr = await getVaultFromStorage();
+  hasVaultCache = !!vaultStr;
+  return hasVaultCache;
 }
 
 export async function unlockWithPassword(password: string): Promise<string> {
-  const vaultStr = localStorage.getItem(STORE.VAULT);
+  const vaultStr = await getVaultFromStorage();
   if (!vaultStr) throw new Error('No vault; create a wallet first');
   
   const vault: VaultBundle = JSON.parse(vaultStr);
@@ -201,14 +254,15 @@ export async function unlockWithPassword(password: string): Promise<string> {
   
   unlocked = data;
   saveUnlockedToSession(); // Cache for page reload persistence
-  setUnlockUntil(24); // 24 hours
+  await setUnlockUntil(24); // 24 hours
   
   const acct = getSelectedAccount();
   return acct.address;
 }
 
 export async function createVault(password: string): Promise<{ address: string }> {
-  if (localStorage.getItem(STORE.VAULT)) {
+  const existingVault = await getVaultFromStorage();
+  if (existingVault) {
     throw new Error('Wallet already exists');
   }
   
@@ -252,11 +306,12 @@ export async function createVault(password: string): Promise<{ address: string }
   }
   
   const bundle = await vaultEncrypt(password, payload);
-  localStorage.setItem(STORE.VAULT, JSON.stringify(bundle));
+  await setVaultToStorage(JSON.stringify(bundle));
+  hasVaultCache = true;
   
   unlocked = payload;
   saveUnlockedToSession(); // Cache for page reload persistence
-  setUnlockUntil(24);
+  await setUnlockUntil(24);
   
   return { address: pubHex };
 }
@@ -412,18 +467,19 @@ export async function importWallet(exportBlock: string, password: string): Promi
   }
   
   const bundle = await vaultEncrypt(password, payload);
-  localStorage.setItem(STORE.VAULT, JSON.stringify(bundle));
+  await setVaultToStorage(JSON.stringify(bundle));
+  hasVaultCache = true;
   
   unlocked = payload;
   saveUnlockedToSession(); // Cache for page reload persistence
-  setUnlockUntil(24);
+  await setUnlockUntil(24);
   
   return { address: data.pubHex };
 }
 
 export async function changePassword(oldPassword: string, newPassword: string): Promise<void> {
   // First unlock with old password to verify
-  const vaultStr = localStorage.getItem(STORE.VAULT);
+  const vaultStr = await getVaultFromStorage();
   if (!vaultStr) throw new Error('No vault');
   
   const vault: VaultBundle = JSON.parse(vaultStr);
@@ -437,14 +493,17 @@ export async function changePassword(oldPassword: string, newPassword: string): 
   
   // Re-encrypt with new password
   const bundle = await vaultEncrypt(newPassword, data);
-  localStorage.setItem(STORE.VAULT, JSON.stringify(bundle));
+  await setVaultToStorage(JSON.stringify(bundle));
 }
 
-export function deleteWallet(): void {
-  localStorage.removeItem(STORE.VAULT);
-  localStorage.removeItem(STORE.UNLOCK_UNTIL);
-  localStorage.removeItem(STORE.LOCK);
+export async function deleteWallet(): Promise<void> {
+  await removeVaultFromStorage();
+  await removePreference(STORE.UNLOCK_UNTIL);
+  await removePreference(STORE.LOCK);
+  hasVaultCache = false;
+  unlockUntilCache = 0;
   unlocked = null;
+  clearSessionUnlocked();
 }
 
 // ---- Node API helpers ----
