@@ -1,0 +1,191 @@
+workflows:
+  # ============================================
+  # ANDROID WORKFLOW
+  # ============================================
+  android-build:
+    name: TalkOnce Android Build
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    
+    environment:
+      android_signing:
+        - talkonce_keystore
+      groups:
+        - google_play
+      vars:
+        PACKAGE_NAME: "com.talkonce.app"
+      node: 20
+      java: 17
+      
+    triggering:
+      events:
+        - push
+        - tag
+      branch_patterns:
+        - pattern: 'main'
+          include: true
+          source: true
+        - pattern: 'develop'
+          include: true
+          source: true
+          
+    scripts:
+      - name: Install npm dependencies
+        script: |
+          npm ci
+          
+      - name: Set Android SDK location
+        script: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android/local.properties"
+          
+      - name: Build web assets
+        script: |
+          npm run build
+          
+      - name: Sync Capacitor Android
+        script: |
+          npx cap sync android
+          
+      - name: Build Android APK
+        script: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease
+          
+    artifacts:
+      - android/app/build/outputs/**/*.apk
+      - android/app/build/outputs/**/*.aab
+      
+    publishing:
+      email:
+        recipients:
+          - $CM_EMAIL_RECIPIENT
+        notify:
+          success: true
+          failure: true
+
+  # ============================================
+  # iOS WORKFLOW
+  # ============================================
+  ios-build:
+    name: TalkOnce iOS Build
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    
+    integrations:
+      app_store_connect: codemagic_api_key
+      
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.talkonce.app
+      groups:
+        - app_store_credentials
+      vars:
+        XCODE_WORKSPACE: "ios/App/App.xcworkspace"
+        XCODE_SCHEME: "App"
+      xcode: latest
+      node: 20
+      cocoapods: default
+      
+    triggering:
+      events:
+        - push
+        - tag
+      branch_patterns:
+        - pattern: 'main'
+          include: true
+          source: true
+          
+    scripts:
+      - name: Install npm dependencies
+        script: |
+          npm ci
+          
+      - name: Build web assets
+        script: |
+          npm run build
+          
+      - name: Sync Capacitor iOS
+        script: |
+          npx cap sync ios
+          
+      - name: Install CocoaPods dependencies
+        script: |
+          cd ios/App
+          pod install
+          
+      - name: Set up code signing
+        script: |
+          xcode-project use-profiles
+          
+      - name: Build iOS app
+        script: |
+          xcode-project build-ipa \
+            --workspace "$XCODE_WORKSPACE" \
+            --scheme "$XCODE_SCHEME"
+            
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+      
+    publishing:
+      email:
+        recipients:
+          - $CM_EMAIL_RECIPIENT
+        notify:
+          success: true
+          failure: true
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        submit_to_app_store: false
+
+  # ============================================
+  # DEVELOPMENT BUILD (Debug APK only)
+  # ============================================
+  android-debug:
+    name: TalkOnce Android Debug Build
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    
+    environment:
+      vars:
+        PACKAGE_NAME: "com.talkonce.app"
+      node: 20
+      java: 17
+      
+    triggering:
+      events:
+        - pull_request
+      branch_patterns:
+        - pattern: '*'
+          include: true
+          source: true
+          
+    scripts:
+      - name: Install npm dependencies
+        script: |
+          npm ci
+          
+      - name: Set Android SDK location
+        script: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android/local.properties"
+          
+      - name: Build web assets
+        script: |
+          npm run build
+          
+      - name: Sync Capacitor Android
+        script: |
+          npx cap sync android
+          
+      - name: Build Debug APK
+        script: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          
+    artifacts:
+      - android/app/build/outputs/**/*.apk
