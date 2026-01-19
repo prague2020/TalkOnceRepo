@@ -100,7 +100,8 @@ workflows:
           
       - name: Sync Capacitor iOS
         script: |
-          npx cap sync ios
+          npx cap copy ios
+          npx cap update ios
           
       - name: Install CocoaPods dependencies
         script: |
