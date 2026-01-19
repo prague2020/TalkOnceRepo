@@ -68,6 +68,11 @@ workflows:
       app_store_connect: TalkOnce
       
     environment:
+      ios_signing:
+        provisioning_profiles:
+          - TalkOnce App Store
+        certificates:
+          - TalkOnce Distribution
       groups:
         - app_store_credentials
       vars:
