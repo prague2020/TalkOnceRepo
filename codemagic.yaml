@@ -65,7 +65,7 @@ workflows:
     instance_type: mac_mini_m2
     
     integrations:
-      app_store_connect: codemagic_api_key
+      app_store_connect: TalkOnce
       
     environment:
       ios_signing:
