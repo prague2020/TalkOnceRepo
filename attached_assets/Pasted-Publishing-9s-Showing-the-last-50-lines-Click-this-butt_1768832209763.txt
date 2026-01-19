@@ -1,0 +1,54 @@
+Publishing
+9s
+
+
+
+Showing the last 50 lines. Click this button to load the full log
+Min OS version: 15.0
+Provisioned devices: N/A
+Provisions all devices: No
+Supported platforms: iPhoneOS
+Version code: 1
+Version: 1.0
+
+Upload "/Users/builder/clone/build/ios/ipa/App.ipa" to App Store Connect
+Running altool at path '/Applications/Xcode-26.2.app/Contents/SharedFrameworks/ContentDelivery.framework/Resources/altool'...
+
+26.10.1 (171001)
+Running altool at path '/Applications/Xcode-26.2.app/Contents/SharedFrameworks/ContentDelivery.framework/Resources/altool'...
+
+2026-01-19 14:12:20.097 ERROR: [altool.102DF2D30] Cannot determine the Apple ID from Bundle ID 'com.talkonce.app' and platform 'IOS'. (12)
+
+Running altool at path '/Applications/Xcode-26.2.app/Contents/SharedFrameworks/ContentDelivery.framework/Resources/altool'...
+
+2026-01-19 14:12:20.097 ERROR: [altool.102DF2D30] Cannot determine the Apple ID from Bundle ID 'com.talkonce.app' and platform 'IOS'. (12)
+
+[altool.102DF2D30] Cannot determine the Apple ID from Bundle ID 'com.talkonce.app' and platform 'IOS'. (12)
+Failed to publish /Users/builder/clone/build/ios/ipa/App.ipa
+Running altool at path '/Applications/Xcode-26.2.app/Contents/SharedFrameworks/ContentDelivery.framework/Resources/altool'...
+
+2026-01-19 14:12:20.097 ERROR: [altool.102DF2D30] Cannot determine the Apple ID from Bundle ID 'com.talkonce.app' and platform 'IOS'. (12)
+
+Running altool at path '/Applications/Xcode-26.2.app/Contents/SharedFrameworks/ContentDelivery.framework/Resources/altool'...
+
+2026-01-19 14:12:20.097 ERROR: [altool.102DF2D30] Cannot determine the Apple ID from Bundle ID 'com.talkonce.app' and platform 'IOS'. (12)
+
+[altool.102DF2D30] Cannot determine the Apple ID from Bundle ID 'com.talkonce.app' and platform 'IOS'. (12)
+Failed to publish /Users/builder/clone/build/ios/ipa/App.ipa
+
+Failed to publish App.ipa to App Store Connect.
+
+Build failed :|
+
+
+Publishing failed :|
+Failed to publish App.ipa to App Store Connect.
+
+
+Failed to publish App.ipa to App Store Connect.
+
+Build failed :|
+
+
+Publishing failed :|
+Failed to publish App.ipa to App Store Connect.
