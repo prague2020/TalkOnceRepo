@@ -9,6 +9,7 @@ import LandingPage from "@/pages/LandingPage";
 import Home from "@/pages/Home";
 import Admin from "@/pages/Admin";
 import AdminErrorReports from "@/pages/AdminErrorReports";
+import Privacy from "@/pages/Privacy";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -21,6 +22,7 @@ function Router() {
       <Route path="/app" component={Home} />
       <Route path="/admin" component={Admin} />
       <Route path="/admin/errors" component={AdminErrorReports} />
+      <Route path="/privacy" component={Privacy} />
       <Route component={NotFound} />
     </Switch>
   );
