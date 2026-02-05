@@ -1,6 +1,6 @@
 import { db } from "./db";
-import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats, qpWithdrawals, stories, storyViews, livestreams, errorReports, blockedUsers, mutedConversations, favoriteConversations, userReports } from "@shared/schema";
-import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings, QpWithdrawal, InsertQpWithdrawal, UserWithNft, Story, InsertStory, StoryView, InsertStoryView, StoryWithUser, Livestream, InsertLivestream, ErrorReport, InsertErrorReport } from "@shared/schema";
+import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats, qpWithdrawals, stories, storyViews, livestreams, errorReports, blockedUsers, mutedConversations, favoriteConversations, userReports, adTopics, userInterests, userSessions, advertisers, adCampaigns, adImpressions, adPayments, userAdPreferences } from "@shared/schema";
+import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings, QpWithdrawal, InsertQpWithdrawal, UserWithNft, Story, InsertStory, StoryView, InsertStoryView, StoryWithUser, Livestream, InsertLivestream, ErrorReport, InsertErrorReport, AdTopic, InsertAdTopic, UserInterest, InsertUserInterest, Advertiser, InsertAdvertiser, AdCampaign, InsertAdCampaign, AdImpression, InsertAdImpression, AdPayment, InsertAdPayment, UserAdPreference, AdCampaignWithStats } from "@shared/schema";
 import { eq, and, or, desc, inArray, avg, count, sql as drizzleSql, lt } from "drizzle-orm";
 import crypto from "crypto";
 
@@ -1359,6 +1359,247 @@ export class DatabaseStorage implements IStorage {
     const isFavorite = favoriteResult.length > 0;
     
     return { isMuted, isFavorite, mutedUntil };
+  }
+
+  // ============ ADVERTISING SYSTEM ============
+
+  async getActiveAdTopics(): Promise<AdTopic[]> {
+    return await db.select().from(adTopics).where(eq(adTopics.isActive, true));
+  }
+
+  async getAdTopic(id: string): Promise<AdTopic | undefined> {
+    const result = await db.select().from(adTopics).where(eq(adTopics.id, id)).limit(1);
+    return result[0];
+  }
+
+  async incrementUserInterest(userId: string, topicId: string, increment: number = 1): Promise<void> {
+    const existing = await db
+      .select()
+      .from(userInterests)
+      .where(and(eq(userInterests.userId, userId), eq(userInterests.topicId, topicId)))
+      .limit(1);
+
+    if (existing.length > 0) {
+      await db
+        .update(userInterests)
+        .set({
+          interestCount: drizzleSql`${userInterests.interestCount} + ${increment}`,
+          lastUpdated: new Date(),
+        })
+        .where(eq(userInterests.id, existing[0].id));
+    } else {
+      await db.insert(userInterests).values({
+        userId,
+        topicId,
+        interestCount: increment,
+      });
+    }
+  }
+
+  async incrementUserSession(userId: string): Promise<void> {
+    const existing = await db
+      .select()
+      .from(userSessions)
+      .where(eq(userSessions.userId, userId))
+      .limit(1);
+
+    if (existing.length > 0) {
+      await db
+        .update(userSessions)
+        .set({
+          sessionCount: drizzleSql`${userSessions.sessionCount} + 1`,
+          lastSessionAt: new Date(),
+        })
+        .where(eq(userSessions.id, existing[0].id));
+    } else {
+      await db.insert(userSessions).values({
+        userId,
+        sessionCount: 1,
+      });
+    }
+  }
+
+  async getUserInterests(userId: string): Promise<UserInterest[]> {
+    return await db
+      .select()
+      .from(userInterests)
+      .where(eq(userInterests.userId, userId))
+      .orderBy(desc(userInterests.interestCount));
+  }
+
+  async getUserSessionCount(userId: string): Promise<number> {
+    const result = await db
+      .select()
+      .from(userSessions)
+      .where(eq(userSessions.userId, userId))
+      .limit(1);
+    return result[0]?.sessionCount || 0;
+  }
+
+  async getUserAdPreferences(userId: string): Promise<UserAdPreference | undefined> {
+    const result = await db
+      .select()
+      .from(userAdPreferences)
+      .where(eq(userAdPreferences.userId, userId))
+      .limit(1);
+    return result[0];
+  }
+
+  async setUserAdFree(userId: string, adFreeUntil: Date | null): Promise<void> {
+    const existing = await this.getUserAdPreferences(userId);
+    
+    if (existing) {
+      await db
+        .update(userAdPreferences)
+        .set({ isAdFree: true, adFreeUntil })
+        .where(eq(userAdPreferences.id, existing.id));
+    } else {
+      await db.insert(userAdPreferences).values({
+        userId,
+        isAdFree: true,
+        adFreeUntil,
+      });
+    }
+  }
+
+  async getActiveCampaignForTopic(topicId: string): Promise<AdCampaign | undefined> {
+    const result = await db
+      .select()
+      .from(adCampaigns)
+      .where(and(
+        eq(adCampaigns.topicId, topicId),
+        eq(adCampaigns.status, "active")
+      ))
+      .limit(1);
+    return result[0];
+  }
+
+  async recordAdImpression(campaignId: string, userId: string, conversationId: string | undefined, type: string): Promise<void> {
+    await db.insert(adImpressions).values({
+      campaignId,
+      userId,
+      conversationId,
+      type,
+    });
+
+    // Update spent amount for impressions
+    if (type === "impression") {
+      const campaign = await db.select().from(adCampaigns).where(eq(adCampaigns.id, campaignId)).limit(1);
+      if (campaign[0]) {
+        const newSpent = parseFloat(campaign[0].spentAmount) + parseFloat(campaign[0].costPerImpression);
+        await db
+          .update(adCampaigns)
+          .set({ spentAmount: newSpent.toFixed(2) })
+          .where(eq(adCampaigns.id, campaignId));
+      }
+    }
+  }
+
+  async createAdvertiser(data: InsertAdvertiser): Promise<Advertiser> {
+    const result = await db.insert(advertisers).values(data).returning();
+    return result[0];
+  }
+
+  async getAdvertiserByEmail(email: string): Promise<Advertiser | undefined> {
+    const result = await db.select().from(advertisers).where(eq(advertisers.email, email)).limit(1);
+    return result[0];
+  }
+
+  async getAdvertiserCampaigns(advertiserId: string): Promise<AdCampaignWithStats[]> {
+    const campaigns = await db
+      .select()
+      .from(adCampaigns)
+      .where(eq(adCampaigns.advertiserId, advertiserId))
+      .orderBy(desc(adCampaigns.createdAt));
+
+    const results: AdCampaignWithStats[] = [];
+    for (const campaign of campaigns) {
+      const impressions = await db
+        .select({ count: count() })
+        .from(adImpressions)
+        .where(and(eq(adImpressions.campaignId, campaign.id), eq(adImpressions.type, "impression")));
+      
+      const clicks = await db
+        .select({ count: count() })
+        .from(adImpressions)
+        .where(and(eq(adImpressions.campaignId, campaign.id), eq(adImpressions.type, "click")));
+      
+      const topic = await this.getAdTopic(campaign.topicId);
+
+      results.push({
+        ...campaign,
+        impressionCount: impressions[0]?.count || 0,
+        clickCount: clicks[0]?.count || 0,
+        topic,
+      });
+    }
+
+    return results;
+  }
+
+  async createAdCampaign(data: Omit<InsertAdCampaign, 'spentAmount' | 'status'>): Promise<AdCampaign> {
+    const result = await db.insert(adCampaigns).values({
+      ...data,
+      status: "draft",
+      spentAmount: "0.00",
+    }).returning();
+    return result[0];
+  }
+
+  async getCampaignAnalytics(campaignId: string): Promise<{ impressions: number; clicks: number; spent: string; ctr: number }> {
+    const impressions = await db
+      .select({ count: count() })
+      .from(adImpressions)
+      .where(and(eq(adImpressions.campaignId, campaignId), eq(adImpressions.type, "impression")));
+    
+    const clicks = await db
+      .select({ count: count() })
+      .from(adImpressions)
+      .where(and(eq(adImpressions.campaignId, campaignId), eq(adImpressions.type, "click")));
+    
+    const campaign = await db.select().from(adCampaigns).where(eq(adCampaigns.id, campaignId)).limit(1);
+    
+    const impressionCount = impressions[0]?.count || 0;
+    const clickCount = clicks[0]?.count || 0;
+    const ctr = impressionCount > 0 ? (clickCount / impressionCount) * 100 : 0;
+
+    return {
+      impressions: impressionCount,
+      clicks: clickCount,
+      spent: campaign[0]?.spentAmount || "0.00",
+      ctr: Math.round(ctr * 100) / 100,
+    };
+  }
+
+  async updateCampaignStatus(campaignId: string, status: string): Promise<AdCampaign> {
+    const result = await db
+      .update(adCampaigns)
+      .set({ status })
+      .where(eq(adCampaigns.id, campaignId))
+      .returning();
+    return result[0];
+  }
+
+  async createAdPayment(data: Omit<InsertAdPayment, 'status'>): Promise<AdPayment> {
+    const result = await db.insert(adPayments).values({
+      ...data,
+      status: "pending",
+    }).returning();
+    return result[0];
+  }
+
+  async getWallet(userId: string): Promise<Wallet | undefined> {
+    const result = await db.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
+    return result[0];
+  }
+
+  async updateWalletBalance(userId: string, amountChange: number): Promise<void> {
+    const wallet = await this.getOrCreateWallet(userId);
+    const newBalance = parseFloat(wallet.balance) + amountChange;
+    await db
+      .update(wallets)
+      .set({ balance: newBalance.toFixed(2) })
+      .where(eq(wallets.userId, userId));
   }
 }
 

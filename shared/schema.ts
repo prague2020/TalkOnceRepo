@@ -241,6 +241,97 @@ export const userReports = pgTable("user_reports", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// ========== ADVERTISING SYSTEM ==========
+
+// Commercial topics for interest-based advertising
+export const adTopics = pgTable("ad_topics", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull().unique(),
+  description: text("description"),
+  keywords: text("keywords").array(), // Keywords to detect this topic in conversation
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// User interests - tracks topic interest counts (privacy-preserving)
+export const userInterests = pgTable("user_interests", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  topicId: varchar("topic_id").notNull().references(() => adTopics.id),
+  interestCount: integer("interest_count").notNull().default(0),
+  lastUpdated: timestamp("last_updated").defaultNow(),
+});
+
+// User session tracking - counts times online for interest scoring
+export const userSessions = pgTable("user_sessions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().unique().references(() => users.id),
+  sessionCount: integer("session_count").notNull().default(0),
+  lastSessionAt: timestamp("last_session_at").defaultNow(),
+});
+
+// Advertisers - companies/individuals who create ad campaigns
+export const advertisers = pgTable("advertisers", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id), // Optional link to user account
+  email: text("email").notNull().unique(),
+  companyName: text("company_name").notNull(),
+  website: text("website"),
+  status: text("status").notNull().default("pending"), // pending, approved, suspended
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Ad campaigns - targeted advertising campaigns
+export const adCampaigns = pgTable("ad_campaigns", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  advertiserId: varchar("advertiser_id").notNull().references(() => advertisers.id),
+  topicId: varchar("topic_id").notNull().references(() => adTopics.id),
+  title: text("title").notNull(),
+  description: text("description"),
+  imageUrl: text("image_url"),
+  linkUrl: text("link_url").notNull(),
+  dailyBudget: decimal("daily_budget", { precision: 18, scale: 2 }).notNull(),
+  totalBudget: decimal("total_budget", { precision: 18, scale: 2 }).notNull(),
+  spentAmount: decimal("spent_amount", { precision: 18, scale: 2 }).notNull().default("0.00"),
+  costPerImpression: decimal("cost_per_impression", { precision: 18, scale: 4 }).notNull().default("0.01"), // $0.01 default
+  status: text("status").notNull().default("draft"), // draft, active, paused, completed, cancelled
+  startDate: timestamp("start_date"),
+  endDate: timestamp("end_date"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Ad impressions and clicks - analytics tracking
+export const adImpressions = pgTable("ad_impressions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  campaignId: varchar("campaign_id").notNull().references(() => adCampaigns.id),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  conversationId: varchar("conversation_id").references(() => conversations.id),
+  type: text("type").notNull().default("impression"), // impression, click
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Ad payments - payments for advertising campaigns
+export const adPayments = pgTable("ad_payments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  campaignId: varchar("campaign_id").notNull().references(() => adCampaigns.id),
+  advertiserId: varchar("advertiser_id").notNull().references(() => advertisers.id),
+  amount: decimal("amount", { precision: 18, scale: 2 }).notNull(),
+  method: text("method").notNull(), // stripe, qp
+  status: text("status").notNull().default("pending"), // pending, completed, failed, refunded
+  stripePaymentIntentId: text("stripe_payment_intent_id"),
+  qpTransactionId: varchar("qp_transaction_id").references(() => qpTransactions.id),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// User ad preferences - for ad-free option
+export const userAdPreferences = pgTable("user_ad_preferences", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().unique().references(() => users.id),
+  isAdFree: boolean("is_ad_free").default(false).notNull(),
+  adFreeUntil: timestamp("ad_free_until"), // null = permanent if purchased
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
@@ -380,6 +471,52 @@ export const insertUserReportSchema = createInsertSchema(userReports).omit({
   status: true,
 });
 
+// ========== ADVERTISING SYSTEM INSERT SCHEMAS ==========
+
+export const insertAdTopicSchema = createInsertSchema(adTopics).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertUserInterestSchema = createInsertSchema(userInterests).omit({
+  id: true,
+  lastUpdated: true,
+});
+
+export const insertUserSessionSchema = createInsertSchema(userSessions).omit({
+  id: true,
+  lastSessionAt: true,
+});
+
+export const insertAdvertiserSchema = createInsertSchema(advertisers).omit({
+  id: true,
+  createdAt: true,
+  status: true,
+});
+
+export const insertAdCampaignSchema = createInsertSchema(adCampaigns).omit({
+  id: true,
+  createdAt: true,
+  spentAmount: true,
+  status: true,
+});
+
+export const insertAdImpressionSchema = createInsertSchema(adImpressions).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertAdPaymentSchema = createInsertSchema(adPayments).omit({
+  id: true,
+  createdAt: true,
+  status: true,
+});
+
+export const insertUserAdPreferenceSchema = createInsertSchema(userAdPreferences).omit({
+  id: true,
+  createdAt: true,
+});
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type Conversation = typeof conversations.$inferSelect;
@@ -426,6 +563,41 @@ export type FavoriteConversation = typeof favoriteConversations.$inferSelect;
 export type InsertFavoriteConversation = z.infer<typeof insertFavoriteConversationSchema>;
 export type UserReport = typeof userReports.$inferSelect;
 export type InsertUserReport = z.infer<typeof insertUserReportSchema>;
+
+// ========== ADVERTISING SYSTEM TYPES ==========
+export type AdTopic = typeof adTopics.$inferSelect;
+export type InsertAdTopic = z.infer<typeof insertAdTopicSchema>;
+export type UserInterest = typeof userInterests.$inferSelect;
+export type InsertUserInterest = z.infer<typeof insertUserInterestSchema>;
+export type UserSession = typeof userSessions.$inferSelect;
+export type InsertUserSession = z.infer<typeof insertUserSessionSchema>;
+export type Advertiser = typeof advertisers.$inferSelect;
+export type InsertAdvertiser = z.infer<typeof insertAdvertiserSchema>;
+export type AdCampaign = typeof adCampaigns.$inferSelect;
+export type InsertAdCampaign = z.infer<typeof insertAdCampaignSchema>;
+export type AdImpression = typeof adImpressions.$inferSelect;
+export type InsertAdImpression = z.infer<typeof insertAdImpressionSchema>;
+export type AdPayment = typeof adPayments.$inferSelect;
+export type InsertAdPayment = z.infer<typeof insertAdPaymentSchema>;
+export type UserAdPreference = typeof userAdPreferences.$inferSelect;
+export type InsertUserAdPreference = z.infer<typeof insertUserAdPreferenceSchema>;
+
+// Advertising interfaces
+export interface AdCampaignWithStats extends AdCampaign {
+  impressionCount: number;
+  clickCount: number;
+  topic?: AdTopic;
+}
+
+export interface UserInterestWithTopic extends UserInterest {
+  topic: AdTopic;
+  interestScore: number; // interestCount / sessionCount
+}
+
+export interface AdToServe {
+  campaign: AdCampaign;
+  topic: AdTopic;
+}
 
 export interface ConversationWithUser extends Conversation {
   otherUser?: UserWithNft;

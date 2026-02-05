@@ -2231,6 +2231,380 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ========== ADVERTISING SYSTEM ROUTES ==========
+
+  // Get all active ad topics
+  app.get("/api/ad-topics", async (_req, res) => {
+    try {
+      const topics = await storage.getActiveAdTopics();
+      res.json(topics);
+    } catch (error) {
+      console.error("Error fetching ad topics:", error);
+      res.status(500).json({ error: "Failed to fetch ad topics" });
+    }
+  });
+
+  // Increment user interest for a topic (called by client-side classifier)
+  app.post("/api/user-interests/increment", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { topicId, increment = 1 } = req.body;
+      
+      if (!topicId) {
+        return res.status(400).json({ error: "Topic ID required" });
+      }
+
+      await storage.incrementUserInterest(userId, topicId, increment);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error incrementing user interest:", error);
+      res.status(500).json({ error: "Failed to update interest" });
+    }
+  });
+
+  // Track user session (called when user comes online)
+  app.post("/api/user-sessions/online", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      await storage.incrementUserSession(userId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error tracking user session:", error);
+      res.status(500).json({ error: "Failed to track session" });
+    }
+  });
+
+  // Get ad to serve for a user (based on their interests)
+  app.get("/api/ads/serve", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      
+      if (!userId) {
+        return res.json(null); // No ad for unauthenticated users
+      }
+
+      // Check if user is ad-free
+      const adPrefs = await storage.getUserAdPreferences(userId);
+      if (adPrefs?.isAdFree) {
+        const now = new Date();
+        if (!adPrefs.adFreeUntil || new Date(adPrefs.adFreeUntil) > now) {
+          return res.json(null);
+        }
+      }
+
+      // Get user's top interests
+      const interests = await storage.getUserInterests(userId);
+      const sessionCount = await storage.getUserSessionCount(userId);
+      
+      if (interests.length === 0 || sessionCount === 0) {
+        return res.json(null); // No interests tracked yet
+      }
+
+      // Find best matching campaign
+      for (const interest of interests) {
+        const interestScore = interest.interestCount / sessionCount;
+        
+        // Only serve ads if interest score is above threshold (0.1 = 10% of sessions mention topic)
+        if (interestScore >= 0.1) {
+          const campaign = await storage.getActiveCampaignForTopic(interest.topicId);
+          if (campaign) {
+            const topic = await storage.getAdTopic(interest.topicId);
+            return res.json({ campaign, topic });
+          }
+        }
+      }
+
+      res.json(null);
+    } catch (error) {
+      console.error("Error serving ad:", error);
+      res.status(500).json({ error: "Failed to serve ad" });
+    }
+  });
+
+  // Track ad impression
+  app.post("/api/ads/impression", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { campaignId, conversationId } = req.body;
+      
+      if (!campaignId) {
+        return res.status(400).json({ error: "Campaign ID required" });
+      }
+
+      await storage.recordAdImpression(campaignId, userId, conversationId, "impression");
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error recording impression:", error);
+      res.status(500).json({ error: "Failed to record impression" });
+    }
+  });
+
+  // Track ad click
+  app.post("/api/ads/click", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { campaignId, conversationId } = req.body;
+      
+      if (!campaignId) {
+        return res.status(400).json({ error: "Campaign ID required" });
+      }
+
+      await storage.recordAdImpression(campaignId, userId, conversationId, "click");
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error recording click:", error);
+      res.status(500).json({ error: "Failed to record click" });
+    }
+  });
+
+  // ========== ADVERTISER PORTAL ROUTES ==========
+
+  // Register as advertiser
+  app.post("/api/advertisers", async (req, res) => {
+    try {
+      const { email, companyName, website, userId } = req.body;
+      
+      if (!email || !companyName) {
+        return res.status(400).json({ error: "Email and company name required" });
+      }
+
+      const advertiser = await storage.createAdvertiser({ email, companyName, website, userId });
+      res.json(advertiser);
+    } catch (error: any) {
+      if (error.code === "23505") {
+        return res.status(409).json({ error: "An advertiser with this email already exists" });
+      }
+      console.error("Error creating advertiser:", error);
+      res.status(500).json({ error: "Failed to create advertiser" });
+    }
+  });
+
+  // Get advertiser by email
+  app.get("/api/advertisers/by-email/:email", async (req, res) => {
+    try {
+      const { email } = req.params;
+      const advertiser = await storage.getAdvertiserByEmail(email);
+      
+      if (!advertiser) {
+        return res.status(404).json({ error: "Advertiser not found" });
+      }
+
+      res.json(advertiser);
+    } catch (error) {
+      console.error("Error fetching advertiser:", error);
+      res.status(500).json({ error: "Failed to fetch advertiser" });
+    }
+  });
+
+  // Get advertiser's campaigns
+  app.get("/api/advertisers/:id/campaigns", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const campaigns = await storage.getAdvertiserCampaigns(id);
+      res.json(campaigns);
+    } catch (error) {
+      console.error("Error fetching campaigns:", error);
+      res.status(500).json({ error: "Failed to fetch campaigns" });
+    }
+  });
+
+  // Create ad campaign
+  app.post("/api/advertisers/:id/campaigns", async (req, res) => {
+    try {
+      const { id: advertiserId } = req.params;
+      const { topicId, title, description, imageUrl, linkUrl, dailyBudget, totalBudget, costPerImpression, startDate, endDate } = req.body;
+      
+      if (!topicId || !title || !linkUrl || !dailyBudget || !totalBudget) {
+        return res.status(400).json({ error: "Missing required fields" });
+      }
+
+      const campaign = await storage.createAdCampaign({
+        advertiserId,
+        topicId,
+        title,
+        description,
+        imageUrl,
+        linkUrl,
+        dailyBudget: dailyBudget.toString(),
+        totalBudget: totalBudget.toString(),
+        costPerImpression: costPerImpression?.toString() || "0.01",
+        startDate: startDate ? new Date(startDate) : undefined,
+        endDate: endDate ? new Date(endDate) : undefined,
+      });
+
+      res.json(campaign);
+    } catch (error) {
+      console.error("Error creating campaign:", error);
+      res.status(500).json({ error: "Failed to create campaign" });
+    }
+  });
+
+  // Get campaign analytics
+  app.get("/api/campaigns/:id/analytics", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const analytics = await storage.getCampaignAnalytics(id);
+      res.json(analytics);
+    } catch (error) {
+      console.error("Error fetching analytics:", error);
+      res.status(500).json({ error: "Failed to fetch analytics" });
+    }
+  });
+
+  // Update campaign status
+  app.patch("/api/campaigns/:id/status", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { status } = req.body;
+      
+      if (!["draft", "active", "paused", "completed", "cancelled"].includes(status)) {
+        return res.status(400).json({ error: "Invalid status" });
+      }
+
+      const campaign = await storage.updateCampaignStatus(id, status);
+      res.json(campaign);
+    } catch (error) {
+      console.error("Error updating campaign status:", error);
+      res.status(500).json({ error: "Failed to update campaign status" });
+    }
+  });
+
+  // Pay for campaign with Stripe
+  app.post("/api/campaigns/:id/pay/stripe", async (req, res) => {
+    try {
+      const Stripe = (await import("stripe")).default;
+      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+      
+      const { id: campaignId } = req.params;
+      const { amount, advertiserId } = req.body;
+
+      if (!amount || !advertiserId) {
+        return res.status(400).json({ error: "Amount and advertiser ID required" });
+      }
+
+      const paymentIntent = await stripe.paymentIntents.create({
+        amount: Math.round(parseFloat(amount) * 100), // Convert to cents
+        currency: "usd",
+        metadata: { campaignId, advertiserId },
+      });
+
+      // Record payment
+      await storage.createAdPayment({
+        campaignId,
+        advertiserId,
+        amount: amount.toString(),
+        method: "stripe",
+        stripePaymentIntentId: paymentIntent.id,
+      });
+
+      res.json({ clientSecret: paymentIntent.client_secret });
+    } catch (error) {
+      console.error("Error creating Stripe payment:", error);
+      res.status(500).json({ error: "Failed to create payment" });
+    }
+  });
+
+  // Pay for campaign with QP
+  app.post("/api/campaigns/:id/pay/qp", async (req, res) => {
+    try {
+      const { id: campaignId } = req.params;
+      const { amount, advertiserId, userId } = req.body;
+
+      if (!amount || !advertiserId || !userId) {
+        return res.status(400).json({ error: "Amount, advertiser ID, and user ID required" });
+      }
+
+      // Check wallet balance
+      const wallet = await storage.getWallet(userId);
+      if (!wallet || parseFloat(wallet.balance) < parseFloat(amount)) {
+        return res.status(400).json({ error: "Insufficient QP balance" });
+      }
+
+      // Deduct from wallet and create payment record
+      await storage.updateWalletBalance(userId, -parseFloat(amount));
+      
+      await storage.createAdPayment({
+        campaignId,
+        advertiserId,
+        amount: amount.toString(),
+        method: "qp",
+      });
+
+      // Activate campaign
+      await storage.updateCampaignStatus(campaignId, "active");
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error processing QP payment:", error);
+      res.status(500).json({ error: "Failed to process payment" });
+    }
+  });
+
+  // Get user's ad preferences
+  app.get("/api/user-ad-preferences", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const prefs = await storage.getUserAdPreferences(userId);
+      res.json(prefs || { isAdFree: false });
+    } catch (error) {
+      console.error("Error fetching ad preferences:", error);
+      res.status(500).json({ error: "Failed to fetch preferences" });
+    }
+  });
+
+  // Update ad-free status (purchase ad-free)
+  app.post("/api/user-ad-preferences/go-ad-free", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { months = 1 } = req.body;
+      const adFreeUntil = new Date();
+      adFreeUntil.setMonth(adFreeUntil.getMonth() + months);
+
+      await storage.setUserAdFree(userId, adFreeUntil);
+      res.json({ success: true, adFreeUntil });
+    } catch (error) {
+      console.error("Error setting ad-free:", error);
+      res.status(500).json({ error: "Failed to go ad-free" });
+    }
+  });
+
   // Cleanup job for expired stories and messages - runs every 5 minutes
   setInterval(async () => {
     try {
