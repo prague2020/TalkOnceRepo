@@ -28,6 +28,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useWebSocket, WebSocketMessage } from "@/hooks/useWebSocket";
 import { encryptionService } from "@/lib/encryption";
+import { analyzeMessage, initializeInterestTracking } from "@/lib/interestClassifier";
 
 // Extend Window interface for WebRTC callback handlers
 declare global {
@@ -242,6 +243,7 @@ export default function Home() {
     };
 
     initializeUser();
+    initializeInterestTracking();
   }, []);
 
   const handleAuthSuccess = (authUser: any) => {
@@ -402,6 +404,10 @@ export default function Home() {
 
       queryClient.invalidateQueries({ queryKey: ["/api/messages", selectedConversationId] });
       queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+
+      if (content) {
+        analyzeMessage(content).catch(console.error);
+      }
     } catch (error) {
       console.error("Failed to send message:", error);
     }
