@@ -6,7 +6,7 @@ const config: CapacitorConfig = {
   webDir: 'dist/public',
   server: {
     // Native apps connect to the production server
-    url: 'https://talkonce.replit.app',
+    url: 'https://talkonce.io',
     androidScheme: 'https',
   },
   plugins: {
