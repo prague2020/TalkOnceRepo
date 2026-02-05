@@ -414,8 +414,10 @@ export default function LandingPage() {
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Enter your username"
                 required
+                minLength={3}
                 data-testid="input-username"
               />
+              {isSignUp && <p className="text-xs text-muted-foreground">At least 3 characters</p>}
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
@@ -426,8 +428,10 @@ export default function LandingPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
                 required
+                minLength={isSignUp ? 6 : 1}
                 data-testid="input-password"
               />
+              {isSignUp && <p className="text-xs text-muted-foreground">At least 6 characters</p>}
             </div>
             <Button type="submit" className="w-full" disabled={loginMutation.isPending || signupMutation.isPending} data-testid="button-submit-auth">
               {loginMutation.isPending || signupMutation.isPending ? "Please wait..." : isSignUp ? "Create Account" : "Sign In"}

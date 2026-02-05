@@ -88,7 +88,7 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
       
       toast({
         title: "Account created!",
-        description: "Welcome to AnonChat with end-to-end encryption",
+        description: "Welcome to TalkOnce with end-to-end encryption",
       });
       
       onAuthSuccess(user);
@@ -155,7 +155,7 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
     }}>
       <DialogContent className="sm:max-w-md" data-testid="modal-auth">
         <DialogHeader>
-          <DialogTitle>Welcome to AnonChat</DialogTitle>
+          <DialogTitle>Welcome to TalkOnce</DialogTitle>
           <DialogDescription>
             Create an account or continue anonymously
           </DialogDescription>
