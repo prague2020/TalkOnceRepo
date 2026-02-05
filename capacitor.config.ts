@@ -5,11 +5,8 @@ const config: CapacitorConfig = {
   appName: 'TalkOnce',
   webDir: 'dist/public',
   server: {
-    // For development, you can use the dev server URL
-    // url: 'http://localhost:5000',
-    // cleartext: true,
-    
-    // For production, the app will use the bundled web assets
+    // Native apps connect to the production server
+    url: 'https://talkonce.replit.app',
     androidScheme: 'https',
   },
   plugins: {
