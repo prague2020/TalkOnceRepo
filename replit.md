@@ -17,6 +17,22 @@ The backend uses Express.js for REST APIs and `ws` for WebSocket real-time commu
 ### Data Model
 Key entities include Users (with optional email, anonymity flag, VIP status, NFT avatar), Conversations, Messages (with ephemeral options), Stories, Story Views, Payments (QP transfers), Friend Requests, NFT Profile Pictures, User NFT Ownership, and QP Withdrawals. Relationships link messages to conversations and senders, and payments to sender/recipient. Schema validation is performed using Zod generated from Drizzle tables.
 
+### Privacy-Focused Advertising System
+TalkOnce implements a privacy-first advertising system where:
+- **On-Device Analysis**: Messages are analyzed locally using `client/src/lib/interestClassifier.ts` - message content NEVER leaves the device
+- **Topic Interest Counts**: Only anonymized topic IDs and interest counts are sent to the server (e.g., "User interested in Technology: 5 points")
+- **Interest Score Threshold**: Ads only shown when `interestCount / sessionCount >= 0.1` (10% threshold)
+- **12 Commercial Topics**: Technology, Finance, Gaming, Fashion, Health, Travel, Food, Education, Entertainment, Real Estate, Automotive, Beauty
+- **Advertiser Portal**: `/advertiser` route for campaign creation, Stripe/QP payments, analytics dashboard
+- **Ad-Free Option**: VIP users and ad-free subscribers never see ads
+
+**Key Advertising Files**:
+- `client/src/lib/interestClassifier.ts` - Local topic classification (keywords-based)
+- `client/src/components/AdBanner.tsx` - Ad display component
+- `client/src/pages/AdvertiserPortal.tsx` - Campaign management UI
+- `client/src/pages/AdvertisingInfo.tsx` - Privacy explanation page
+- Database tables: `ad_topics`, `user_interests`, `user_sessions`, `advertisers`, `ad_campaigns`, `ad_impressions`, `ad_payments`, `user_ad_preferences`
+
 ### Native Mobile Apps (Capacitor)
 AnonChat supports native iOS and Android apps by wrapping the React web app using Capacitor. The architecture uses a single codebase with platform-aware implementations:
 
