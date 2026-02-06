@@ -18,7 +18,7 @@ export function TrustBadgeInfo({ open, onClose }: TrustBadgeInfoProps) {
             Trust Badge System
           </DialogTitle>
           <DialogDescription>
-            Build credibility and transparency in the AnonChat community
+            Build credibility and transparency in the TalkOnce community
           </DialogDescription>
         </DialogHeader>
 

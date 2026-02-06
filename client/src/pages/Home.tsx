@@ -724,7 +724,7 @@ export default function Home() {
             </Sheet>
             
             <div className="text-muted-foreground space-y-2">
-              <p className="font-medium text-lg">Welcome to AnonChat</p>
+              <p className="font-medium text-lg">Welcome to TalkOnce</p>
               <p className="text-sm">Select a conversation to start messaging</p>
             </div>
           </div>
