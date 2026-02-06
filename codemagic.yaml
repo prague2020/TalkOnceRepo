@@ -76,6 +76,7 @@ workflows:
       vars:
         XCODE_WORKSPACE: "ios/App/App.xcworkspace"
         XCODE_SCHEME: "App"
+        APP_STORE_CONNECT_BUNDLE_ID: "com.talkonce.app"
       xcode: latest
       node: 20
       cocoapods: default
@@ -108,6 +109,14 @@ workflows:
           cd ios/App
           pod install
           
+      - name: Auto-increment build number
+        script: |
+          LATEST_BUILD=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_CONNECT_BUNDLE_ID" || echo "0")
+          NEW_BUILD=$((LATEST_BUILD + 1))
+          echo "Incrementing build number from $LATEST_BUILD to $NEW_BUILD"
+          cd ios/App
+          agvtool new-version -all $NEW_BUILD
+
       - name: Set up code signing
         script: |
           xcode-project use-profiles
