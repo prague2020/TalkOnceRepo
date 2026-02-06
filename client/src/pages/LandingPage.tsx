@@ -413,8 +413,6 @@ export default function LandingPage() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Enter your username"
-                required
-                minLength={3}
                 data-testid="input-username"
               />
               {isSignUp && <p className="text-xs text-muted-foreground">At least 3 characters</p>}
@@ -427,8 +425,6 @@ export default function LandingPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
-                required
-                minLength={isSignUp ? 6 : 1}
                 data-testid="input-password"
               />
               {isSignUp && <p className="text-xs text-muted-foreground">At least 6 characters</p>}

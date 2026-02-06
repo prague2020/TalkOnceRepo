@@ -7,12 +7,23 @@ import { sql, eq, and } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 
 const app = express();
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: false }));
+
+const allowedOrigins = [
+  "capacitor://localhost",
+  "https://talkonce.io",
+  "https://www.talkonce.io",
+  "http://localhost:5000",
+];
+const replitDomain = process.env.REPL_SLUG ? `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER?.toLowerCase()}.repl.co` : null;
+if (replitDomain) allowedOrigins.push(replitDomain);
+const replitDevDomain = process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : null;
+if (replitDevDomain) allowedOrigins.push(replitDevDomain);
 
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  if (origin) {
+  if (origin && allowedOrigins.some(allowed => origin === allowed || origin.endsWith('.replit.dev') || origin.endsWith('.repl.co'))) {
     res.header("Access-Control-Allow-Origin", origin);
     res.header("Access-Control-Allow-Credentials", "true");
     res.header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
