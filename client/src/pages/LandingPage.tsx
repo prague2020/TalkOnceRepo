@@ -29,10 +29,15 @@ export default function LandingPage() {
       }));
       window.location.href = "/app";
     },
-    onError: () => {
+    onError: (error: any) => {
+      const msg = error?.message || "";
+      const isNetwork = msg.toLowerCase().includes("network error");
+      const isCors = msg.toLowerCase().includes("cors");
       toast({
-        title: "Login failed",
-        description: "Invalid username or password",
+        title: isNetwork ? "Connection Error" : "Login failed",
+        description: isNetwork
+          ? (isCors ? "Cross-origin request blocked. The server may not accept requests from this app." : "Could not connect to the server. Check your internet connection.")
+          : "Invalid username or password",
         variant: "destructive",
       });
     },
@@ -52,9 +57,14 @@ export default function LandingPage() {
       window.location.href = "/app";
     },
     onError: (error: any) => {
+      const msg = error?.message || "";
+      const isNetwork = msg.toLowerCase().includes("network error");
+      const isCors = msg.toLowerCase().includes("cors");
       toast({
-        title: "Signup failed",
-        description: error.message || "Could not create account",
+        title: isNetwork ? "Connection Error" : "Signup failed",
+        description: isNetwork
+          ? (isCors ? "Cross-origin request blocked. The server may not accept requests from this app." : "Could not connect to the server. Check your internet connection.")
+          : (msg.replace(/^\d+:\s*/, '').replace(/[{}"\[\]]/g, '').trim() || "Could not create account"),
         variant: "destructive",
       });
     },

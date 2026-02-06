@@ -98,10 +98,14 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
       onOpenChange(false);
     } catch (error: any) {
       const msg = error.message || "Please try again";
+      const isNetworkError = msg.toLowerCase().includes("network error");
+      const isCorsError = msg.toLowerCase().includes("cors");
       const cleanMsg = msg.replace(/^\d+:\s*/, '').replace(/[{}"\[\]]/g, '').trim();
       toast({
-        title: "Sign up failed",
-        description: cleanMsg || "Please try again",
+        title: isNetworkError ? "Connection Error" : "Sign up failed",
+        description: isNetworkError
+          ? (isCorsError ? "Cross-origin request blocked. The server may not be configured to accept requests from this app." : "Could not connect to the server. Please check your internet connection and try again.")
+          : (cleanMsg || "Please try again"),
         variant: "destructive",
       });
     } finally {
@@ -143,10 +147,14 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
       onOpenChange(false);
     } catch (error: any) {
       const msg = error.message || "Invalid username or password";
+      const isNetworkError = msg.toLowerCase().includes("network error");
+      const isCorsError = msg.toLowerCase().includes("cors");
       const cleanMsg = msg.replace(/^\d+:\s*/, '').replace(/[{}"\[\]]/g, '').trim();
       toast({
-        title: "Login failed",
-        description: cleanMsg || "Invalid username or password",
+        title: isNetworkError ? "Connection Error" : "Login failed",
+        description: isNetworkError
+          ? (isCorsError ? "Cross-origin request blocked. The server may not be configured to accept requests from this app." : "Could not connect to the server. Please check your internet connection and try again.")
+          : (cleanMsg || "Invalid username or password"),
         variant: "destructive",
       });
     } finally {

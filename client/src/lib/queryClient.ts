@@ -15,15 +15,24 @@ export async function apiRequest<T = any>(
 ): Promise<T> {
   const userId = getCurrentUserId();
   
-  const res = await fetch(url, {
-    method,
-    headers: {
-      ...(data ? { "Content-Type": "application/json" } : {}),
-      ...(userId ? { "x-user-id": userId } : {}),
-    },
-    body: data ? JSON.stringify(data) : undefined,
-    credentials: "include",
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method,
+      headers: {
+        ...(data ? { "Content-Type": "application/json" } : {}),
+        ...(userId ? { "x-user-id": userId } : {}),
+      },
+      body: data ? JSON.stringify(data) : undefined,
+      credentials: "include",
+    });
+  } catch (networkError: any) {
+    const msg = networkError?.message || "";
+    if (msg.includes("Failed to fetch") || msg.includes("NetworkError") || msg.includes("Load failed") || msg.includes("Type error")) {
+      throw new Error("Network error: Could not reach the server. This may be a cross-origin (CORS) issue or a connectivity problem. Check your internet connection and try again.");
+    }
+    throw new Error(`Network error: ${msg}`);
+  }
 
   await throwIfResNotOk(res);
   return res.json();
