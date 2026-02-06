@@ -404,7 +404,7 @@ export default function LandingPage() {
           <DialogHeader>
             <DialogTitle>{isSignUp ? "Create Account" : "Sign In"}</DialogTitle>
           </DialogHeader>
-          <form onSubmit={isSignUp ? handleAuth : handleLogin} className="space-y-4">
+          <form onSubmit={isSignUp ? handleAuth : handleLogin} className="space-y-4" noValidate>
             <div className="space-y-2">
               <Label htmlFor="username">Username</Label>
               <Input

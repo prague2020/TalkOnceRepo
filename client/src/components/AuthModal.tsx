@@ -47,10 +47,9 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
   const { toast } = useToast();
   const [, setLocation] = useLocation();
 
-  // Handle close button - redirect to landing page
   const handleClose = () => {
     onOpenChange(false);
-    setLocation("/landing");
+    setLocation("/");
   };
 
   const signupForm = useForm<z.infer<typeof signupSchema>>({
@@ -74,29 +73,35 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
     try {
       const user = await apiRequest("POST", "/api/auth/signup", values);
       
-      // Generate encryption key pair
-      const keyPair = encryptionService.generateKeyPair();
-      encryptionService.storeKeyPair(keyPair);
-      
-      // Send public key to server
-      const publicKeyBase64 = encryptionService.getPublicKeyBase64();
-      await apiRequest("PATCH", `/api/users/${user.id}/public-key`, { 
-        publicKey: publicKeyBase64 
-      });
-      
       localStorage.setItem("authUser", JSON.stringify(user));
+      
+      try {
+        const keyPair = encryptionService.generateKeyPair();
+        encryptionService.storeKeyPair(keyPair);
+        
+        const publicKeyBase64 = encryptionService.getPublicKeyBase64();
+        if (publicKeyBase64) {
+          await apiRequest("PATCH", `/api/users/${user.id}/public-key`, { 
+            publicKey: publicKeyBase64 
+          });
+        }
+      } catch (encError) {
+        console.warn("Encryption key setup deferred:", encError);
+      }
       
       toast({
         title: "Account created!",
-        description: "Welcome to TalkOnce with end-to-end encryption",
+        description: "Welcome to TalkOnce",
       });
       
       onAuthSuccess(user);
       onOpenChange(false);
     } catch (error: any) {
+      const msg = error.message || "Please try again";
+      const cleanMsg = msg.replace(/^\d+:\s*/, '').replace(/[{}"\[\]]/g, '').trim();
       toast({
         title: "Sign up failed",
-        description: error.message || "Please try again",
+        description: cleanMsg || "Please try again",
         variant: "destructive",
       });
     } finally {
@@ -109,22 +114,25 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
     try {
       const user = await apiRequest("POST", "/api/auth/login", values);
       
-      // Try to load existing key pair, or generate new one if doesn't exist
-      let keyPair = encryptionService.loadKeyPair();
-      
-      if (!keyPair || !user.publicKey) {
-        // Generate new encryption key pair
-        keyPair = encryptionService.generateKeyPair();
-        encryptionService.storeKeyPair(keyPair);
-        
-        // Send public key to server
-        const publicKeyBase64 = encryptionService.getPublicKeyBase64();
-        await apiRequest("PATCH", `/api/users/${user.id}/public-key`, { 
-          publicKey: publicKeyBase64 
-        });
-      }
-      
       localStorage.setItem("authUser", JSON.stringify(user));
+      
+      try {
+        let keyPair = encryptionService.loadKeyPair();
+        
+        if (!keyPair || !user.publicKey) {
+          keyPair = encryptionService.generateKeyPair();
+          encryptionService.storeKeyPair(keyPair);
+          
+          const publicKeyBase64 = encryptionService.getPublicKeyBase64();
+          if (publicKeyBase64) {
+            await apiRequest("PATCH", `/api/users/${user.id}/public-key`, { 
+              publicKey: publicKeyBase64 
+            });
+          }
+        }
+      } catch (encError) {
+        console.warn("Encryption key setup deferred:", encError);
+      }
       
       toast({
         title: "Welcome back!",
@@ -134,9 +142,11 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
       onAuthSuccess(user);
       onOpenChange(false);
     } catch (error: any) {
+      const msg = error.message || "Invalid username or password";
+      const cleanMsg = msg.replace(/^\d+:\s*/, '').replace(/[{}"\[\]]/g, '').trim();
       toast({
         title: "Login failed",
-        description: error.message || "Invalid username or password",
+        description: cleanMsg || "Invalid username or password",
         variant: "destructive",
       });
     } finally {
@@ -146,7 +156,6 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
 
   return (
     <Dialog open={open} onOpenChange={(newOpen) => {
-      // If closing, redirect to landing page
       if (!newOpen) {
         handleClose();
         return;
@@ -169,7 +178,7 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
 
           <TabsContent value="login">
             <Form {...loginForm}>
-              <form onSubmit={loginForm.handleSubmit(handleLogin)} className="space-y-4">
+              <form onSubmit={loginForm.handleSubmit(handleLogin)} className="space-y-4" noValidate>
                 <FormField
                   control={loginForm.control}
                   name="username"
@@ -205,7 +214,7 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
 
           <TabsContent value="signup">
             <Form {...signupForm}>
-              <form onSubmit={signupForm.handleSubmit(handleSignup)} className="space-y-4">
+              <form onSubmit={signupForm.handleSubmit(handleSignup)} className="space-y-4" noValidate>
                 <FormField
                   control={signupForm.control}
                   name="username"
