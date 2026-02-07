@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
-import { insertUserSchema, insertConversationSchema, insertMessageSchema, insertPaymentSchema, insertFriendRequestSchema, insertStorySchema, insertErrorReportSchema, type FriendRequest, groupMembers, users } from "@shared/schema";
+import { insertUserSchema, insertConversationSchema, insertMessageSchema, insertPaymentSchema, insertFriendRequestSchema, insertStorySchema, insertErrorReportSchema, type FriendRequest, groupMembers, users, adTopics } from "@shared/schema";
 import { eq, and } from "drizzle-orm";
 import { wsService } from "./websocket";
 import bcrypt from "bcryptjs";
@@ -1833,7 +1833,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      logs.push(`\n📊 Summary: Created ${createdCount} users, ${relationshipCount} friendships, ${pendingCount} pending requests, and ${nftCount} NFTs`);
+      // Create advertising topics
+      const adTopicData = [
+        { name: "Technology", description: "Tech products, gadgets, software", keywords: ["computer", "laptop", "phone", "software", "app", "tech", "gadget", "device", "AI", "coding", "programming"] },
+        { name: "Finance", description: "Banking, investing, cryptocurrency", keywords: ["money", "invest", "stock", "crypto", "bitcoin", "bank", "loan", "credit", "trading", "finance", "wallet"] },
+        { name: "Gaming", description: "Video games, esports, gaming gear", keywords: ["game", "gaming", "xbox", "playstation", "nintendo", "steam", "esports", "twitch", "streaming"] },
+        { name: "Fashion", description: "Clothing, accessories, style", keywords: ["fashion", "clothes", "shoes", "style", "outfit", "dress", "wear", "brand", "shopping"] },
+        { name: "Health", description: "Fitness, wellness, healthcare", keywords: ["health", "fitness", "gym", "workout", "diet", "nutrition", "wellness", "medical", "doctor"] },
+        { name: "Travel", description: "Vacations, flights, hotels", keywords: ["travel", "trip", "vacation", "flight", "hotel", "booking", "destination", "tourist", "airline"] },
+        { name: "Food", description: "Restaurants, cooking, delivery", keywords: ["food", "restaurant", "cooking", "recipe", "delivery", "order", "eat", "hungry", "meal"] },
+        { name: "Education", description: "Courses, learning, skills", keywords: ["learn", "course", "class", "study", "education", "school", "university", "degree", "skill"] },
+        { name: "Entertainment", description: "Movies, music, streaming", keywords: ["movie", "music", "netflix", "spotify", "concert", "show", "entertainment", "stream", "watch"] },
+        { name: "Real Estate", description: "Homes, apartments, property", keywords: ["house", "apartment", "rent", "buy", "property", "real estate", "home", "mortgage", "living"] },
+        { name: "Automotive", description: "Cars, motorcycles, vehicles", keywords: ["car", "vehicle", "drive", "motorcycle", "auto", "tesla", "electric", "dealer"] },
+        { name: "Beauty", description: "Skincare, makeup, cosmetics", keywords: ["beauty", "skincare", "makeup", "cosmetic", "hair", "salon", "spa", "treatment"] },
+      ];
+
+      let topicCount = 0;
+      for (const topicData of adTopicData) {
+        try {
+          const existingTopics = await storage.getActiveAdTopics();
+          const exists = existingTopics.some(t => t.name === topicData.name);
+          if (!exists) {
+            await db.insert(adTopics).values(topicData);
+            logs.push(`✅ Created ad topic: ${topicData.name}`);
+            topicCount++;
+          } else {
+            logs.push(`✓ Ad topic already exists: ${topicData.name}`);
+          }
+        } catch (error) {
+          logs.push(`❌ Error creating ad topic ${topicData.name}: ${error}`);
+        }
+      }
+
+      logs.push(`\n📊 Summary: Created ${createdCount} users, ${relationshipCount} friendships, ${pendingCount} pending requests, ${nftCount} NFTs, and ${topicCount} ad topics`);
       
       res.json({ success: true, logs });
     } catch (error) {
