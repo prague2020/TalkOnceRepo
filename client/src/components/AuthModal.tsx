@@ -28,6 +28,10 @@ import { encryptionService } from "@/lib/encryption";
 const signupSchema = z.object({
   username: z.string().min(3, "Username must be at least 3 characters"),
   password: z.string().min(6, "Password must be at least 6 characters"),
+  confirmPassword: z.string().min(1, "Please confirm your password"),
+}).refine((data) => data.password === data.confirmPassword, {
+  message: "Passwords do not match",
+  path: ["confirmPassword"],
 });
 
 const loginSchema = z.object({
@@ -57,6 +61,7 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
     defaultValues: {
       username: "",
       password: "",
+      confirmPassword: "",
     },
   });
 
@@ -71,7 +76,8 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
   const handleSignup = async (values: z.infer<typeof signupSchema>) => {
     setIsLoading(true);
     try {
-      const user = await apiRequest("POST", "/api/auth/signup", values);
+      const { confirmPassword, ...signupData } = values;
+      const user = await apiRequest("POST", "/api/auth/signup", signupData);
       
       localStorage.setItem("authUser", JSON.stringify(user));
       
@@ -244,6 +250,19 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
                       <FormLabel>Password</FormLabel>
                       <FormControl>
                         <Input type="password" placeholder="••••••••" {...field} data-testid="input-signup-password" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={signupForm.control}
+                  name="confirmPassword"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Confirm Password</FormLabel>
+                      <FormControl>
+                        <Input type="password" placeholder="••••••••" {...field} data-testid="input-signup-confirm-password" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
