@@ -1598,12 +1598,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const authenticatedUsers = testUsers.filter(u => !u.isAnonymous);
       const friendRequests = await storage.getAllFriendRequests();
       
+      const testEmails = ["alice@test.com", "bob@test.com", "charlie@test.com", "diana@test.com", "evan@test.com"];
+      
       res.json({
         totalUsers: testUsers.length,
         authenticatedUsers: authenticatedUsers.map(u => ({
           displayName: u.displayName,
           email: u.email,
           isAnonymous: u.isAnonymous,
+          isTestUser: u.email ? testEmails.includes(u.email) : false,
+          password: u.email && testEmails.includes(u.email) ? "password123" : null,
         })),
         friendRequests: friendRequests.map((fr: FriendRequest) => ({
           id: fr.id,

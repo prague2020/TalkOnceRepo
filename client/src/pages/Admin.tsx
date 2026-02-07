@@ -10,6 +10,8 @@ interface DbStatus {
     displayName: string;
     email: string | null;
     isAnonymous: boolean;
+    isTestUser: boolean;
+    password: string | null;
   }>;
   friendRequests: Array<{
     id: string;
@@ -235,8 +237,14 @@ export default function Admin() {
                       ) : (
                         <ul className="text-sm space-y-1" data-testid="list-users">
                           {dbStatus.authenticatedUsers.map((user, idx) => (
-                            <li key={idx} className="font-mono">
-                              {user.displayName} ({user.email})
+                            <li key={idx} className="font-mono flex items-center gap-2 flex-wrap">
+                              <span>{user.displayName}</span>
+                              <span className="text-muted-foreground">({user.email || "anonymous"})</span>
+                              {user.password && (
+                                <span className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded">
+                                  pw: {user.password}
+                                </span>
+                              )}
                             </li>
                           ))}
                         </ul>
