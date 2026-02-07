@@ -405,7 +405,7 @@ export function LivestreamModal({
           )}
 
           {isBroadcaster && (
-            <div className="absolute top-4 right-4 bg-red-500 text-white px-3 py-1 rounded-full text-sm font-semibold flex items-center gap-2">
+            <div className="absolute top-4 right-14 bg-red-500 text-white px-3 py-1 rounded-full text-sm font-semibold flex items-center gap-2">
               <div className="w-2 h-2 bg-white rounded-full animate-pulse" />
               LIVE
             </div>
