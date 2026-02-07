@@ -171,7 +171,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getUserByDisplayName(displayName: string): Promise<User | undefined> {
-    const result = await db.select().from(users).where(eq(users.displayName, displayName)).limit(1);
+    const result = await db.select().from(users).where(drizzleSql`LOWER(${users.displayName}) = LOWER(${displayName})`).limit(1);
     return result[0];
   }
 
