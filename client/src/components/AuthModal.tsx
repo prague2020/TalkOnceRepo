@@ -260,7 +260,7 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
                   name="confirmPassword"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Confirm Password</FormLabel>
+                      <FormLabel>Confirm</FormLabel>
                       <FormControl>
                         <Input type="password" placeholder="••••••••" {...field} data-testid="input-signup-confirm-password" />
                       </FormControl>
