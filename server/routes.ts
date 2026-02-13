@@ -722,10 +722,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Already friends with this user" });
       }
 
+      const existingRequest = await storage.getFriendRequest(currentUserId, receiver.id);
+      if (existingRequest && existingRequest.status === "pending") {
+        return res.status(400).json({ error: "Friend request already sent" });
+      }
+
       const friendRequest = await storage.createFriendRequest({
         senderId: currentUserId,
         receiverId: receiver.id,
       });
+
+      const sender = await storage.getUser(currentUserId);
+      if (sender) {
+        wsService.notifyFriendRequest(receiver.id, currentUserId, sender.displayName, friendRequest.id);
+      }
 
       res.json(friendRequest);
     } catch (error) {
@@ -776,6 +786,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const updatedRequest = await storage.updateFriendRequestStatus(req.params.id, status);
+
+      if (status === "accepted") {
+        await storage.resolveAllPendingBetweenUsers(updatedRequest.senderId, updatedRequest.receiverId, "accepted");
+        const accepter = await storage.getUser(currentUserId);
+        if (accepter) {
+          wsService.notifyFriendRequestAccepted(
+            updatedRequest.senderId,
+            currentUserId,
+            accepter.displayName,
+            updatedRequest.id
+          );
+        }
+      } else if (status === "declined") {
+        wsService.notifyFriendRequestDeclined(
+          updatedRequest.senderId,
+          currentUserId,
+          updatedRequest.id
+        );
+      }
+
       res.json(updatedRequest);
     } catch (error) {
       console.error("Error updating friend request:", error);

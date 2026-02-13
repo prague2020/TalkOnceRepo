@@ -90,6 +90,23 @@ export function FriendsPanel({ currentUserId, onSelectFriend }: FriendsPanelProp
     req => req.receiverId === currentUserId && req.status === "pending"
   );
 
+  const pendingSent = friendRequests.filter(
+    req => req.senderId === currentUserId && req.status === "pending"
+  );
+
+  const cancelRequestMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return await apiRequest("PATCH", `/api/friend-requests/${id}`, { status: "declined" });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/friend-requests"] });
+      toast({
+        title: "Request cancelled",
+        description: "Friend request has been cancelled",
+      });
+    },
+  });
+
   const handleSubmit = (values: z.infer<typeof addFriendSchema>) => {
     sendRequestMutation.mutate(values.username);
   };
@@ -174,6 +191,40 @@ export function FriendsPanel({ currentUserId, onSelectFriend }: FriendsPanelProp
               </div>
             )}
 
+            {pendingSent.length > 0 && (
+              <div className="mb-4">
+                <h3 className="px-3 py-2 text-xs font-semibold text-muted-foreground uppercase">
+                  Sent Requests
+                </h3>
+                {pendingSent.map((request) => (
+                  <div
+                    key={request.id}
+                    className="flex items-center gap-3 p-3 mb-2 rounded-lg bg-secondary/50"
+                    data-testid={`request-sent-${request.id}`}
+                  >
+                    <UserAvatar
+                      displayName={request.receiver.displayName}
+                      avatarColor={request.receiver.avatarColor}
+                      size="md"
+                      isOnline={request.receiver.isOnline ?? false}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium truncate">{request.receiver.displayName}</p>
+                      <p className="text-xs text-muted-foreground">Pending</p>
+                    </div>
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      onClick={() => cancelRequestMutation.mutate(request.id)}
+                      data-testid={`button-cancel-${request.id}`}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {friends.length > 0 && (
               <div>
                 <h3 className="px-3 py-2 text-xs font-semibold text-muted-foreground uppercase">
@@ -203,7 +254,7 @@ export function FriendsPanel({ currentUserId, onSelectFriend }: FriendsPanelProp
               </div>
             )}
 
-            {friends.length === 0 && pendingReceived.length === 0 && (
+            {friends.length === 0 && pendingReceived.length === 0 && pendingSent.length === 0 && (
               <div className="p-8 text-center text-muted-foreground">
                 <p className="mb-2">No friends yet</p>
                 <p className="text-sm">Add friends by username above</p>

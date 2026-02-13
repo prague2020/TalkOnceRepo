@@ -188,6 +188,21 @@ export default function Home() {
     ) {
       // Forward livestream signaling messages to the modal
       setLivestreamWsMessage(message);
+    } else if (message.type === "friend_request_received") {
+      queryClient.invalidateQueries({ queryKey: ["/api/friend-requests"] });
+      toast({
+        title: "New Friend Request",
+        description: `${message.senderName} sent you a friend request`,
+      });
+    } else if (message.type === "friend_request_accepted") {
+      queryClient.invalidateQueries({ queryKey: ["/api/friend-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/friends"] });
+      toast({
+        title: "Friend Request Accepted",
+        description: `${message.accepterName} accepted your friend request`,
+      });
+    } else if (message.type === "friend_request_declined") {
+      queryClient.invalidateQueries({ queryKey: ["/api/friend-requests"] });
     }
   }, [toast, selectedConversationId]);
 

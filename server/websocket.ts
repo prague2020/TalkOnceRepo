@@ -186,6 +186,32 @@ class WebSocketService {
     });
   }
 
+  notifyFriendRequest(receiverId: string, senderId: string, senderName: string, requestId: string) {
+    this.sendToUser(receiverId, {
+      type: "friend_request_received",
+      senderId,
+      senderName,
+      requestId,
+    });
+  }
+
+  notifyFriendRequestAccepted(senderId: string, receiverId: string, accepterName: string, requestId: string) {
+    this.sendToUser(senderId, {
+      type: "friend_request_accepted",
+      accepterId: receiverId,
+      accepterName,
+      requestId,
+    });
+  }
+
+  notifyFriendRequestDeclined(senderId: string, receiverId: string, requestId: string) {
+    this.sendToUser(senderId, {
+      type: "friend_request_declined",
+      declinerId: receiverId,
+      requestId,
+    });
+  }
+
   broadcastToGroup(groupId: string, message: any, excludeUserId?: string) {
     this.clients.forEach((client, userId) => {
       if (userId !== excludeUserId && client.ws.readyState === WebSocket.OPEN) {

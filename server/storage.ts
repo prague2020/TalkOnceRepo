@@ -35,6 +35,7 @@ export interface IStorage {
   getAllFriendRequests(): Promise<FriendRequest[]>;
   getFriendRequest(senderId: string, receiverId: string): Promise<FriendRequest | undefined>;
   updateFriendRequestStatus(id: string, status: string): Promise<FriendRequest>;
+  resolveAllPendingBetweenUsers(userId1: string, userId2: string, status: string): Promise<void>;
   getFriendsList(userId: string): Promise<User[]>;
   areFriends(userId1: string, userId2: string): Promise<boolean>;
 
@@ -423,6 +424,21 @@ export class DatabaseStorage implements IStorage {
       .where(eq(friendRequests.id, id))
       .returning();
     return result[0];
+  }
+
+  async resolveAllPendingBetweenUsers(userId1: string, userId2: string, status: string): Promise<void> {
+    await db
+      .update(friendRequests)
+      .set({ status })
+      .where(
+        and(
+          eq(friendRequests.status, "pending"),
+          or(
+            and(eq(friendRequests.senderId, userId1), eq(friendRequests.receiverId, userId2)),
+            and(eq(friendRequests.senderId, userId2), eq(friendRequests.receiverId, userId1))
+          )
+        )
+      );
   }
 
   async getFriendsList(userId: string): Promise<User[]> {
