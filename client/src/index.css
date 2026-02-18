@@ -340,11 +340,9 @@
   }
 }
 
-@supports (padding-top: env(safe-area-inset-top)) {
-  .safe-area-top {
-    padding-top: env(safe-area-inset-top);
-  }
-  .safe-area-bottom {
-    padding-bottom: env(safe-area-inset-bottom);
-  }
+.native-app .safe-area-top {
+  padding-top: env(safe-area-inset-top);
+}
+.native-app .safe-area-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
 }
