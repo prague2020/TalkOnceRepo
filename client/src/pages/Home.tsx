@@ -9,7 +9,6 @@ import { CallModal } from "@/components/CallModal";
 import { LivestreamModal } from "@/components/LivestreamModal";
 import { WalletPanel } from "@/components/WalletPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { ReportBugButton } from "@/components/ReportBugButton";
 import { CreateGroupDialog } from "@/components/CreateGroupDialog";
 import { NftMarketplace } from "@/components/NftMarketplace";
 import { PaymentModal } from "@/components/PaymentModal";
@@ -482,9 +481,9 @@ export default function Home() {
   }
 
   const sidebar = (
-    <div className="h-full flex flex-col bg-secondary border-r">
-      <div className="p-4 border-b flex items-center justify-between">
-        <div className="flex items-center gap-3 flex-1 min-w-0">
+    <div className="h-full flex flex-col bg-secondary border-r safe-area-top">
+      <div className="p-3 border-b flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 flex-1 min-w-0">
           <button
             onClick={() => setIsNftMarketplaceOpen(true)}
             className="hover-elevate active-elevate-2 rounded-full transition-all cursor-pointer"
@@ -507,7 +506,7 @@ export default function Home() {
             </div>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-1">
           <Button
             variant="ghost"
             size="icon"
@@ -579,7 +578,7 @@ export default function Home() {
   );
 
   return (
-    <div className="h-screen flex overflow-hidden">
+    <div className="h-screen flex overflow-hidden safe-area-top">
       <div className="hidden md:block w-80">
         {sidebar}
       </div>
@@ -838,10 +837,6 @@ export default function Home() {
           wsMessage={livestreamWsMessage}
         />
       )}
-
-      <div className="fixed bottom-4 left-4 z-50">
-        <ReportBugButton />
-      </div>
 
       <NetworkSettings
         open={isNetworkSettingsOpen}
