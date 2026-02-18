@@ -534,7 +534,7 @@ export class DatabaseStorage implements IStorage {
   async sendMoney(fromUserId: string, toUserId: string, amount: string): Promise<QpTransaction> {
     const fromWallet = await this.getOrCreateWallet(fromUserId);
     const toWallet = await this.getOrCreateWallet(toUserId);
-    
+
     if (parseFloat(fromWallet.balance) < parseFloat(amount)) {
       throw new Error('Insufficient balance');
     }
@@ -544,25 +544,35 @@ export class DatabaseStorage implements IStorage {
     const nonce = Math.floor(Math.random() * 1000000);
     const blockHash = this.generateBlockHash(`SEND:${fromUserId}:${toUserId}:${amount}`, previousHash, nonce);
 
-    await db.update(wallets)
-      .set({ balance: (parseFloat(fromWallet.balance) - parseFloat(amount)).toFixed(2) })
-      .where(eq(wallets.userId, fromUserId));
+    const result = await db.transaction(async (trx) => {
+      const [senderWallet] = await trx.select().from(wallets).where(eq(wallets.userId, fromUserId)).limit(1);
+      if (parseFloat(senderWallet.balance) < parseFloat(amount)) {
+        throw new Error('Insufficient balance');
+      }
 
-    await db.update(wallets)
-      .set({ balance: (parseFloat(toWallet.balance) + parseFloat(amount)).toFixed(2) })
-      .where(eq(wallets.userId, toUserId));
+      await trx.update(wallets)
+        .set({ balance: (parseFloat(senderWallet.balance) - parseFloat(amount)).toFixed(2) })
+        .where(eq(wallets.userId, fromUserId));
 
-    const tx = await db.insert(qpTransactions).values({
-      fromUserId,
-      toUserId,
-      amount,
-      type: 'send',
-      blockHash,
-      previousHash,
-      nonce,
-    }).returning();
+      const [receiverWallet] = await trx.select().from(wallets).where(eq(wallets.userId, toUserId)).limit(1);
+      await trx.update(wallets)
+        .set({ balance: (parseFloat(receiverWallet.balance) + parseFloat(amount)).toFixed(2) })
+        .where(eq(wallets.userId, toUserId));
 
-    return tx[0];
+      const tx = await trx.insert(qpTransactions).values({
+        fromUserId,
+        toUserId,
+        amount,
+        type: 'send',
+        blockHash,
+        previousHash,
+        nonce,
+      }).returning();
+
+      return tx[0];
+    });
+
+    return result;
   }
 
   async getTransactionHistory(userId: string, limit: number = 10): Promise<QpTransactionWithUsers[]> {

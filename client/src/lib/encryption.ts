@@ -177,6 +177,55 @@ export class EncryptionService {
     this.publicKey = null;
     this.clearSharedSecrets();
   }
+
+  generateGroupKey(): string {
+    const keyBytes = new Uint8Array(32);
+    crypto.getRandomValues(keyBytes);
+    return this.uint8ArrayToBase64(keyBytes);
+  }
+
+  storeGroupKey(groupId: string, keyBase64: string) {
+    const keys = this.loadAllGroupKeys();
+    keys[groupId] = keyBase64;
+    localStorage.setItem('group_encryption_keys', JSON.stringify(keys));
+  }
+
+  getGroupKey(groupId: string): string | null {
+    const keys = this.loadAllGroupKeys();
+    return keys[groupId] || null;
+  }
+
+  private loadAllGroupKeys(): Record<string, string> {
+    try {
+      const stored = localStorage.getItem('group_encryption_keys');
+      return stored ? JSON.parse(stored) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  encryptForGroup(message: string, groupKeyBase64: string): string {
+    const encrypted = CryptoJS.AES.encrypt(message, groupKeyBase64).toString();
+    return `grp:${encrypted}`;
+  }
+
+  decryptFromGroup(encryptedData: string, groupKeyBase64: string): string {
+    try {
+      const ciphertext = encryptedData.startsWith('grp:') ? encryptedData.slice(4) : encryptedData;
+      const decrypted = CryptoJS.AES.decrypt(ciphertext, groupKeyBase64);
+      const plaintext = decrypted.toString(CryptoJS.enc.Utf8);
+      if (!plaintext) {
+        throw new Error('Decryption failed');
+      }
+      return plaintext;
+    } catch {
+      return '[Encrypted group message - unable to decrypt]';
+    }
+  }
+
+  clearGroupKeys() {
+    localStorage.removeItem('group_encryption_keys');
+  }
 }
 
 export const encryptionService = new EncryptionService();

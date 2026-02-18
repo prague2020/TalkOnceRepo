@@ -1,12 +1,41 @@
-import type { Express } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
-import { insertUserSchema, insertConversationSchema, insertMessageSchema, insertPaymentSchema, insertFriendRequestSchema, insertStorySchema, insertErrorReportSchema, type FriendRequest, groupMembers, users, adTopics } from "@shared/schema";
-import { eq, and } from "drizzle-orm";
+import { insertUserSchema, insertConversationSchema, insertMessageSchema, insertPaymentSchema, insertFriendRequestSchema, insertStorySchema, insertErrorReportSchema, type FriendRequest, groupMembers, groupKeys, users, adTopics } from "@shared/schema";
+import { eq, and, lt } from "drizzle-orm";
 import { wsService } from "./websocket";
 import bcrypt from "bcryptjs";
+
+const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
+
+function rateLimit(maxRequests: number, windowMs: number) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const ip = req.ip || req.socket.remoteAddress || "unknown";
+    const now = Date.now();
+    const entry = rateLimitMap.get(ip);
+
+    if (!entry || now > entry.resetAt) {
+      rateLimitMap.set(ip, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+
+    if (entry.count >= maxRequests) {
+      return res.status(429).json({ error: "Too many requests. Please try again later." });
+    }
+
+    entry.count++;
+    return next();
+  };
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, entry] of rateLimitMap) {
+    if (now > entry.resetAt) rateLimitMap.delete(ip);
+  }
+}, 60 * 1000);
 
 export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/health", (_req, res) => {
@@ -30,18 +59,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return user ? user.id : null;
   }
 
-  // Cleanup old anonymous users every hour
   setInterval(async () => {
     try {
       const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      const allUsers = await storage.getAllUsers();
-      
-      for (const user of allUsers) {
-        if (user.isAnonymous && user.displayName.startsWith('user_') && user.lastSeen && new Date(user.lastSeen) < oneDayAgo) {
+      const staleUsers = await db.select()
+        .from(users)
+        .where(and(
+          eq(users.isAnonymous, true),
+          lt(users.lastSeen, oneDayAgo)
+        ));
+
+      for (const user of staleUsers) {
+        if (user.displayName.startsWith('user_')) {
           console.log(`Cleaning up inactive anonymous user: ${user.displayName}`);
           await storage.deleteUser(user.id);
-          
-          // Also clean up from in-memory maps
           const localId = userIdToLocalId.get(user.id);
           if (localId) {
             localIdToUserId.delete(localId);
@@ -52,11 +83,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Error cleaning up anonymous users:', error);
     }
-  }, 60 * 60 * 1000); // Run every hour
+  }, 60 * 60 * 1000);
 
-  // Get TURN server credentials from Metered.ca
   app.get("/api/turn-credentials", async (req, res) => {
     try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Authentication required for TURN credentials" });
+      }
+
       const apiKey = process.env.METERED_TURN_API_KEY;
       if (!apiKey) {
         console.error("METERED_TURN_API_KEY not configured");
@@ -143,12 +179,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/auth/signup", async (req, res) => {
+  app.post("/api/auth/signup", rateLimit(5, 60 * 1000), async (req, res) => {
     try {
       const { username, password } = req.body;
 
       if (!username || !password) {
         return res.status(400).json({ error: "Username and password are required" });
+      }
+
+      if (password.length < 8) {
+        return res.status(400).json({ error: "Password must be at least 8 characters long" });
+      }
+
+      if (username.length < 3 || username.length > 30) {
+        return res.status(400).json({ error: "Username must be between 3 and 30 characters" });
       }
 
       const existingUser = await storage.getUserByDisplayName(username);
@@ -175,7 +219,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/auth/login", async (req, res) => {
+  app.post("/api/auth/login", rateLimit(10, 60 * 1000), async (req, res) => {
     try {
       const { username, password } = req.body;
 
@@ -271,6 +315,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Public key is required" });
       }
 
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId || currentUserId !== userId) {
+        return res.status(403).json({ error: "You can only update your own public key" });
+      }
+
       const user = await storage.getUser(userId);
       if (!user) {
         return res.status(404).json({ error: "User not found" });
@@ -353,8 +403,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
         senderId: currentUserId,
       });
 
-      // Check channel mode restrictions for group messages
       const conversation = await storage.getConversation(messageData.conversationId);
+
+      if (conversation && !conversation.isGroup) {
+        const otherUserId = conversation.user1Id === currentUserId
+          ? conversation.user2Id
+          : conversation.user1Id;
+        if (otherUserId) {
+          const blocked = await storage.isUserBlocked(otherUserId, currentUserId);
+          const blockedByMe = await storage.isUserBlocked(currentUserId, otherUserId);
+          if (blocked || blockedByMe) {
+            return res.status(403).json({ error: "Cannot send messages to this user" });
+          }
+        }
+      }
+
       if (conversation && conversation.isGroup && conversation.groupId) {
         const group = await storage.getGroup(conversation.groupId);
         if (group && group.isChannelMode) {
@@ -387,16 +450,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const message = await storage.createMessage(messageData);
 
       if (conversation && !conversation.isGroup) {
-        // For 1-on-1 conversations
         const recipientId = conversation.user1Id === currentUserId
           ? conversation.user2Id
           : conversation.user1Id;
 
         if (recipientId) {
-          const recipientLocalId = userIdToLocalId.get(recipientId);
-          if (recipientLocalId) {
-            wsService.notifyNewMessage(conversation.id, currentUserId, recipientId, message);
-          }
+          wsService.notifyNewMessage(conversation.id, currentUserId, recipientId, message);
         }
       } else if (conversation && conversation.isGroup && conversation.groupId) {
         // For group conversations
@@ -715,6 +774,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       if (receiver.id === currentUserId) {
         return res.status(400).json({ error: "Cannot send friend request to yourself" });
+      }
+
+      const isBlockedByReceiver = await storage.isUserBlocked(receiver.id, currentUserId);
+      const isBlockedBySender = await storage.isUserBlocked(currentUserId, receiver.id);
+      if (isBlockedByReceiver || isBlockedBySender) {
+        return res.status(403).json({ error: "Cannot send friend request to this user" });
       }
 
       const alreadyFriends = await storage.areFriends(currentUserId, receiver.id);
@@ -1621,8 +1686,73 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Admin: Get database status
-  app.get("/api/admin/db-status", async (_req, res) => {
+  app.post("/api/groups/:groupId/keys", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { groupId } = req.params;
+      const { memberKeys } = req.body;
+      if (!Array.isArray(memberKeys)) {
+        return res.status(400).json({ error: "memberKeys array required" });
+      }
+      const isMember = await storage.isGroupMember(groupId, currentUserId);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a group member" });
+      }
+      for (const mk of memberKeys) {
+        await db.insert(groupKeys)
+          .values({ groupId, userId: mk.userId, encryptedKey: mk.encryptedKey })
+          .onConflictDoNothing();
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error storing group keys:", error);
+      res.status(500).json({ error: "Failed to store group keys" });
+    }
+  });
+
+  app.get("/api/groups/:groupId/keys", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const { groupId } = req.params;
+      const isMember = await storage.isGroupMember(groupId, currentUserId);
+      if (!isMember) {
+        return res.status(403).json({ error: "Not a group member" });
+      }
+      const [myKey] = await db.select()
+        .from(groupKeys)
+        .where(and(
+          eq(groupKeys.groupId, groupId),
+          eq(groupKeys.userId, currentUserId)
+        ))
+        .limit(1);
+      if (!myKey) {
+        return res.json({ encryptedKey: null });
+      }
+      res.json({ encryptedKey: myKey.encryptedKey });
+    } catch (error) {
+      console.error("Error fetching group key:", error);
+      res.status(500).json({ error: "Failed to fetch group key" });
+    }
+  });
+
+  function requireAdmin(req: Request, res: Response, next: NextFunction) {
+    const adminKey = req.headers["x-admin-key"] as string;
+    const sessionSecret = process.env.SESSION_SECRET;
+    if (!adminKey || !sessionSecret || adminKey !== sessionSecret) {
+      return res.status(403).json({ error: "Admin access denied" });
+    }
+    return next();
+  }
+
+  app.get("/api/admin/db-status", requireAdmin, async (_req, res) => {
     try {
       const testUsers = await storage.getAllUsers();
       const authenticatedUsers = testUsers.filter(u => !u.isAnonymous);
@@ -1653,7 +1783,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Admin: Manual seed database
-  app.post("/api/admin/seed", async (_req, res) => {
+  app.post("/api/admin/seed", requireAdmin, async (_req, res) => {
     try {
       const logs: string[] = [];
       
@@ -1910,7 +2040,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Admin: Reset database (delete all test users)
-  app.post("/api/admin/reset", async (_req, res) => {
+  app.post("/api/admin/reset", requireAdmin, async (_req, res) => {
     try {
       const logs: string[] = [];
       

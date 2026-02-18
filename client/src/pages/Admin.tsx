@@ -27,7 +27,66 @@ export default function Admin() {
   const [isLoadingStatus, setIsLoadingStatus] = useState(false);
   const [seedLogs, setSeedLogs] = useState<string[]>([]);
   const [dbStatus, setDbStatus] = useState<DbStatus | null>(null);
+  const [adminKey, setAdminKey] = useState("");
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const { toast } = useToast();
+
+  const adminHeaders = () => ({
+    "x-admin-key": adminKey,
+    "Content-Type": "application/json",
+  });
+
+  const handleAdminLogin = async () => {
+    try {
+      const response = await fetch("/api/admin/db-status", {
+        headers: { "x-admin-key": adminKey },
+      });
+      if (response.ok) {
+        setIsAuthenticated(true);
+        const data = await response.json();
+        setDbStatus(data);
+      } else {
+        toast({
+          variant: "destructive",
+          title: "Access denied",
+          description: "Invalid admin key",
+        });
+      }
+    } catch {
+      toast({
+        variant: "destructive",
+        title: "Connection error",
+        description: "Could not connect to server",
+      });
+    }
+  };
+
+  if (!isAuthenticated) {
+    return (
+      <div className="flex items-center justify-center min-h-screen p-4">
+        <Card className="w-full max-w-md">
+          <CardHeader>
+            <CardTitle>Admin Access</CardTitle>
+            <CardDescription>Enter admin key to continue</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <input
+              type="password"
+              value={adminKey}
+              onChange={(e) => setAdminKey(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleAdminLogin()}
+              placeholder="Admin key"
+              className="w-full px-3 py-2 border rounded-md bg-background text-foreground"
+              data-testid="input-admin-key"
+            />
+            <Button onClick={handleAdminLogin} className="w-full" data-testid="button-admin-login">
+              Authenticate
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   const handleReset = async () => {
     setIsResetting(true);
@@ -35,6 +94,7 @@ export default function Admin() {
     try {
       const response = await fetch("/api/admin/reset", {
         method: "POST",
+        headers: adminHeaders(),
       });
       
       if (!response.ok) {
@@ -71,6 +131,7 @@ export default function Admin() {
     try {
       const response = await fetch("/api/admin/seed", {
         method: "POST",
+        headers: adminHeaders(),
       });
       
       if (!response.ok) {
@@ -105,7 +166,9 @@ export default function Admin() {
   const loadDbStatus = async () => {
     setIsLoadingStatus(true);
     try {
-      const response = await fetch("/api/admin/db-status");
+      const response = await fetch("/api/admin/db-status", {
+        headers: adminHeaders(),
+      });
       
       if (!response.ok) {
         throw new Error(`Failed to load status: ${response.statusText}`);

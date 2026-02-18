@@ -34,27 +34,23 @@ export function PaymentModal({ open, onOpenChange, recipientUser }: PaymentModal
     setIsProcessing(true);
 
     try {
-      // TODO: Implement actual QP transfer logic
-      // await apiRequest("POST", "/api/wallet/send", {
-      //   toUserId: recipientUser.id,
-      //   amount: qpAmount,
-      // });
-
-      // Mock success for now
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      const result = await apiRequest("POST", "/api/wallet/send", {
+        toUserId: recipientUser.id,
+        amount: qpAmount,
+      });
 
       toast({
-        title: "QP Transfer (Mock)",
-        description: `Mock: Would send ${qpAmount} QP to ${recipientUser.displayName}. Logic will be implemented later.`,
+        title: "QP Sent",
+        description: `Successfully sent ${qpAmount} QP to ${recipientUser.displayName}. New balance: ${result.wallet?.balance ?? "updated"} QP`,
       });
 
       onOpenChange(false);
       setQpAmount("");
-    } catch (error) {
+    } catch (error: any) {
       toast({
         variant: "destructive",
         title: "Transfer failed",
-        description: "Failed to process QP transfer. Please try again.",
+        description: error.message || "Failed to process QP transfer. Please try again.",
       });
     } finally {
       setIsProcessing(false);
