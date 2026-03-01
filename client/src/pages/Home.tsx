@@ -9,6 +9,7 @@ import { CallModal } from "@/components/CallModal";
 import { LivestreamModal } from "@/components/LivestreamModal";
 import { WalletPanel } from "@/components/WalletPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { ReportBugButton } from "@/components/ReportBugButton";
 import { CreateGroupDialog } from "@/components/CreateGroupDialog";
 import { NftMarketplace } from "@/components/NftMarketplace";
 import { PaymentModal } from "@/components/PaymentModal";
@@ -187,21 +188,6 @@ export default function Home() {
     ) {
       // Forward livestream signaling messages to the modal
       setLivestreamWsMessage(message);
-    } else if (message.type === "friend_request_received") {
-      queryClient.invalidateQueries({ queryKey: ["/api/friend-requests"] });
-      toast({
-        title: "New Friend Request",
-        description: `${message.senderName} sent you a friend request`,
-      });
-    } else if (message.type === "friend_request_accepted") {
-      queryClient.invalidateQueries({ queryKey: ["/api/friend-requests"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/friends"] });
-      toast({
-        title: "Friend Request Accepted",
-        description: `${message.accepterName} accepted your friend request`,
-      });
-    } else if (message.type === "friend_request_declined") {
-      queryClient.invalidateQueries({ queryKey: ["/api/friend-requests"] });
     }
   }, [toast, selectedConversationId]);
 
@@ -384,9 +370,12 @@ export default function Home() {
         const myPublicKey = encryptionService.getPublicKeyBase64();
         
         if (encryptionKeys) {
+          // For one-on-one chats, encrypt using the other user's public key
           if (!selectedConversation.isGroup && selectedConversation.otherUser?.publicKey) {
             try {
               encryptedContent = encryptionService.encryptForUser(content, selectedConversation.otherUser.publicKey);
+              
+              // Also encrypt a copy for the sender so they can read their own messages
               if (myPublicKey) {
                 senderCopy = encryptionService.encryptForUser(content, myPublicKey);
               }
@@ -397,48 +386,11 @@ export default function Home() {
                 description: "Message sent without encryption. Regenerate your keys if this persists.",
                 variant: "destructive",
               });
-            }
-          } else if (selectedConversation.isGroup && selectedConversation.groupId) {
-            let groupKey = encryptionService.getGroupKey(selectedConversation.groupId);
-            if (!groupKey) {
-              try {
-                const keyRes = await apiRequest("GET", `/api/groups/${selectedConversation.groupId}/keys`);
-                if (keyRes.encryptedKey) {
-                  const decryptedGroupKey = encryptionService.decryptFromUser(keyRes.encryptedKey);
-                  if (decryptedGroupKey && !decryptedGroupKey.startsWith('[')) {
-                    groupKey = decryptedGroupKey;
-                    encryptionService.storeGroupKey(selectedConversation.groupId, groupKey);
-                  }
-                }
-              } catch {
-                console.log("No server-side group key found, generating new one");
-              }
-              if (!groupKey) {
-                groupKey = encryptionService.generateGroupKey();
-                encryptionService.storeGroupKey(selectedConversation.groupId, groupKey);
-                try {
-                  const members = await apiRequest("GET", `/api/groups/${selectedConversation.groupId}/members`);
-                  const memberKeys = [];
-                  for (const m of members) {
-                    if (m.publicKey) {
-                      const encrypted = encryptionService.encryptForUser(groupKey, m.publicKey);
-                      memberKeys.push({ userId: m.id, encryptedKey: encrypted });
-                    }
-                  }
-                  if (memberKeys.length > 0) {
-                    await apiRequest("POST", `/api/groups/${selectedConversation.groupId}/keys`, { memberKeys });
-                  }
-                } catch (e) {
-                  console.error("Failed to distribute group key:", e);
-                }
-              }
-            }
-            try {
-              encryptedContent = encryptionService.encryptForGroup(content, groupKey);
-            } catch (error: any) {
-              console.error("Group encryption failed:", error?.message || String(error));
+              // Fall back to unencrypted if encryption fails
             }
           }
+          // For group chats, encrypt with a group key (future enhancement)
+          // For now, group messages remain unencrypted
         }
       }
 
@@ -515,9 +467,9 @@ export default function Home() {
   }
 
   const sidebar = (
-    <div className="h-full flex flex-col bg-secondary border-r safe-area-top">
-      <div className="p-3 border-b flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 flex-1 min-w-0">
+    <div className="h-full flex flex-col bg-secondary border-r">
+      <div className="p-4 border-b flex items-center justify-between">
+        <div className="flex items-center gap-3 flex-1 min-w-0">
           <button
             onClick={() => setIsNftMarketplaceOpen(true)}
             className="hover-elevate active-elevate-2 rounded-full transition-all cursor-pointer"
@@ -540,7 +492,7 @@ export default function Home() {
             </div>
           </div>
         </div>
-        <div className="flex gap-1">
+        <div className="flex gap-2">
           <Button
             variant="ghost"
             size="icon"
@@ -612,7 +564,7 @@ export default function Home() {
   );
 
   return (
-    <div className="h-screen flex overflow-hidden safe-area-top">
+    <div className="h-screen flex overflow-hidden">
       <div className="hidden md:block w-80">
         {sidebar}
       </div>
@@ -753,7 +705,6 @@ export default function Home() {
                   : selectedConversation.otherUser?.displayName || "User"
               }
               otherUserPublicKey={selectedConversation.otherUser?.publicKey || undefined}
-              groupId={selectedConversation.isGroup ? selectedConversation.groupId ?? undefined : undefined}
               onSendMessage={handleSendMessage}
               isLoading={messagesLoading}
             />
@@ -872,6 +823,10 @@ export default function Home() {
           wsMessage={livestreamWsMessage}
         />
       )}
+
+      <div className="fixed bottom-4 left-4 z-50">
+        <ReportBugButton />
+      </div>
 
       <NetworkSettings
         open={isNetworkSettingsOpen}

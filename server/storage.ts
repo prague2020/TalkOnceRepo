@@ -35,7 +35,6 @@ export interface IStorage {
   getAllFriendRequests(): Promise<FriendRequest[]>;
   getFriendRequest(senderId: string, receiverId: string): Promise<FriendRequest | undefined>;
   updateFriendRequestStatus(id: string, status: string): Promise<FriendRequest>;
-  resolveAllPendingBetweenUsers(userId1: string, userId2: string, status: string): Promise<void>;
   getFriendsList(userId: string): Promise<User[]>;
   areFriends(userId1: string, userId2: string): Promise<boolean>;
 
@@ -426,21 +425,6 @@ export class DatabaseStorage implements IStorage {
     return result[0];
   }
 
-  async resolveAllPendingBetweenUsers(userId1: string, userId2: string, status: string): Promise<void> {
-    await db
-      .update(friendRequests)
-      .set({ status })
-      .where(
-        and(
-          eq(friendRequests.status, "pending"),
-          or(
-            and(eq(friendRequests.senderId, userId1), eq(friendRequests.receiverId, userId2)),
-            and(eq(friendRequests.senderId, userId2), eq(friendRequests.receiverId, userId1))
-          )
-        )
-      );
-  }
-
   async getFriendsList(userId: string): Promise<User[]> {
     const acceptedRequests = await db
       .select()
@@ -534,7 +518,7 @@ export class DatabaseStorage implements IStorage {
   async sendMoney(fromUserId: string, toUserId: string, amount: string): Promise<QpTransaction> {
     const fromWallet = await this.getOrCreateWallet(fromUserId);
     const toWallet = await this.getOrCreateWallet(toUserId);
-
+    
     if (parseFloat(fromWallet.balance) < parseFloat(amount)) {
       throw new Error('Insufficient balance');
     }
@@ -544,35 +528,25 @@ export class DatabaseStorage implements IStorage {
     const nonce = Math.floor(Math.random() * 1000000);
     const blockHash = this.generateBlockHash(`SEND:${fromUserId}:${toUserId}:${amount}`, previousHash, nonce);
 
-    const result = await db.transaction(async (trx) => {
-      const [senderWallet] = await trx.select().from(wallets).where(eq(wallets.userId, fromUserId)).limit(1);
-      if (parseFloat(senderWallet.balance) < parseFloat(amount)) {
-        throw new Error('Insufficient balance');
-      }
+    await db.update(wallets)
+      .set({ balance: (parseFloat(fromWallet.balance) - parseFloat(amount)).toFixed(2) })
+      .where(eq(wallets.userId, fromUserId));
 
-      await trx.update(wallets)
-        .set({ balance: (parseFloat(senderWallet.balance) - parseFloat(amount)).toFixed(2) })
-        .where(eq(wallets.userId, fromUserId));
+    await db.update(wallets)
+      .set({ balance: (parseFloat(toWallet.balance) + parseFloat(amount)).toFixed(2) })
+      .where(eq(wallets.userId, toUserId));
 
-      const [receiverWallet] = await trx.select().from(wallets).where(eq(wallets.userId, toUserId)).limit(1);
-      await trx.update(wallets)
-        .set({ balance: (parseFloat(receiverWallet.balance) + parseFloat(amount)).toFixed(2) })
-        .where(eq(wallets.userId, toUserId));
+    const tx = await db.insert(qpTransactions).values({
+      fromUserId,
+      toUserId,
+      amount,
+      type: 'send',
+      blockHash,
+      previousHash,
+      nonce,
+    }).returning();
 
-      const tx = await trx.insert(qpTransactions).values({
-        fromUserId,
-        toUserId,
-        amount,
-        type: 'send',
-        blockHash,
-        previousHash,
-        nonce,
-      }).returning();
-
-      return tx[0];
-    });
-
-    return result;
+    return tx[0];
   }
 
   async getTransactionHistory(userId: string, limit: number = 10): Promise<QpTransactionWithUsers[]> {

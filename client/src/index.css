@@ -339,10 +339,3 @@
     animation: story-progress 5s linear;
   }
 }
-
-.native-app .safe-area-top {
-  padding-top: env(safe-area-inset-top);
-}
-.native-app .safe-area-bottom {
-  padding-bottom: env(safe-area-inset-bottom);
-}

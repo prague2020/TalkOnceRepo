@@ -1,64 +1,37 @@
 import { cn } from "@/lib/utils";
 import type { MessageWithSender } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { encryptionService } from "@/lib/encryption";
-import { apiRequest } from "@/lib/queryClient";
 import { Lock } from "lucide-react";
 
 interface MessageBubbleProps {
   message: MessageWithSender;
   isOwnMessage: boolean;
   recipientPublicKey?: string;
-  groupId?: string;
 }
 
-export function MessageBubble({ message, isOwnMessage, recipientPublicKey, groupId }: MessageBubbleProps) {
+export function MessageBubble({ message, isOwnMessage, recipientPublicKey }: MessageBubbleProps) {
   const [imageModalOpen, setImageModalOpen] = useState(false);
-  const [fetchedGroupKey, setFetchedGroupKey] = useState<string | null>(null);
 
-  useEffect(() => {
-    const content = isOwnMessage ? (message.senderCopy || message.content) : message.content;
-    if (content?.startsWith('grp:') && groupId && !encryptionService.getGroupKey(groupId)) {
-      apiRequest("GET", `/api/groups/${groupId}/keys`)
-        .then((res: any) => {
-          if (res.encryptedKey) {
-            const decryptedKey = encryptionService.decryptFromUser(res.encryptedKey);
-            if (decryptedKey && !decryptedKey.startsWith('[')) {
-              encryptionService.storeGroupKey(groupId, decryptedKey);
-              setFetchedGroupKey(decryptedKey);
-            }
-          }
-        })
-        .catch(() => {});
-    }
-  }, [groupId, message.content, message.senderCopy, isOwnMessage]);
-
+  // Decrypt message content if encrypted and track encryption status
   const { decryptedContent, isEncrypted } = useMemo(() => {
+    // For sender's own messages, use senderCopy (encrypted with their own public key)
+    // For received messages, use content (encrypted with recipient's public key)
     const contentToDecrypt = isOwnMessage 
-      ? (message.senderCopy || message.content)
+      ? (message.senderCopy || message.content)  // Fallback to content for old messages
       : message.content;
     
     if (!contentToDecrypt) return { decryptedContent: null, isEncrypted: false };
-
-    if (contentToDecrypt.startsWith('grp:') && groupId) {
-      const groupKey = encryptionService.getGroupKey(groupId) || fetchedGroupKey;
-      if (groupKey) {
-        try {
-          const decrypted = encryptionService.decryptFromGroup(contentToDecrypt, groupKey);
-          return { decryptedContent: decrypted, isEncrypted: true };
-        } catch {
-          return { decryptedContent: '[Encrypted group message]', isEncrypted: true };
-        }
-      }
-      return { decryptedContent: '[Encrypted group message - no key]', isEncrypted: true };
-    }
     
+    // Check if message is in encrypted format (contains ":")
     if (!contentToDecrypt.includes(':')) {
+      // Not encrypted, return as-is
       return { decryptedContent: contentToDecrypt, isEncrypted: false };
     }
 
+    // Try to decrypt the message
     const encryptionKeys = encryptionService.loadKeyPair();
     if (!encryptionKeys) {
       return { decryptedContent: contentToDecrypt, isEncrypted: false };
@@ -69,9 +42,10 @@ export function MessageBubble({ message, isOwnMessage, recipientPublicKey, group
       return { decryptedContent: decrypted, isEncrypted: true };
     } catch (error) {
       console.error("Failed to decrypt message:", error);
+      // Return original if decryption fails
       return { decryptedContent: contentToDecrypt, isEncrypted: false };
     }
-  }, [message.content, message.senderCopy, isOwnMessage, groupId, fetchedGroupKey]);
+  }, [message.content, message.senderCopy, isOwnMessage]);
 
   return (
     <div

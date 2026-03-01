@@ -8,10 +8,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { BarChart3, CreditCard, DollarSign, Eye, Loader2, MousePointer, Plus, Rocket, Shield, Target } from "lucide-react";
+import { BarChart3, DollarSign, Eye, MousePointer, Plus, Rocket, Shield, Target } from "lucide-react";
 import { Link } from "wouter";
 
 interface AdTopic {
@@ -281,123 +280,8 @@ function CampaignCreator({ advertiserId, onCreated }: { advertiserId: string; on
   );
 }
 
-function FundCampaignDialog({ campaign, advertiserId, open, onOpenChange }: { campaign: Campaign; advertiserId: string; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const [amount, setAmount] = useState("50");
-  const [method, setMethod] = useState<"stripe" | "qp">("qp");
-  const { toast } = useToast();
-
-  const fundMutation = useMutation({
-    mutationFn: async () => {
-      const endpoint = method === "stripe"
-        ? `/api/campaigns/${campaign.id}/pay/stripe`
-        : `/api/campaigns/${campaign.id}/pay/qp`;
-
-      const body = method === "stripe"
-        ? { amount: parseFloat(amount), advertiserId }
-        : { amount: parseFloat(amount), advertiserId, userId: advertiserId };
-
-      return await apiRequest("POST", endpoint, body);
-    },
-    onSuccess: (data) => {
-      if (method === "stripe" && data.clientSecret) {
-        toast({
-          title: "Payment initiated",
-          description: "Stripe payment intent created. Complete payment to activate campaign.",
-        });
-      } else {
-        toast({ title: "Campaign funded successfully!" });
-      }
-      queryClient.invalidateQueries({ queryKey: ["/api/advertisers", advertiserId, "campaigns"] });
-      onOpenChange(false);
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Payment failed",
-        description: error.message || "Please try again",
-        variant: "destructive",
-      });
-    },
-  });
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="dialog-fund-campaign">
-        <DialogHeader>
-          <DialogTitle>Fund Campaign</DialogTitle>
-          <DialogDescription>
-            Add funds to "{campaign.title}" to start showing ads
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4 py-2">
-          <div className="space-y-2">
-            <Label>Payment Method</Label>
-            <Select value={method} onValueChange={(v) => setMethod(v as "stripe" | "qp")}>
-              <SelectTrigger data-testid="select-payment-method">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="stripe">Credit Card (Stripe)</SelectItem>
-                <SelectItem value="qp">QP Wallet</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label>Amount ($)</Label>
-            <Input
-              type="number"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              min="1"
-              data-testid="input-fund-amount"
-            />
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            {["25", "50", "100"].map((preset) => (
-              <Button
-                key={preset}
-                variant={amount === preset ? "default" : "outline"}
-                size="sm"
-                onClick={() => setAmount(preset)}
-                data-testid={`button-preset-${preset}`}
-              >
-                ${preset}
-              </Button>
-            ))}
-          </div>
-          <div className="text-sm text-muted-foreground">
-            At $0.01 per impression, ${amount || "0"} will deliver approximately{" "}
-            <span className="font-medium text-foreground">
-              {Math.floor(parseFloat(amount || "0") / 0.01).toLocaleString()}
-            </span>{" "}
-            impressions.
-          </div>
-          <Button
-            onClick={() => fundMutation.mutate()}
-            disabled={!amount || parseFloat(amount) <= 0 || fundMutation.isPending}
-            className="w-full"
-            data-testid="button-confirm-fund"
-          >
-            {fundMutation.isPending ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Processing...
-              </>
-            ) : (
-              <>
-                <CreditCard className="w-4 h-4 mr-2" />
-                Fund ${amount || "0"}
-              </>
-            )}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 function CampaignCard({ campaign, advertiserId }: { campaign: Campaign; advertiserId: string }) {
   const { toast } = useToast();
-  const [showFundDialog, setShowFundDialog] = useState(false);
 
   const statusMutation = useMutation({
     mutationFn: (status: string) =>
@@ -412,119 +296,94 @@ function CampaignCard({ campaign, advertiserId }: { campaign: Campaign; advertis
     ? ((campaign.clickCount / campaign.impressionCount) * 100).toFixed(2)
     : "0.00";
 
-  const remainingBudget = parseFloat(campaign.totalBudget) - parseFloat(campaign.spentAmount);
-
   return (
-    <>
-      <Card>
-        <CardContent className="p-4">
-          <div className="flex items-start justify-between gap-4 mb-3">
-            <div className="min-w-0">
-              <h4 className="font-medium truncate">{campaign.title}</h4>
-              <p className="text-xs text-muted-foreground">{campaign.topic?.name}</p>
-            </div>
-            <Badge
-              variant={
-                campaign.status === "active"
-                  ? "default"
-                  : campaign.status === "paused"
-                  ? "secondary"
-                  : "outline"
-              }
+    <Card>
+      <CardContent className="p-4">
+        <div className="flex items-start justify-between gap-4 mb-3">
+          <div className="min-w-0">
+            <h4 className="font-medium truncate">{campaign.title}</h4>
+            <p className="text-xs text-muted-foreground">{campaign.topic?.name}</p>
+          </div>
+          <Badge
+            variant={
+              campaign.status === "active"
+                ? "default"
+                : campaign.status === "paused"
+                ? "secondary"
+                : "outline"
+            }
+          >
+            {campaign.status}
+          </Badge>
+        </div>
+        <div className="grid grid-cols-4 gap-2 text-center mb-3">
+          <div>
+            <p className="text-lg font-bold">{campaign.impressionCount}</p>
+            <p className="text-[10px] text-muted-foreground flex items-center justify-center gap-1">
+              <Eye className="w-3 h-3" />
+              Views
+            </p>
+          </div>
+          <div>
+            <p className="text-lg font-bold">{campaign.clickCount}</p>
+            <p className="text-[10px] text-muted-foreground flex items-center justify-center gap-1">
+              <MousePointer className="w-3 h-3" />
+              Clicks
+            </p>
+          </div>
+          <div>
+            <p className="text-lg font-bold">{ctr}%</p>
+            <p className="text-[10px] text-muted-foreground flex items-center justify-center gap-1">
+              <BarChart3 className="w-3 h-3" />
+              CTR
+            </p>
+          </div>
+          <div>
+            <p className="text-lg font-bold">${campaign.spentAmount}</p>
+            <p className="text-[10px] text-muted-foreground flex items-center justify-center gap-1">
+              <DollarSign className="w-3 h-3" />
+              Spent
+            </p>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          {campaign.status === "draft" && (
+            <Button
+              size="sm"
+              onClick={() => statusMutation.mutate("active")}
+              disabled={statusMutation.isPending}
+              className="flex-1"
+              data-testid={`button-activate-${campaign.id}`}
             >
-              {campaign.status}
-            </Badge>
-          </div>
-          <div className="grid grid-cols-4 gap-2 text-center mb-3">
-            <div>
-              <p className="text-lg font-bold">{campaign.impressionCount}</p>
-              <p className="text-[10px] text-muted-foreground flex items-center justify-center gap-1">
-                <Eye className="w-3 h-3" />
-                Views
-              </p>
-            </div>
-            <div>
-              <p className="text-lg font-bold">{campaign.clickCount}</p>
-              <p className="text-[10px] text-muted-foreground flex items-center justify-center gap-1">
-                <MousePointer className="w-3 h-3" />
-                Clicks
-              </p>
-            </div>
-            <div>
-              <p className="text-lg font-bold">{ctr}%</p>
-              <p className="text-[10px] text-muted-foreground flex items-center justify-center gap-1">
-                <BarChart3 className="w-3 h-3" />
-                CTR
-              </p>
-            </div>
-            <div>
-              <p className="text-lg font-bold">${campaign.spentAmount}</p>
-              <p className="text-[10px] text-muted-foreground flex items-center justify-center gap-1">
-                <DollarSign className="w-3 h-3" />
-                Spent
-              </p>
-            </div>
-          </div>
-          {remainingBudget > 0 && (
-            <div className="mb-3 text-xs text-muted-foreground text-center">
-              ${remainingBudget.toFixed(2)} remaining of ${campaign.totalBudget} budget
-            </div>
+              Activate
+            </Button>
           )}
-          <div className="flex gap-2">
+          {campaign.status === "active" && (
             <Button
               size="sm"
               variant="outline"
-              onClick={() => setShowFundDialog(true)}
+              onClick={() => statusMutation.mutate("paused")}
+              disabled={statusMutation.isPending}
               className="flex-1"
-              data-testid={`button-fund-${campaign.id}`}
+              data-testid={`button-pause-${campaign.id}`}
             >
-              <CreditCard className="w-3 h-3 mr-1" />
-              Fund
+              Pause
             </Button>
-            {campaign.status === "draft" && (
-              <Button
-                size="sm"
-                onClick={() => statusMutation.mutate("active")}
-                disabled={statusMutation.isPending}
-                className="flex-1"
-                data-testid={`button-activate-${campaign.id}`}
-              >
-                Activate
-              </Button>
-            )}
-            {campaign.status === "active" && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => statusMutation.mutate("paused")}
-                disabled={statusMutation.isPending}
-                className="flex-1"
-                data-testid={`button-pause-${campaign.id}`}
-              >
-                Pause
-              </Button>
-            )}
-            {campaign.status === "paused" && (
-              <Button
-                size="sm"
-                onClick={() => statusMutation.mutate("active")}
-                disabled={statusMutation.isPending}
-                className="flex-1"
-                data-testid={`button-resume-${campaign.id}`}
-              >
-                Resume
-              </Button>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-      <FundCampaignDialog
-        campaign={campaign}
-        advertiserId={advertiserId}
-        open={showFundDialog}
-        onOpenChange={setShowFundDialog}
-      />
-    </>
+          )}
+          {campaign.status === "paused" && (
+            <Button
+              size="sm"
+              onClick={() => statusMutation.mutate("active")}
+              disabled={statusMutation.isPending}
+              className="flex-1"
+              data-testid={`button-resume-${campaign.id}`}
+            >
+              Resume
+            </Button>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

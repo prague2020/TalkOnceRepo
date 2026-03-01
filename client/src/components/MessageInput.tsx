@@ -68,7 +68,7 @@ export function MessageInput({ conversationId, onSendMessage, disabled }: Messag
   };
 
   return (
-    <div className="border-t bg-secondary p-4 safe-area-bottom flex items-end gap-2" data-testid="message-input-container">
+    <div className="border-t bg-secondary p-4 flex items-end gap-2" data-testid="message-input-container">
       <ObjectUploader
         maxNumberOfFiles={1}
         maxFileSize={10485760}
