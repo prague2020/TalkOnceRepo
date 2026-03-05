@@ -525,6 +525,16 @@ export default function Home() {
           <Button
             variant="ghost"
             size="icon"
+            onClick={() => setIsCreateGroupOpen(true)}
+            data-testid="button-create-group"
+            title="New Group"
+          >
+            <Users className="h-4 w-4" />
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={() => setIsWalletOpen(true)}
             data-testid="button-wallet"
           >
@@ -540,10 +550,6 @@ export default function Home() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => setIsCreateGroupOpen(true)} data-testid="menu-create-group">
-                <Users className="h-4 w-4 mr-2" />
-                New Group
-              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setIsNetworkSettingsOpen(true)} data-testid="menu-network-settings">
                 <Settings className="h-4 w-4 mr-2" />
                 Network Settings

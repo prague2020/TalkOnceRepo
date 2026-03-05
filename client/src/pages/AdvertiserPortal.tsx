@@ -65,10 +65,17 @@ function AdvertiserSetup() {
     <div className="min-h-screen bg-background p-4 flex items-center justify-center">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Target className="w-5 h-5" />
-            Set Up Advertiser Account
-          </CardTitle>
+          <div className="flex items-center gap-2 mb-1">
+            <Link href="/app">
+              <Button variant="ghost" size="icon" data-testid="button-back-from-setup">
+                <ArrowLeft className="w-4 h-4" />
+              </Button>
+            </Link>
+            <CardTitle className="flex items-center gap-2">
+              <Target className="w-5 h-5" />
+              Set Up Advertiser Account
+            </CardTitle>
+          </div>
           <CardDescription>
             Your TalkOnce account will be linked to this advertiser profile
           </CardDescription>
