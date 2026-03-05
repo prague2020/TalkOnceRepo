@@ -18,6 +18,7 @@ interface NftMarketplaceProps {
   open: boolean;
   onClose: () => void;
   currentUserId: string;
+  displayName?: string;
   onNftEquipped?: () => void | Promise<void>;
 }
 
@@ -35,7 +36,7 @@ const rarityLabels = {
   legendary: "Legendary",
 };
 
-export function NftMarketplace({ open, onClose, currentUserId, onNftEquipped }: NftMarketplaceProps) {
+export function NftMarketplace({ open, onClose, currentUserId, displayName, onNftEquipped }: NftMarketplaceProps) {
   const { toast } = useToast();
   const [selectedTab, setSelectedTab] = useState<"marketplace" | "owned" | "profile">("marketplace");
   const [resaleDialogOpen, setResaleDialogOpen] = useState(false);
@@ -297,6 +298,15 @@ export function NftMarketplace({ open, onClose, currentUserId, onNftEquipped }: 
             <TabsContent value="profile" className="mt-4">
               <ScrollArea className="h-[60vh]">
                 <div className="max-w-2xl mx-auto p-4 space-y-6">
+                  {displayName && (
+                    <div className="flex items-center gap-3 p-4 rounded-md bg-muted">
+                      <User className="h-5 w-5 text-muted-foreground" />
+                      <div>
+                        <p className="text-xs text-muted-foreground">Username</p>
+                        <p className="font-semibold">{displayName}</p>
+                      </div>
+                    </div>
+                  )}
                   <TrustBadge 
                     userId={currentUserId} 
                     currentUserId={currentUserId} 

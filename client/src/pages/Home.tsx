@@ -18,13 +18,14 @@ import { GroupAdminPanel } from "@/components/GroupAdminPanel";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Shield, Settings, MoreHorizontal } from "lucide-react";
+import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Shield, Settings, MoreHorizontal, X, Megaphone } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Sheet, SheetClose, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { useLocation } from "wouter";
 import { NetworkSettings } from "@/components/NetworkSettings";
 import { getOrCreateAnonymousUser, clearAnonymousUser } from "@/lib/anonymousUser";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ConversationWithUser, MessageWithSender, User } from "@shared/schema";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useWebSocket, WebSocketMessage } from "@/hooks/useWebSocket";
@@ -53,6 +54,7 @@ export default function Home() {
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [selectedUserProfile, setSelectedUserProfile] = useState<User | null>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [, navigate] = useLocation();
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [callState, setCallState] = useState<{ 
     open: boolean; 
@@ -469,7 +471,7 @@ export default function Home() {
 
   const sidebar = (
     <div className="h-full flex flex-col bg-secondary border-r">
-      <div className="p-3 border-b flex items-center gap-2">
+      <div className="p-3 border-b flex items-center gap-1">
         <button
           onClick={() => setIsNftMarketplaceOpen(true)}
           className="hover-elevate active-elevate-2 rounded-full transition-all cursor-pointer flex-shrink-0"
@@ -484,16 +486,7 @@ export default function Home() {
           />
         </button>
 
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-sm truncate">{currentUser.displayName}</span>
-            {currentUser.isAnonymous && (
-              <Badge variant="secondary" className="text-xs flex-shrink-0">Guest</Badge>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1 flex-shrink-0">
+        <div className="flex items-center gap-1 ml-auto">
           <Button
             variant="ghost"
             size="icon"
@@ -520,6 +513,10 @@ export default function Home() {
                 <Settings className="h-4 w-4 mr-2" />
                 Network Settings
               </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { setIsMobileSidebarOpen(false); navigate("/advertiser"); }} data-testid="menu-advertiser">
+                <Megaphone className="h-4 w-4 mr-2" />
+                Advertiser Portal
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
               {currentUser.isAnonymous ? (
                 <DropdownMenuItem onClick={() => setIsAuthModalOpen(true)} data-testid="menu-sign-in">
@@ -534,6 +531,12 @@ export default function Home() {
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+
+          <SheetClose asChild>
+            <Button variant="ghost" size="icon" className="md:hidden" data-testid="button-close-sidebar">
+              <X className="h-4 w-4" />
+            </Button>
+          </SheetClose>
         </div>
       </div>
 
@@ -586,7 +589,7 @@ export default function Home() {
                       <Menu className="h-5 w-5" />
                     </Button>
                   </SheetTrigger>
-                  <SheetContent side="left" className="p-0 w-full sm:w-80">
+                  <SheetContent side="left" className="p-0 w-full sm:w-80 [&>button]:hidden">
                     {sidebar}
                   </SheetContent>
                 </Sheet>
@@ -724,7 +727,7 @@ export default function Home() {
                   View Conversations
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" className="p-0 w-full sm:w-80">
+              <SheetContent side="left" className="p-0 w-full sm:w-80 [&>button]:hidden">
                 {sidebar}
               </SheetContent>
             </Sheet>
@@ -788,6 +791,7 @@ export default function Home() {
         open={isNftMarketplaceOpen}
         onClose={() => setIsNftMarketplaceOpen(false)}
         currentUserId={currentUser.id}
+        displayName={currentUser.displayName}
         onNftEquipped={refetchCurrentUser}
       />
 
