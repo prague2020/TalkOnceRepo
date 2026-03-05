@@ -469,7 +469,7 @@ export default function Home() {
 
   const sidebar = (
     <div className="h-full flex flex-col bg-secondary border-r">
-      <div className="p-3 border-b flex items-center justify-between gap-2">
+      <div className="p-3 border-b flex items-center gap-2">
         <button
           onClick={() => setIsNftMarketplaceOpen(true)}
           className="hover-elevate active-elevate-2 rounded-full transition-all cursor-pointer flex-shrink-0"
@@ -484,7 +484,16 @@ export default function Home() {
           />
         </button>
 
-        <div className="flex items-center gap-1 ml-auto">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-sm truncate">{currentUser.displayName}</span>
+            {currentUser.isAnonymous && (
+              <Badge variant="secondary" className="text-xs flex-shrink-0">Guest</Badge>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 flex-shrink-0">
           <Button
             variant="ghost"
             size="icon"
