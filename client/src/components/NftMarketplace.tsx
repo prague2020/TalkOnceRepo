@@ -276,7 +276,7 @@ export function NftMarketplace({ open, onClose, currentUserId, displayName, onNf
           <DialogHeader>
             <DialogTitle className="text-2xl flex items-center gap-2">
               <Sparkles className="h-6 w-6 text-primary" />
-              NFT Profile Picture Marketplace
+              {displayName ?? "Profile"}
             </DialogTitle>
           </DialogHeader>
 
