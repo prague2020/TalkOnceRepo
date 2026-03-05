@@ -18,7 +18,8 @@ import { GroupAdminPanel } from "@/components/GroupAdminPanel";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Shield, Settings } from "lucide-react";
+import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Shield, Settings, MoreHorizontal } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { NetworkSettings } from "@/components/NetworkSettings";
 import { getOrCreateAnonymousUser, clearAnonymousUser } from "@/lib/anonymousUser";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -468,39 +469,22 @@ export default function Home() {
 
   const sidebar = (
     <div className="h-full flex flex-col bg-secondary border-r">
-      <div className="p-4 border-b flex items-center justify-between">
-        <div className="flex items-center gap-3 flex-1 min-w-0">
-          <button
-            onClick={() => setIsNftMarketplaceOpen(true)}
-            className="hover-elevate active-elevate-2 rounded-full transition-all cursor-pointer"
-            data-testid="button-open-profile"
-          >
-            <UserAvatar
-              displayName={currentUser.displayName}
-              avatarColor={currentUser.avatarColor}
-              nftImageUrl={currentUser.nftImageUrl}
-              size="sm"
-              isOnline={true}
-            />
-          </button>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="font-semibold text-sm truncate">{currentUser.displayName}</h2>
-              {currentUser.isAnonymous && (
-                <Badge variant="secondary" className="text-xs">Guest</Badge>
-              )}
-            </div>
-          </div>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setIsCreateGroupOpen(true)}
-            data-testid="button-create-group"
-          >
-            <Users className="h-4 w-4" />
-          </Button>
+      <div className="p-3 border-b flex items-center justify-between gap-2">
+        <button
+          onClick={() => setIsNftMarketplaceOpen(true)}
+          className="hover-elevate active-elevate-2 rounded-full transition-all cursor-pointer flex-shrink-0"
+          data-testid="button-open-profile"
+        >
+          <UserAvatar
+            displayName={currentUser.displayName}
+            avatarColor={currentUser.avatarColor}
+            nftImageUrl={currentUser.nftImageUrl}
+            size="sm"
+            isOnline={true}
+          />
+        </button>
+
+        <div className="flex items-center gap-1 ml-auto">
           <Button
             variant="ghost"
             size="icon"
@@ -509,25 +493,38 @@ export default function Home() {
           >
             <Wallet className="h-4 w-4" />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setIsNetworkSettingsOpen(true)}
-            data-testid="button-network-settings"
-            title="Network Settings"
-          >
-            <Settings className="h-4 w-4" />
-          </Button>
-          {currentUser.isAnonymous ? (
-            <Button variant="ghost" size="icon" onClick={() => setIsAuthModalOpen(true)} data-testid="button-switch-auth">
-              <UserIcon className="h-4 w-4" />
-            </Button>
-          ) : (
-            <Button variant="ghost" size="icon" onClick={handleLogout} data-testid="button-logout">
-              <LogOut className="h-4 w-4" />
-            </Button>
-          )}
+
           <ThemeToggle />
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" data-testid="button-more-menu">
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => setIsCreateGroupOpen(true)} data-testid="menu-create-group">
+                <Users className="h-4 w-4 mr-2" />
+                New Group
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setIsNetworkSettingsOpen(true)} data-testid="menu-network-settings">
+                <Settings className="h-4 w-4 mr-2" />
+                Network Settings
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              {currentUser.isAnonymous ? (
+                <DropdownMenuItem onClick={() => setIsAuthModalOpen(true)} data-testid="menu-sign-in">
+                  <UserIcon className="h-4 w-4 mr-2" />
+                  Sign In
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onClick={handleLogout} data-testid="menu-logout" className="text-destructive focus:text-destructive">
+                  <LogOut className="h-4 w-4 mr-2" />
+                  Log Out
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -580,7 +577,7 @@ export default function Home() {
                       <Menu className="h-5 w-5" />
                     </Button>
                   </SheetTrigger>
-                  <SheetContent side="left" className="p-0 w-80">
+                  <SheetContent side="left" className="p-0 w-full sm:w-80">
                     {sidebar}
                   </SheetContent>
                 </Sheet>
@@ -718,7 +715,7 @@ export default function Home() {
                   View Conversations
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" className="p-0 w-80">
+              <SheetContent side="left" className="p-0 w-full sm:w-80">
                 {sidebar}
               </SheetContent>
             </Sheet>
