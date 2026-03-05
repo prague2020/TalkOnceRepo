@@ -20,7 +20,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Shield, Settings, MoreHorizontal, X, Megaphone, Search } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Sheet, SheetClose, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useLocation } from "wouter";
 import { NetworkSettings } from "@/components/NetworkSettings";
 import { getOrCreateAnonymousUser, clearAnonymousUser } from "@/lib/anonymousUser";
@@ -567,11 +567,9 @@ export default function Home() {
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <SheetClose asChild>
-            <Button variant="ghost" size="icon" className="md:hidden" data-testid="button-close-sidebar">
-              <X className="h-4 w-4" />
-            </Button>
-          </SheetClose>
+          <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setIsMobileSidebarOpen(false)} data-testid="button-close-sidebar">
+            <X className="h-4 w-4" />
+          </Button>
         </div>
       </div>
 

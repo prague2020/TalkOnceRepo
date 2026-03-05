@@ -13,6 +13,7 @@ import Privacy from "@/pages/Privacy";
 import AdvertiserPortal from "@/pages/AdvertiserPortal";
 import AdvertisingInfo from "@/pages/AdvertisingInfo";
 import NotFound from "@/pages/not-found";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 
 function Router() {
   return (
@@ -44,7 +45,9 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />
-        <Router />
+        <ErrorBoundary>
+          <Router />
+        </ErrorBoundary>
       </TooltipProvider>
     </QueryClientProvider>
   );
