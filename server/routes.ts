@@ -4,9 +4,23 @@ import { storage } from "./storage";
 import { db } from "./db";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { insertUserSchema, insertConversationSchema, insertMessageSchema, insertPaymentSchema, insertFriendRequestSchema, insertStorySchema, insertErrorReportSchema, type FriendRequest, groupMembers, users, adTopics } from "@shared/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, lt } from "drizzle-orm";
 import { wsService } from "./websocket";
 import bcrypt from "bcryptjs";
+
+// Simple in-memory rate limiter
+const rateLimitStore = new Map<string, { count: number; resetAt: number }>();
+function rateLimit(key: string, maxRequests: number, windowMs: number): boolean {
+  const now = Date.now();
+  const record = rateLimitStore.get(key);
+  if (!record || now > record.resetAt) {
+    rateLimitStore.set(key, { count: 1, resetAt: now + windowMs });
+    return false; // not limited
+  }
+  record.count++;
+  if (record.count > maxRequests) return true; // limited
+  return false;
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/health", (_req, res) => {
@@ -34,10 +48,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   setInterval(async () => {
     try {
       const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      const allUsers = await storage.getAllUsers();
+      // Optimized: query only inactive anonymous users directly instead of loading all users
+      const inactiveAnon = await db.select({ id: users.id, displayName: users.displayName })
+        .from(users)
+        .where(and(
+          eq(users.isAnonymous, true),
+          lt(users.lastSeen, oneDayAgo)
+        ));
       
-      for (const user of allUsers) {
-        if (user.isAnonymous && user.displayName.startsWith('user_') && user.lastSeen && new Date(user.lastSeen) < oneDayAgo) {
+      for (const user of inactiveAnon) {
+        if (user.displayName.startsWith('user_')) {
           console.log(`Cleaning up inactive anonymous user: ${user.displayName}`);
           await storage.deleteUser(user.id);
           
@@ -57,6 +77,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get TURN server credentials from Metered.ca
   app.get("/api/turn-credentials", async (req, res) => {
     try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
       const apiKey = process.env.METERED_TURN_API_KEY;
       if (!apiKey) {
         console.error("METERED_TURN_API_KEY not configured");
@@ -145,10 +171,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/auth/signup", async (req, res) => {
     try {
+      const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.socket.remoteAddress || "unknown";
+      if (rateLimit(`signup:${ip}`, 5, 15 * 60 * 1000)) {
+        return res.status(429).json({ error: "Too many signup attempts. Please try again later." });
+      }
+
       const { username, password } = req.body;
 
       if (!username || !password) {
         return res.status(400).json({ error: "Username and password are required" });
+      }
+
+      if (password.length < 8) {
+        return res.status(400).json({ error: "Password must be at least 8 characters long" });
+      }
+
+      if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
+        return res.status(400).json({ error: "Password must contain at least one letter and one number" });
       }
 
       const existingUser = await storage.getUserByDisplayName(username);
@@ -177,6 +216,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/auth/login", async (req, res) => {
     try {
+      const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.socket.remoteAddress || "unknown";
+      if (rateLimit(`login:${ip}`, 10, 15 * 60 * 1000)) {
+        return res.status(429).json({ error: "Too many login attempts. Please try again later." });
+      }
+
       const { username, password } = req.body;
 
       if (!username || !password) {
@@ -264,19 +308,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.patch("/api/users/:userId/public-key", async (req, res) => {
     try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
       const { userId } = req.params;
       const { publicKey } = req.body;
+
+      // Ensure users can only update their own public key
+      const resolvedTargetId = await resolveUserId(userId);
+      if (!resolvedTargetId || resolvedTargetId !== currentUserId) {
+        return res.status(403).json({ error: "Forbidden: cannot update another user's public key" });
+      }
 
       if (!publicKey) {
         return res.status(400).json({ error: "Public key is required" });
       }
 
-      const user = await storage.getUser(userId);
+      const user = await storage.getUser(resolvedTargetId);
       if (!user) {
         return res.status(404).json({ error: "User not found" });
       }
 
-      await storage.updateUserPublicKey(userId, publicKey);
+      await storage.updateUserPublicKey(resolvedTargetId, publicKey);
 
       res.json({ success: true });
     } catch (error) {
@@ -384,6 +440,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
+      // For DM conversations, check if either user has blocked the other
+      if (conversation && !conversation.isGroup) {
+        const recipientId = conversation.user1Id === currentUserId
+          ? conversation.user2Id
+          : conversation.user1Id;
+        if (recipientId) {
+          const blockedBySender = await storage.isUserBlocked(currentUserId, recipientId);
+          const blockedByRecipient = await storage.isUserBlocked(recipientId, currentUserId);
+          if (blockedBySender || blockedByRecipient) {
+            return res.status(403).json({ error: "Cannot send message to this user" });
+          }
+        }
+      }
+
       const message = await storage.createMessage(messageData);
 
       if (conversation && !conversation.isGroup) {
@@ -393,10 +463,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           : conversation.user1Id;
 
         if (recipientId) {
-          const recipientLocalId = userIdToLocalId.get(recipientId);
-          if (recipientLocalId) {
-            wsService.notifyNewMessage(conversation.id, currentUserId, recipientId, message);
-          }
+          // Always attempt WS delivery — sendToUser handles missing/closed connections gracefully
+          wsService.notifyNewMessage(conversation.id, currentUserId, recipientId, message);
         }
       } else if (conversation && conversation.isGroup && conversation.groupId) {
         // For group conversations
@@ -409,6 +477,163 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error creating message:", error);
       res.status(500).json({ error: "Failed to create message" });
+    }
+  });
+
+  // ============ MESSAGE FEATURES ============
+
+  // Edit a message
+  app.patch("/api/messages/:messageId", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) return res.status(401).json({ error: "Unauthorized" });
+      const { messageId } = req.params;
+      const { content } = req.body;
+      if (!content || typeof content !== "string") return res.status(400).json({ error: "Content required" });
+      const msg = await storage.getMessage(messageId);
+      if (!msg) return res.status(404).json({ error: "Message not found" });
+      if (msg.senderId !== currentUserId) return res.status(403).json({ error: "Cannot edit others' messages" });
+      const updated = await storage.editMessage(messageId, content);
+      // Notify conversation participants
+      const conversation = await storage.getConversation(msg.conversationId);
+      if (conversation) {
+        const editPayload = { type: "message_edited", messageId, content, editedAt: new Date(), conversationId: msg.conversationId };
+        if (!conversation.isGroup) {
+          const recipientId = conversation.user1Id === currentUserId ? conversation.user2Id : conversation.user1Id;
+          if (recipientId) wsService.sendToUser(recipientId, editPayload);
+        } else if (conversation.groupId) {
+          const members = await storage.getGroupMembers(conversation.groupId);
+          members.forEach(m => { if (m.id !== currentUserId) wsService.sendToUser(m.id, editPayload); });
+        }
+      }
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to edit message" });
+    }
+  });
+
+  // Add a reaction to a message
+  app.post("/api/messages/:messageId/reactions", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) return res.status(401).json({ error: "Unauthorized" });
+      const { messageId } = req.params;
+      const { emoji } = req.body;
+      if (!emoji) return res.status(400).json({ error: "Emoji required" });
+      await storage.addReaction(messageId, currentUserId, emoji);
+      const reactions = await storage.getMessageReactions(messageId);
+      const msg = await storage.getMessage(messageId);
+      if (msg) {
+        const conversation = await storage.getConversation(msg.conversationId);
+        if (conversation) {
+          const payload = { type: "message_reaction", messageId, reactions };
+          if (!conversation.isGroup) {
+            const recipientId = conversation.user1Id === currentUserId ? conversation.user2Id : conversation.user1Id;
+            if (recipientId) wsService.sendToUser(recipientId, payload);
+            wsService.sendToUser(currentUserId, payload);
+          } else if (conversation.groupId) {
+            const members = await storage.getGroupMembers(conversation.groupId);
+            members.forEach(m => wsService.sendToUser(m.id, payload));
+          }
+        }
+      }
+      res.json({ reactions });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to add reaction" });
+    }
+  });
+
+  // Remove a reaction from a message
+  app.delete("/api/messages/:messageId/reactions/:emoji", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) return res.status(401).json({ error: "Unauthorized" });
+      const { messageId, emoji } = req.params;
+      await storage.removeReaction(messageId, currentUserId, decodeURIComponent(emoji));
+      const reactions = await storage.getMessageReactions(messageId);
+      const msg = await storage.getMessage(messageId);
+      if (msg) {
+        const conversation = await storage.getConversation(msg.conversationId);
+        if (conversation) {
+          const payload = { type: "message_reaction", messageId, reactions };
+          if (!conversation.isGroup) {
+            const recipientId = conversation.user1Id === currentUserId ? conversation.user2Id : conversation.user1Id;
+            if (recipientId) wsService.sendToUser(recipientId, payload);
+            wsService.sendToUser(currentUserId, payload);
+          } else if (conversation.groupId) {
+            const members = await storage.getGroupMembers(conversation.groupId);
+            members.forEach(m => wsService.sendToUser(m.id, payload));
+          }
+        }
+      }
+      res.json({ reactions });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to remove reaction" });
+    }
+  });
+
+  // Pin / unpin a message in a conversation
+  app.put("/api/conversations/:conversationId/pin", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) return res.status(401).json({ error: "Unauthorized" });
+      const { conversationId } = req.params;
+      const { messageId } = req.body; // null to unpin
+      await storage.pinMessage(conversationId, messageId ?? null);
+      // Notify participants
+      const conversation = await storage.getConversation(conversationId);
+      if (conversation) {
+        const payload = { type: "message_pinned", conversationId, messageId: messageId ?? null };
+        if (!conversation.isGroup) {
+          const recipientId = conversation.user1Id === currentUserId ? conversation.user2Id : conversation.user1Id;
+          if (recipientId) wsService.sendToUser(recipientId, payload);
+        } else if (conversation.groupId) {
+          const members = await storage.getGroupMembers(conversation.groupId);
+          members.forEach(m => { if (m.id !== currentUserId) wsService.sendToUser(m.id, payload); });
+        }
+      }
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to pin message" });
+    }
+  });
+
+  // Search messages in a conversation
+  app.get("/api/conversations/:conversationId/messages/search", async (req, res) => {
+    try {
+      const { conversationId } = req.params;
+      const { q } = req.query;
+      if (!q || typeof q !== "string" || q.trim().length < 1) return res.json([]);
+      const results = await storage.searchMessages(conversationId, q.trim());
+      res.json(results);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to search messages" });
+    }
+  });
+
+  // Mark messages as read
+  app.post("/api/conversations/:conversationId/read", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) return res.status(401).json({ error: "Unauthorized" });
+      const { conversationId } = req.params;
+      // Mark messages from the OTHER person as read (not our own)
+      const conversation = await storage.getConversation(conversationId);
+      if (conversation && !conversation.isGroup) {
+        const senderId = conversation.user1Id === currentUserId ? conversation.user2Id : conversation.user1Id;
+        if (senderId) {
+          await storage.markMessagesAsRead(conversationId, senderId);
+          wsService.sendToUser(senderId, { type: "messages_read", conversationId, readBy: currentUserId });
+        }
+      }
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to mark as read" });
     }
   });
 
@@ -720,6 +945,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const alreadyFriends = await storage.areFriends(currentUserId, receiver.id);
       if (alreadyFriends) {
         return res.status(400).json({ error: "Already friends with this user" });
+      }
+
+      // Check if either user has blocked the other
+      const blockedBySender = await storage.isUserBlocked(currentUserId, receiver.id);
+      const blockedByReceiver = await storage.isUserBlocked(receiver.id, currentUserId);
+      if (blockedBySender || blockedByReceiver) {
+        return res.status(403).json({ error: "Cannot send friend request to this user" });
       }
 
       const friendRequest = await storage.createFriendRequest({
@@ -1491,6 +1723,77 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Group admin actions
+  // Group encryption key exchange
+  // GET /api/groups/:groupId/key — retrieve caller's encrypted group key
+  app.get("/api/groups/:groupId/key", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) return res.status(401).json({ error: "Unauthorized" });
+
+      const { groupId } = req.params;
+      const isMember = await storage.isGroupMember(groupId, currentUserId);
+      if (!isMember) return res.status(403).json({ error: "Not a group member" });
+
+      const key = await storage.getGroupKey(groupId, currentUserId);
+      res.json({ encryptedKey: key?.encryptedKey || null });
+    } catch (error) {
+      console.error("Error getting group key:", error);
+      res.status(500).json({ error: "Failed to get group key" });
+    }
+  });
+
+  // POST /api/groups/:groupId/keys — store encrypted keys for group members (admin or creator)
+  // Body: { keys: [{ userId, encryptedKey }] }
+  app.post("/api/groups/:groupId/keys", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) return res.status(401).json({ error: "Unauthorized" });
+
+      const { groupId } = req.params;
+      const isAdmin = await storage.isGroupAdmin(groupId, currentUserId);
+      if (!isAdmin) return res.status(403).json({ error: "Only admins can distribute group keys" });
+
+      const { keys } = req.body;
+      if (!Array.isArray(keys) || keys.length === 0) {
+        return res.status(400).json({ error: "keys must be a non-empty array" });
+      }
+
+      await Promise.all(keys.map(({ userId, encryptedKey }: { userId: string; encryptedKey: string }) =>
+        storage.setGroupKey(groupId, userId, encryptedKey)
+      ));
+
+      res.json({ success: true, count: keys.length });
+    } catch (error) {
+      console.error("Error setting group keys:", error);
+      res.status(500).json({ error: "Failed to set group keys" });
+    }
+  });
+
+  // GET /api/groups/:groupId/members-public-keys — returns all members' public keys for key distribution
+  app.get("/api/groups/:groupId/members-public-keys", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) return res.status(401).json({ error: "Unauthorized" });
+
+      const { groupId } = req.params;
+      const isMember = await storage.isGroupMember(groupId, currentUserId);
+      if (!isMember) return res.status(403).json({ error: "Not a group member" });
+
+      const members = await storage.getGroupMembers(groupId);
+      const publicKeys = members
+        .filter(m => m.publicKey)
+        .map(m => ({ userId: m.id, displayName: m.displayName, publicKey: m.publicKey }));
+
+      res.json(publicKeys);
+    } catch (error) {
+      console.error("Error fetching member public keys:", error);
+      res.status(500).json({ error: "Failed to fetch member public keys" });
+    }
+  });
+
   app.post("/api/groups/:groupId/admin/ban", async (req, res) => {
     try {
       const headerUserId = req.headers["x-user-id"] as string;

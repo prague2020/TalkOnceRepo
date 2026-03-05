@@ -1,37 +1,133 @@
 import { cn } from "@/lib/utils";
 import type { MessageWithSender } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { encryptionService } from "@/lib/encryption";
-import { Lock } from "lucide-react";
+import { Lock, Check, CheckCheck, Reply, Pencil, Forward, Pin, FileText, Play, Pause, Smile } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+
+const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "👎"];
 
 interface MessageBubbleProps {
   message: MessageWithSender;
   isOwnMessage: boolean;
   recipientPublicKey?: string;
+  currentUserId: string;
+  conversationId: string;
+  onReply?: (message: MessageWithSender) => void;
+  onEdit?: (message: MessageWithSender) => void;
+  onForward?: (message: MessageWithSender) => void;
+  onPin?: (messageId: string) => void;
 }
 
-export function MessageBubble({ message, isOwnMessage, recipientPublicKey }: MessageBubbleProps) {
-  const [imageModalOpen, setImageModalOpen] = useState(false);
+function AudioPlayer({ src }: { src: string }) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [duration, setDuration] = useState(0);
+  const [currentTime, setCurrentTime] = useState(0);
 
-  // Decrypt message content if encrypted and track encryption status
+  const togglePlay = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (isPlaying) {
+      audio.pause();
+    } else {
+      audio.play();
+    }
+    setIsPlaying(!isPlaying);
+  };
+
+  const formatTime = (s: number) => {
+    const m = Math.floor(s / 60);
+    const sec = Math.floor(s % 60);
+    return `${m}:${sec.toString().padStart(2, "0")}`;
+  };
+
+  const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
+
+  return (
+    <div className="flex items-center gap-2 min-w-[160px] py-1">
+      <audio
+        ref={audioRef}
+        src={src}
+        onLoadedMetadata={() => setDuration(audioRef.current?.duration || 0)}
+        onTimeUpdate={() => setCurrentTime(audioRef.current?.currentTime || 0)}
+        onEnded={() => { setIsPlaying(false); setCurrentTime(0); }}
+      />
+      <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" onClick={togglePlay}>
+        {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+      </Button>
+      <div className="flex-1 space-y-1">
+        <div className="h-1 bg-current/20 rounded-full overflow-hidden">
+          <div className="h-full bg-current/60 rounded-full transition-all" style={{ width: `${progress}%` }} />
+        </div>
+        <span className="text-xs opacity-70">{formatTime(isPlaying ? currentTime : duration)}</span>
+      </div>
+    </div>
+  );
+}
+
+function FileCard({ fileName, fileSize, fileMimeType, fileUrl, isOwnMessage }: {
+  fileName: string;
+  fileSize?: number | null;
+  fileMimeType?: string | null;
+  fileUrl: string;
+  isOwnMessage: boolean;
+}) {
+  const sizeStr = fileSize
+    ? fileSize > 1048576
+      ? `${(fileSize / 1048576).toFixed(1)} MB`
+      : `${(fileSize / 1024).toFixed(0)} KB`
+    : "";
+
+  return (
+    <a
+      href={fileUrl}
+      download={fileName}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex items-center gap-3 min-w-[160px] py-1 no-underline"
+      data-testid="link-file-download"
+    >
+      <div className={cn("rounded-lg p-2", isOwnMessage ? "bg-primary-foreground/20" : "bg-muted")}>
+        <FileText className="h-5 w-5" />
+      </div>
+      <div className="min-w-0">
+        <p className="text-sm font-medium truncate max-w-[160px]">{fileName}</p>
+        {sizeStr && <p className="text-xs opacity-70">{sizeStr}</p>}
+      </div>
+    </a>
+  );
+}
+
+export function MessageBubble({
+  message,
+  isOwnMessage,
+  recipientPublicKey,
+  currentUserId,
+  conversationId,
+  onReply,
+  onEdit,
+  onForward,
+  onPin,
+}: MessageBubbleProps) {
+  const [imageModalOpen, setImageModalOpen] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [localReactions, setLocalReactions] = useState(message.reactions || []);
+
   const { decryptedContent, isEncrypted } = useMemo(() => {
-    // For sender's own messages, use senderCopy (encrypted with their own public key)
-    // For received messages, use content (encrypted with recipient's public key)
-    const contentToDecrypt = isOwnMessage 
-      ? (message.senderCopy || message.content)  // Fallback to content for old messages
+    const contentToDecrypt = isOwnMessage
+      ? (message.senderCopy || message.content)
       : message.content;
-    
+
     if (!contentToDecrypt) return { decryptedContent: null, isEncrypted: false };
-    
-    // Check if message is in encrypted format (contains ":")
-    if (!contentToDecrypt.includes(':')) {
-      // Not encrypted, return as-is
+
+    if (!contentToDecrypt.includes(":")) {
       return { decryptedContent: contentToDecrypt, isEncrypted: false };
     }
 
-    // Try to decrypt the message
     const encryptionKeys = encryptionService.loadKeyPair();
     if (!encryptionKeys) {
       return { decryptedContent: contentToDecrypt, isEncrypted: false };
@@ -40,31 +136,134 @@ export function MessageBubble({ message, isOwnMessage, recipientPublicKey }: Mes
     try {
       const decrypted = encryptionService.decryptFromUser(contentToDecrypt);
       return { decryptedContent: decrypted, isEncrypted: true };
-    } catch (error) {
-      console.error("Failed to decrypt message:", error);
-      // Return original if decryption fails
+    } catch {
       return { decryptedContent: contentToDecrypt, isEncrypted: false };
     }
   }, [message.content, message.senderCopy, isOwnMessage]);
 
+  const handleReaction = async (emoji: string) => {
+    setShowEmojiPicker(false);
+    const existing = localReactions.find(r => r.emoji === emoji);
+    const hasReacted = existing?.userIds.includes(currentUserId);
+
+    try {
+      if (hasReacted) {
+        await apiRequest("DELETE", `/api/messages/${message.id}/reactions/${encodeURIComponent(emoji)}`);
+        setLocalReactions(prev => prev.map(r =>
+          r.emoji === emoji
+            ? { ...r, count: r.count - 1, userIds: r.userIds.filter(id => id !== currentUserId) }
+            : r
+        ).filter(r => r.count > 0));
+      } else {
+        const data = await apiRequest<{ reactions: typeof localReactions }>("POST", `/api/messages/${message.id}/reactions`, { emoji });
+        setLocalReactions(data.reactions);
+      }
+      queryClient.invalidateQueries({ queryKey: [`/api/messages/${conversationId}`] });
+    } catch (err) {
+      console.error("Reaction failed:", err);
+    }
+  };
+
+  const isImage = message.messageType === "image" || (message.imageUrl && message.messageType === "text" && !message.fileName);
+  const isAudio = message.messageType === "audio";
+  const isFile = message.messageType === "file";
+
+  const replyContent = message.replyTo
+    ? (() => {
+        const rt = message.replyTo;
+        const c = isOwnMessage ? (rt.senderCopy || rt.content) : rt.content;
+        if (!c) return rt.fileName || "Attachment";
+        try {
+          if (c.includes(":")) return encryptionService.decryptFromUser(c);
+        } catch {}
+        return c;
+      })()
+    : null;
+
   return (
     <div
       className={cn(
-        "flex flex-col max-w-lg mb-3",
+        "flex flex-col max-w-lg mb-3 group relative",
         isOwnMessage ? "ml-auto items-end" : "mr-auto items-start"
       )}
       data-testid={`message-${message.id}`}
     >
+      {/* Reply quote preview */}
+      {message.replyTo && replyContent && (
+        <div className={cn(
+          "text-xs px-3 py-1.5 rounded-t-xl mb-0.5 max-w-xs border-l-2 opacity-80",
+          isOwnMessage
+            ? "bg-primary/80 text-primary-foreground border-primary-foreground/40 rounded-br-none"
+            : "bg-secondary text-foreground border-muted-foreground/40 rounded-bl-none"
+        )}>
+          <span className="font-semibold block text-[11px] mb-0.5">
+            {message.replyTo.sender.displayName}
+          </span>
+          <span className="line-clamp-1">{replyContent}</span>
+        </div>
+      )}
+
+      {/* Hover action buttons */}
+      <div className={cn(
+        "flex items-center gap-1 mb-1 invisible group-hover:visible",
+        isOwnMessage ? "flex-row-reverse" : "flex-row"
+      )}>
+        {onReply && (
+          <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => onReply(message)} data-testid={`button-reply-${message.id}`}>
+            <Reply className="h-3 w-3" />
+          </Button>
+        )}
+        {isOwnMessage && onEdit && message.messageType !== "audio" && message.messageType !== "file" && (
+          <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => onEdit(message)} data-testid={`button-edit-${message.id}`}>
+            <Pencil className="h-3 w-3" />
+          </Button>
+        )}
+        {onForward && (
+          <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => onForward(message)} data-testid={`button-forward-${message.id}`}>
+            <Forward className="h-3 w-3" />
+          </Button>
+        )}
+        {onPin && (
+          <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => onPin(message.id)} data-testid={`button-pin-${message.id}`}>
+            <Pin className="h-3 w-3" />
+          </Button>
+        )}
+        <div className="relative">
+          <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => setShowEmojiPicker(v => !v)} data-testid={`button-react-${message.id}`}>
+            <Smile className="h-3 w-3" />
+          </Button>
+          {showEmojiPicker && (
+            <div className={cn(
+              "absolute bottom-7 bg-popover border rounded-xl shadow-lg p-2 flex gap-1 z-50",
+              isOwnMessage ? "right-0" : "left-0"
+            )}>
+              {QUICK_REACTIONS.map(emoji => (
+                <button
+                  key={emoji}
+                  className="text-lg hover:scale-110 transition-transform px-1"
+                  onClick={() => handleReaction(emoji)}
+                  data-testid={`button-emoji-${emoji}`}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Message bubble */}
       <div
         className={cn(
           "rounded-2xl overflow-hidden",
-          message.imageUrl && !message.content ? "" : "p-3",
+          (isImage && message.imageUrl && !decryptedContent) ? "" : "p-3",
           isOwnMessage
             ? "bg-primary text-primary-foreground rounded-br-md"
             : "bg-secondary text-foreground rounded-bl-md"
         )}
       >
-        {message.imageUrl && (
+        {/* Image content */}
+        {isImage && message.imageUrl && (
           <>
             <img
               src={message.imageUrl}
@@ -76,31 +275,79 @@ export function MessageBubble({ message, isOwnMessage, recipientPublicKey }: Mes
             <Dialog open={imageModalOpen} onOpenChange={setImageModalOpen}>
               <DialogContent className="max-w-4xl bg-black/90 border-none">
                 <DialogTitle className="sr-only">Image preview</DialogTitle>
-                <img
-                  src={message.imageUrl}
-                  alt="Full size image"
-                  className="w-full h-auto max-h-[90vh] object-contain"
-                />
+                <img src={message.imageUrl} alt="Full size image" className="w-full h-auto max-h-[90vh] object-contain" />
               </DialogContent>
             </Dialog>
           </>
         )}
+
+        {/* Audio content */}
+        {isAudio && message.imageUrl && (
+          <AudioPlayer src={message.imageUrl} />
+        )}
+
+        {/* File content */}
+        {isFile && message.imageUrl && (
+          <FileCard
+            fileName={message.fileName || "File"}
+            fileSize={message.fileSize}
+            fileMimeType={message.fileMimeType}
+            fileUrl={message.imageUrl}
+            isOwnMessage={isOwnMessage}
+          />
+        )}
+
+        {/* Text content */}
         {decryptedContent && (
           <p className="text-[15px] leading-relaxed whitespace-pre-wrap break-words">
             {decryptedContent}
           </p>
         )}
       </div>
-      <div className="flex items-center gap-2 mt-1 px-1">
+
+      {/* Reactions */}
+      {localReactions.length > 0 && (
+        <div className={cn("flex flex-wrap gap-1 mt-1", isOwnMessage ? "justify-end" : "justify-start")}>
+          {localReactions.map(r => (
+            <button
+              key={r.emoji}
+              onClick={() => handleReaction(r.emoji)}
+              className={cn(
+                "flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border transition-colors",
+                r.userIds.includes(currentUserId)
+                  ? "bg-primary/20 border-primary/40"
+                  : "bg-secondary border-muted hover:bg-muted"
+              )}
+              data-testid={`reaction-${message.id}-${r.emoji}`}
+            >
+              <span>{r.emoji}</span>
+              {r.count > 1 && <span className="text-muted-foreground">{r.count}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Timestamp / status row */}
+      <div className={cn("flex items-center gap-2 mt-1 px-1", isOwnMessage ? "flex-row-reverse" : "flex-row")}>
         {isEncrypted && (
           <div className="flex items-center gap-1 text-xs text-muted-foreground" title="End-to-end encrypted">
             <Lock className="w-3 h-3" />
-            <span>Encrypted</span>
           </div>
+        )}
+        {message.editedAt && (
+          <span className="text-xs text-muted-foreground italic">edited</span>
         )}
         <span className="text-xs text-muted-foreground">
           {formatDistanceToNow(new Date(message.createdAt!), { addSuffix: true })}
         </span>
+        {isOwnMessage && (
+          <span className="text-xs" title={message.isRead ? "Read" : "Sent"}>
+            {message.isRead
+              ? <CheckCheck className="w-3.5 h-3.5 text-blue-400" />
+              : <Check className="w-3.5 h-3.5 text-muted-foreground" />
+            }
+          </span>
+        )}
       </div>
     </div>
   );

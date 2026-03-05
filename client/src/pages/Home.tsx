@@ -18,14 +18,15 @@ import { GroupAdminPanel } from "@/components/GroupAdminPanel";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Shield, Settings, MoreHorizontal, X, Megaphone } from "lucide-react";
+import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Shield, Settings, MoreHorizontal, X, Megaphone, Search } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetClose, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useLocation } from "wouter";
 import { NetworkSettings } from "@/components/NetworkSettings";
 import { getOrCreateAnonymousUser, clearAnonymousUser } from "@/lib/anonymousUser";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { ConversationWithUser, MessageWithSender, User } from "@shared/schema";
+import type { ConversationWithUser, MessageWithSender, User, Conversation } from "@shared/schema";
+import type { SendMessageOptions } from "@/components/ChatArea";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useWebSocket, WebSocketMessage } from "@/hooks/useWebSocket";
@@ -74,6 +75,8 @@ export default function Home() {
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isGroupAdminPanelOpen, setIsGroupAdminPanelOpen] = useState(false);
   const [isNetworkSettingsOpen, setIsNetworkSettingsOpen] = useState(false);
+  const [forwardMessage, setForwardMessage] = useState<MessageWithSender | null>(null);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [livestreamState, setLivestreamState] = useState<{
     open: boolean;
     groupId: string | null;
@@ -191,6 +194,16 @@ export default function Home() {
     ) {
       // Forward livestream signaling messages to the modal
       setLivestreamWsMessage(message);
+    } else if (message.type === "message_edited") {
+      queryClient.invalidateQueries({ queryKey: ["/api/messages", message.conversationId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/messages", selectedConversationId] });
+    } else if (message.type === "message_reaction") {
+      queryClient.invalidateQueries({ queryKey: ["/api/messages", selectedConversationId] });
+    } else if (message.type === "message_pinned") {
+      queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+    } else if (message.type === "messages_read") {
+      queryClient.invalidateQueries({ queryKey: ["/api/messages", message.conversationId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/messages", selectedConversationId] });
     }
   }, [toast, selectedConversationId]);
 
@@ -360,40 +373,34 @@ export default function Home() {
     }
   };
 
-  const handleSendMessage = async (content: string, imageUrl?: string) => {
+  const handleSendMessage = async (options: SendMessageOptions) => {
+    const { content, imageUrl, messageType = "text", fileName, fileSize, fileMimeType, replyToMessageId } = options;
     if (!selectedConversationId || (!content && !imageUrl)) return;
 
     try {
-      let encryptedContent = content;
+      let encryptedContent = content || null;
       let senderCopy: string | null = null;
       
-      // Encrypt message content if it exists and we have encryption keys
       if (content && selectedConversation) {
         const encryptionKeys = encryptionService.loadKeyPair();
         const myPublicKey = encryptionService.getPublicKeyBase64();
         
         if (encryptionKeys) {
-          // For one-on-one chats, encrypt using the other user's public key
           if (!selectedConversation.isGroup && selectedConversation.otherUser?.publicKey) {
             try {
               encryptedContent = encryptionService.encryptForUser(content, selectedConversation.otherUser.publicKey);
-              
-              // Also encrypt a copy for the sender so they can read their own messages
               if (myPublicKey) {
                 senderCopy = encryptionService.encryptForUser(content, myPublicKey);
               }
             } catch (error: any) {
-              console.error("Encryption failed:", error?.message || String(error) || "Unknown error");
+              console.error("Encryption failed:", error?.message || String(error));
               toast({
                 title: "Encryption warning",
-                description: "Message sent without encryption. Regenerate your keys if this persists.",
+                description: "Message sent without encryption.",
                 variant: "destructive",
               });
-              // Fall back to unencrypted if encryption fails
             }
           }
-          // For group chats, encrypt with a group key (future enhancement)
-          // For now, group messages remain unencrypted
         }
       }
 
@@ -403,6 +410,11 @@ export default function Home() {
         content: encryptedContent || null,
         senderCopy: senderCopy,
         imageUrl: imageUrl || null,
+        messageType,
+        fileName: fileName || null,
+        fileSize: fileSize || null,
+        fileMimeType: fileMimeType || null,
+        replyToMessageId: replyToMessageId || null,
       });
 
       queryClient.invalidateQueries({ queryKey: ["/api/messages", selectedConversationId] });
@@ -413,6 +425,29 @@ export default function Home() {
       }
     } catch (error) {
       console.error("Failed to send message:", error);
+    }
+  };
+
+  const handleForwardMessage = async (targetConversationId: string) => {
+    if (!forwardMessage) return;
+    try {
+      await apiRequest("POST", "/api/messages", {
+        conversationId: targetConversationId,
+        senderId: currentUser?.id,
+        content: forwardMessage.content || null,
+        senderCopy: forwardMessage.senderCopy || null,
+        imageUrl: forwardMessage.imageUrl || null,
+        messageType: forwardMessage.messageType || "text",
+        fileName: forwardMessage.fileName || null,
+        fileSize: forwardMessage.fileSize || null,
+        fileMimeType: forwardMessage.fileMimeType || null,
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/messages", targetConversationId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+      setForwardMessage(null);
+      toast({ title: "Message forwarded" });
+    } catch {
+      toast({ variant: "destructive", title: "Failed to forward message" });
     }
   };
 
@@ -701,6 +736,14 @@ export default function Home() {
                     </Button>
                   </>
                 )}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setIsSearchOpen(v => !v)}
+                  data-testid="button-search-messages"
+                >
+                  <Search className="h-5 w-5" />
+                </Button>
               </div>
             </div>
 
@@ -708,6 +751,7 @@ export default function Home() {
               messages={messages}
               currentUserId={currentUser.id}
               conversationId={selectedConversationId!}
+              conversation={selectedConversation as unknown as Conversation}
               otherUserDisplayName={
                 selectedConversation.isGroup && selectedConversation.group
                   ? selectedConversation.group.name
@@ -716,6 +760,9 @@ export default function Home() {
               otherUserPublicKey={selectedConversation.otherUser?.publicKey || undefined}
               onSendMessage={handleSendMessage}
               isLoading={messagesLoading}
+              onOpenForward={setForwardMessage}
+              searchOpen={isSearchOpen}
+              onSearchClose={() => setIsSearchOpen(false)}
             />
           </>
         ) : (
@@ -832,6 +879,38 @@ export default function Home() {
           currentUserId={currentUser.id}
           wsMessage={livestreamWsMessage}
         />
+      )}
+
+      {/* Forward message modal */}
+      {forwardMessage && (
+        <Sheet open={!!forwardMessage} onOpenChange={(o) => { if (!o) setForwardMessage(null); }}>
+          <SheetContent side="bottom" className="h-auto max-h-[60vh]">
+            <div className="p-4">
+              <h3 className="font-semibold mb-1">Forward Message</h3>
+              <p className="text-sm text-muted-foreground mb-4">Select a conversation to forward to</p>
+              <div className="space-y-2 overflow-y-auto max-h-[40vh]">
+                {conversations.filter(c => c.id !== selectedConversationId).map(c => {
+                  const name = c.isGroup && c.group ? c.group.name : c.otherUser?.displayName || "Unknown";
+                  return (
+                    <button
+                      key={c.id}
+                      onClick={() => handleForwardMessage(c.id)}
+                      className="w-full flex items-center gap-3 p-3 rounded-lg hover-elevate text-left"
+                      data-testid={`button-forward-to-${c.id}`}
+                    >
+                      <UserAvatar
+                        displayName={name}
+                        avatarColor={c.group?.avatarColor || c.otherUser?.avatarColor || "#888"}
+                        size="sm"
+                      />
+                      <span className="font-medium text-sm">{name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </SheetContent>
+        </Sheet>
       )}
 
       <div className="fixed bottom-4 left-4 z-50">

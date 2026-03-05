@@ -1,7 +1,7 @@
 import { db } from "./db";
-import { users, conversations, messages, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats, qpWithdrawals, stories, storyViews, livestreams, errorReports, blockedUsers, mutedConversations, favoriteConversations, userReports, adTopics, userInterests, userSessions, advertisers, adCampaigns, adImpressions, adPayments, userAdPreferences } from "@shared/schema";
-import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings, QpWithdrawal, InsertQpWithdrawal, UserWithNft, Story, InsertStory, StoryView, InsertStoryView, StoryWithUser, Livestream, InsertLivestream, ErrorReport, InsertErrorReport, AdTopic, InsertAdTopic, UserInterest, InsertUserInterest, Advertiser, InsertAdvertiser, AdCampaign, InsertAdCampaign, AdImpression, InsertAdImpression, AdPayment, InsertAdPayment, UserAdPreference, AdCampaignWithStats } from "@shared/schema";
-import { eq, and, or, desc, inArray, avg, count, sql as drizzleSql, lt } from "drizzle-orm";
+import { users, conversations, messages, messageReactions, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, groupKeys, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats, qpWithdrawals, stories, storyViews, livestreams, errorReports, blockedUsers, mutedConversations, favoriteConversations, userReports, adTopics, userInterests, userSessions, advertisers, adCampaigns, adImpressions, adPayments, userAdPreferences } from "@shared/schema";
+import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, MessageReactionGroup, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings, QpWithdrawal, InsertQpWithdrawal, UserWithNft, Story, InsertStory, StoryView, InsertStoryView, StoryWithUser, Livestream, InsertLivestream, ErrorReport, InsertErrorReport, GroupKey, AdTopic, InsertAdTopic, UserInterest, InsertUserInterest, Advertiser, InsertAdvertiser, AdCampaign, InsertAdCampaign, AdImpression, InsertAdImpression, AdPayment, InsertAdPayment, UserAdPreference, AdCampaignWithStats } from "@shared/schema";
+import { eq, and, or, desc, inArray, avg, count, sql as drizzleSql, lt, ilike } from "drizzle-orm";
 import crypto from "crypto";
 
 export interface IStorage {
@@ -26,6 +26,12 @@ export interface IStorage {
   getConversationMessages(conversationId: string): Promise<MessageWithSender[]>;
   createMessage(message: InsertMessage): Promise<Message>;
   markMessagesAsRead(conversationId: string, userId: string): Promise<void>;
+  editMessage(messageId: string, content: string): Promise<Message | undefined>;
+  addReaction(messageId: string, userId: string, emoji: string): Promise<void>;
+  removeReaction(messageId: string, userId: string, emoji: string): Promise<void>;
+  getMessageReactions(messageId: string): Promise<import("@shared/schema").MessageReactionGroup[]>;
+  pinMessage(conversationId: string, messageId: string | null): Promise<void>;
+  searchMessages(conversationId: string, query: string): Promise<MessageWithSender[]>;
   
   createPayment(payment: InsertPayment): Promise<Payment>;
   getUserPayments(userId: string): Promise<Payment[]>;
@@ -59,6 +65,9 @@ export interface IStorage {
   banGroupMember(groupId: string, userId: string): Promise<void>;
   muteGroupMember(groupId: string, userId: string, isMuted: boolean): Promise<void>;
   setGroupAdmin(groupId: string, userId: string, isAdmin: boolean): Promise<void>;
+  getGroupKey(groupId: string, userId: string): Promise<GroupKey | undefined>;
+  setGroupKey(groupId: string, userId: string, encryptedKey: string): Promise<GroupKey>;
+  getGroupKeys(groupId: string): Promise<GroupKey[]>;
 
   getAllNftProfilePictures(userId?: string): Promise<NftProfilePictureWithOwnership[]>;
   getNftProfilePicture(id: string): Promise<NftProfilePicture | undefined>;
@@ -344,14 +353,89 @@ export class DatabaseStorage implements IStorage {
     const messagesWithSenders = await Promise.all(
       msgs.map(async (msg) => {
         const sender = await this.getUserWithNft(msg.senderId);
+        const reactions = await this.getMessageReactions(msg.id);
+        let replyTo: MessageWithSender | null = null;
+        if (msg.replyToMessageId) {
+          const replyMsg = await db.select().from(messages).where(eq(messages.id, msg.replyToMessageId)).limit(1);
+          if (replyMsg[0]) {
+            const replySender = await this.getUserWithNft(replyMsg[0].senderId);
+            replyTo = { ...replyMsg[0], sender: replySender!, reactions: [] };
+          }
+        }
         return {
           ...msg,
           sender: sender!,
+          reactions,
+          replyTo,
         };
       })
     );
 
     return messagesWithSenders;
+  }
+
+  async editMessage(messageId: string, content: string): Promise<Message | undefined> {
+    const result = await db
+      .update(messages)
+      .set({ content, editedAt: new Date() })
+      .where(eq(messages.id, messageId))
+      .returning();
+    return result[0];
+  }
+
+  async addReaction(messageId: string, userId: string, emoji: string): Promise<void> {
+    await db
+      .insert(messageReactions)
+      .values({ messageId, userId, emoji })
+      .onConflictDoNothing();
+  }
+
+  async removeReaction(messageId: string, userId: string, emoji: string): Promise<void> {
+    await db
+      .delete(messageReactions)
+      .where(and(
+        eq(messageReactions.messageId, messageId),
+        eq(messageReactions.userId, userId),
+        eq(messageReactions.emoji, emoji)
+      ));
+  }
+
+  async getMessageReactions(messageId: string): Promise<MessageReactionGroup[]> {
+    const reactions = await db
+      .select()
+      .from(messageReactions)
+      .where(eq(messageReactions.messageId, messageId));
+
+    const grouped = new Map<string, string[]>();
+    for (const r of reactions) {
+      if (!grouped.has(r.emoji)) grouped.set(r.emoji, []);
+      grouped.get(r.emoji)!.push(r.userId);
+    }
+    return Array.from(grouped.entries()).map(([emoji, userIds]) => ({ emoji, count: userIds.length, userIds }));
+  }
+
+  async pinMessage(conversationId: string, messageId: string | null): Promise<void> {
+    await db
+      .update(conversations)
+      .set({ pinnedMessageId: messageId })
+      .where(eq(conversations.id, conversationId));
+  }
+
+  async searchMessages(conversationId: string, query: string): Promise<MessageWithSender[]> {
+    const msgs = await db
+      .select()
+      .from(messages)
+      .where(and(
+        eq(messages.conversationId, conversationId),
+        ilike(messages.content, `%${query}%`)
+      ))
+      .orderBy(desc(messages.createdAt))
+      .limit(50);
+
+    return await Promise.all(msgs.map(async (msg) => {
+      const sender = await this.getUserWithNft(msg.senderId);
+      return { ...msg, sender: sender!, reactions: [], replyTo: null };
+    }));
   }
 
   async createMessage(insertMessage: InsertMessage): Promise<Message> {
@@ -516,37 +600,50 @@ export class DatabaseStorage implements IStorage {
   }
 
   async sendMoney(fromUserId: string, toUserId: string, amount: string): Promise<QpTransaction> {
-    const fromWallet = await this.getOrCreateWallet(fromUserId);
-    const toWallet = await this.getOrCreateWallet(toUserId);
-    
-    if (parseFloat(fromWallet.balance) < parseFloat(amount)) {
-      throw new Error('Insufficient balance');
-    }
+    // Ensure both wallets exist before transaction
+    await this.getOrCreateWallet(fromUserId);
+    await this.getOrCreateWallet(toUserId);
+
+    const amountNum = parseFloat(amount);
+    if (isNaN(amountNum) || amountNum <= 0) throw new Error('Invalid amount');
 
     const lastTx = await this.getLastTransaction();
     const previousHash = lastTx?.blockHash || '0';
     const nonce = Math.floor(Math.random() * 1000000);
     const blockHash = this.generateBlockHash(`SEND:${fromUserId}:${toUserId}:${amount}`, previousHash, nonce);
 
-    await db.update(wallets)
-      .set({ balance: (parseFloat(fromWallet.balance) - parseFloat(amount)).toFixed(2) })
-      .where(eq(wallets.userId, fromUserId));
+    return await db.transaction(async (tx) => {
+      // Atomically deduct from sender — only succeeds if balance is sufficient
+      const deducted = await tx.update(wallets)
+        .set({ balance: drizzleSql`(${wallets.balance}::numeric - ${amountNum}::numeric)::text` })
+        .where(and(
+          eq(wallets.userId, fromUserId),
+          drizzleSql`${wallets.balance}::numeric >= ${amountNum}::numeric`
+        ))
+        .returning({ balance: wallets.balance });
 
-    await db.update(wallets)
-      .set({ balance: (parseFloat(toWallet.balance) + parseFloat(amount)).toFixed(2) })
-      .where(eq(wallets.userId, toUserId));
+      if (deducted.length === 0) {
+        throw new Error('Insufficient balance');
+      }
 
-    const tx = await db.insert(qpTransactions).values({
-      fromUserId,
-      toUserId,
-      amount,
-      type: 'send',
-      blockHash,
-      previousHash,
-      nonce,
-    }).returning();
+      // Credit recipient
+      await tx.update(wallets)
+        .set({ balance: drizzleSql`(${wallets.balance}::numeric + ${amountNum}::numeric)::text` })
+        .where(eq(wallets.userId, toUserId));
 
-    return tx[0];
+      // Insert transaction record
+      const result = await tx.insert(qpTransactions).values({
+        fromUserId,
+        toUserId,
+        amount,
+        type: 'send',
+        blockHash,
+        previousHash,
+        nonce,
+      }).returning();
+
+      return result[0];
+    });
   }
 
   async getTransactionHistory(userId: string, limit: number = 10): Promise<QpTransactionWithUsers[]> {
@@ -758,6 +855,30 @@ export class DatabaseStorage implements IStorage {
         eq(groupMembers.groupId, groupId),
         eq(groupMembers.userId, userId)
       ));
+  }
+
+  async getGroupKey(groupId: string, userId: string): Promise<GroupKey | undefined> {
+    const result = await db.select().from(groupKeys)
+      .where(and(eq(groupKeys.groupId, groupId), eq(groupKeys.userId, userId)))
+      .limit(1);
+    return result[0];
+  }
+
+  async setGroupKey(groupId: string, userId: string, encryptedKey: string): Promise<GroupKey> {
+    const existing = await this.getGroupKey(groupId, userId);
+    if (existing) {
+      const updated = await db.update(groupKeys)
+        .set({ encryptedKey })
+        .where(and(eq(groupKeys.groupId, groupId), eq(groupKeys.userId, userId)))
+        .returning();
+      return updated[0];
+    }
+    const inserted = await db.insert(groupKeys).values({ groupId, userId, encryptedKey }).returning();
+    return inserted[0];
+  }
+
+  async getGroupKeys(groupId: string): Promise<GroupKey[]> {
+    return await db.select().from(groupKeys).where(eq(groupKeys.groupId, groupId));
   }
 
   async getAllNftProfilePictures(userId?: string): Promise<NftProfilePictureWithOwnership[]> {

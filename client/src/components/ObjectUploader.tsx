@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 interface ObjectUploaderProps {
   maxNumberOfFiles?: number;
   maxFileSize?: number;
+  accept?: string;
   onGetUploadParameters: () => Promise<{
     method: "PUT";
     url: string;
@@ -19,6 +20,7 @@ interface ObjectUploaderProps {
 export function ObjectUploader({
   maxNumberOfFiles = 1,
   maxFileSize = 10485760,
+  accept = "image/*",
   onGetUploadParameters,
   onComplete,
   onUploadStart,
@@ -81,7 +83,7 @@ export function ObjectUploader({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*"
+        accept={accept}
         onChange={handleFileChange}
         style={{ display: "none" }}
         data-testid="input-file-upload"

@@ -15,7 +15,18 @@ The frontend is built with React 18 and TypeScript, using Vite for fast developm
 The backend uses Express.js for REST APIs and `ws` for WebSocket real-time communication, all in TypeScript. It follows a RESTful API design with WebSocket events for real-time features like typing indicators and new messages. The database layer uses Drizzle ORM with a repository pattern for type-safe interactions and schema validation via Zod. Real-time communication manages connections in-memory and broadcasts events. File uploads are handled via client-to-storage direct uploads to Google Cloud Storage (Replit Object Storage sidecar).
 
 ### Data Model
-Key entities include Users (with optional email, anonymity flag, VIP status, NFT avatar), Conversations, Messages (with ephemeral options), Stories, Story Views, Payments (QP transfers), Friend Requests, NFT Profile Pictures, User NFT Ownership, and QP Withdrawals. Relationships link messages to conversations and senders, and payments to sender/recipient. Schema validation is performed using Zod generated from Drizzle tables.
+Key entities include Users (with optional email, anonymity flag, VIP status, NFT avatar), Conversations, Messages (with ephemeral options, reply threading, reactions, editing), Stories, Story Views, Payments (QP transfers), Friend Requests, NFT Profile Pictures, User NFT Ownership, QP Withdrawals, and Group Encryption Keys. Relationships link messages to conversations and senders, and payments to sender/recipient. Schema validation is performed using Zod generated from Drizzle tables.
+
+### Security Features
+- **Rate Limiting**: Login (10 req/15min) and signup (5 req/15min) are rate-limited per IP using in-memory counters
+- **Password Requirements**: Minimum 8 characters with at least one letter and one number enforced at signup
+- **Public Key Ownership**: Users can only update their own ML-KEM public key (ownership enforced on the server)
+- **TURN Credentials Auth**: TURN/ICE server credentials require an authenticated session
+- **Block Checks**: Friend requests and DM messages blocked if either party has blocked the other
+- **Wallet Transactions**: QP transfers use atomic DB transactions to prevent race conditions and double-spending
+- **WebSocket Delivery**: Messages always attempted for delivery to all authenticated users with open WebSocket connections
+- **Group Key Exchange**: ML-KEM-768 encrypted group key per member stored in `group_keys` table; three API endpoints for distributing and retrieving encrypted keys
+- **Anonymous Cleanup**: Efficient SQL query targets only inactive anonymous users instead of loading all users
 
 ### Privacy-Focused Advertising System
 TalkOnce implements a privacy-first advertising system where:

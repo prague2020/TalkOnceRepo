@@ -39,12 +39,22 @@ export const groupMembers = pgTable("group_members", {
   joinedAt: timestamp("joined_at").defaultNow(),
 });
 
+// Group encryption keys: each member gets the group AES key encrypted with their ML-KEM public key
+export const groupKeys = pgTable("group_keys", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  groupId: varchar("group_id").notNull().references(() => groups.id),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  encryptedKey: text("encrypted_key").notNull(), // AES key encrypted for this member's ML-KEM public key
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const conversations = pgTable("conversations", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   user1Id: varchar("user1_id").references(() => users.id),
   user2Id: varchar("user2_id").references(() => users.id),
   isGroup: boolean("is_group").default(false).notNull(),
   groupId: varchar("group_id").references(() => groups.id),
+  pinnedMessageId: varchar("pinned_message_id"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -53,12 +63,26 @@ export const messages = pgTable("messages", {
   conversationId: varchar("conversation_id").notNull().references(() => conversations.id),
   senderId: varchar("sender_id").notNull().references(() => users.id),
   content: text("content"),
-  senderCopy: text("sender_copy"), // Encrypted copy for sender to read their own messages
+  senderCopy: text("sender_copy"),
   imageUrl: text("image_url"),
   isRead: boolean("is_read").default(false),
   isEphemeral: boolean("is_ephemeral").default(false).notNull(),
   timerSeconds: integer("timer_seconds"),
   expiresAt: timestamp("expires_at"),
+  replyToMessageId: varchar("reply_to_message_id"),
+  editedAt: timestamp("edited_at"),
+  messageType: text("message_type").default("text").notNull(), // text, image, audio, file
+  fileName: text("file_name"),
+  fileSize: integer("file_size"),
+  fileMimeType: text("file_mime_type"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const messageReactions = pgTable("message_reactions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  messageId: varchar("message_id").notNull().references(() => messages.id),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  emoji: text("emoji").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -351,6 +375,11 @@ export const insertGroupMemberSchema = createInsertSchema(groupMembers).omit({
   joinedAt: true,
 });
 
+export const insertGroupKeySchema = createInsertSchema(groupKeys).omit({
+  id: true,
+  createdAt: true,
+});
+
 export const insertConversationSchema = createInsertSchema(conversations).omit({
   id: true,
   createdAt: true,
@@ -360,6 +389,12 @@ export const insertMessageSchema = createInsertSchema(messages).omit({
   id: true,
   createdAt: true,
   isRead: true,
+  editedAt: true,
+});
+
+export const insertMessageReactionSchema = createInsertSchema(messageReactions).omit({
+  id: true,
+  createdAt: true,
 });
 
 export const insertPaymentSchema = createInsertSchema(payments).omit({
@@ -563,6 +598,10 @@ export type FavoriteConversation = typeof favoriteConversations.$inferSelect;
 export type InsertFavoriteConversation = z.infer<typeof insertFavoriteConversationSchema>;
 export type UserReport = typeof userReports.$inferSelect;
 export type InsertUserReport = z.infer<typeof insertUserReportSchema>;
+export type MessageReaction = typeof messageReactions.$inferSelect;
+export type InsertMessageReaction = z.infer<typeof insertMessageReactionSchema>;
+export type GroupKey = typeof groupKeys.$inferSelect;
+export type InsertGroupKey = z.infer<typeof insertGroupKeySchema>;
 
 // ========== ADVERTISING SYSTEM TYPES ==========
 export type AdTopic = typeof adTopics.$inferSelect;
@@ -611,8 +650,16 @@ export interface GroupWithMembers extends Group {
   memberCount: number;
 }
 
+export interface MessageReactionGroup {
+  emoji: string;
+  count: number;
+  userIds: string[];
+}
+
 export interface MessageWithSender extends Message {
   sender: UserWithNft;
+  replyTo?: MessageWithSender | null;
+  reactions?: MessageReactionGroup[];
 }
 
 export interface QpTransactionWithUsers extends QpTransaction {
