@@ -2728,27 +2728,54 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // ========== ADVERTISER PORTAL ROUTES ==========
 
-  // Register as advertiser
+  // Get advertiser account for the current logged-in TalkOnce user
+  app.get("/api/advertisers/me", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+      const advertiser = await storage.getAdvertiserByUserId(userId);
+      if (!advertiser) return res.status(404).json({ error: "No advertiser account" });
+      res.json(advertiser);
+    } catch (error) {
+      console.error("Error fetching advertiser by user:", error);
+      res.status(500).json({ error: "Failed to fetch advertiser" });
+    }
+  });
+
+  // Register as advertiser (linked to current TalkOnce account)
   app.post("/api/advertisers", async (req, res) => {
     try {
-      const { email, companyName, website, userId } = req.body;
-      
-      if (!email || !companyName) {
-        return res.status(400).json({ error: "Email and company name required" });
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+      const { companyName, website } = req.body;
+      if (!companyName) {
+        return res.status(400).json({ error: "Company name required" });
       }
+
+      // Check if user already has an advertiser account
+      const existing = await storage.getAdvertiserByUserId(userId);
+      if (existing) return res.json(existing);
+
+      // Use the TalkOnce user's email if available
+      const user = await storage.getUser(userId);
+      const email = user?.email || `user-${userId}@talkonce.app`;
 
       const advertiser = await storage.createAdvertiser({ email, companyName, website, userId });
       res.json(advertiser);
     } catch (error: any) {
       if (error.code === "23505") {
-        return res.status(409).json({ error: "An advertiser with this email already exists" });
+        return res.status(409).json({ error: "Advertiser account already exists" });
       }
       console.error("Error creating advertiser:", error);
       res.status(500).json({ error: "Failed to create advertiser" });
     }
   });
 
-  // Get advertiser by email
+  // Get advertiser by email (kept for legacy compatibility)
   app.get("/api/advertisers/by-email/:email", async (req, res) => {
     try {
       const { email } = req.params;

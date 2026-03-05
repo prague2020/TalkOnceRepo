@@ -1626,6 +1626,11 @@ export class DatabaseStorage implements IStorage {
     return result[0];
   }
 
+  async getAdvertiserByUserId(userId: string): Promise<Advertiser | undefined> {
+    const result = await db.select().from(advertisers).where(eq(advertisers.userId, userId)).limit(1);
+    return result[0];
+  }
+
   async getAdvertiserCampaigns(advertiserId: string): Promise<AdCampaignWithStats[]> {
     const campaigns = await db
       .select()

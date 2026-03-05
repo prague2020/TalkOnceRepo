@@ -10,7 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { BarChart3, DollarSign, Eye, MousePointer, Plus, Rocket, Shield, Target } from "lucide-react";
+import { getCurrentUserId } from "@/lib/anonymousUser";
+import { BarChart3, DollarSign, Eye, MousePointer, Plus, Rocket, Shield, Target, ArrowLeft } from "lucide-react";
 import { Link } from "wouter";
 
 interface AdTopic {
@@ -43,36 +44,20 @@ interface Advertiser {
   isVerified: boolean;
 }
 
-function AdvertiserRegistration({ onSuccess }: { onSuccess: (advertiser: Advertiser) => void }) {
-  const [email, setEmail] = useState("");
+function AdvertiserSetup() {
   const [companyName, setCompanyName] = useState("");
   const [website, setWebsite] = useState("");
   const { toast } = useToast();
 
-  const registerMutation = useMutation({
+  const setupMutation = useMutation({
     mutationFn: () =>
-      apiRequest("POST", "/api/advertisers", { email, companyName, website }),
-    onSuccess: (data) => {
-      toast({ title: "Account created successfully!" });
-      onSuccess(data);
+      apiRequest("POST", "/api/advertisers", { companyName, website }),
+    onSuccess: () => {
+      toast({ title: "Advertiser account created!" });
+      queryClient.invalidateQueries({ queryKey: ["/api/advertisers/me"] });
     },
     onError: () => {
       toast({ title: "Failed to create account", variant: "destructive" });
-    },
-  });
-
-  const loginMutation = useMutation({
-    mutationFn: (email: string) =>
-      fetch(`/api/advertisers/by-email/${encodeURIComponent(email)}`).then((r) => {
-        if (!r.ok) throw new Error("Not found");
-        return r.json();
-      }),
-    onSuccess: (data) => {
-      toast({ title: "Welcome back!" });
-      onSuccess(data);
-    },
-    onError: () => {
-      toast({ title: "Account not found", variant: "destructive" });
     },
   });
 
@@ -82,24 +67,13 @@ function AdvertiserRegistration({ onSuccess }: { onSuccess: (advertiser: Adverti
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Target className="w-5 h-5" />
-            Advertiser Portal
+            Set Up Advertiser Account
           </CardTitle>
           <CardDescription>
-            Reach privacy-conscious users with interest-based targeting
+            Your TalkOnce account will be linked to this advertiser profile
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@company.com"
-              data-testid="input-advertiser-email"
-            />
-          </div>
           <div className="space-y-2">
             <Label htmlFor="companyName">Company Name</Label>
             <Input
@@ -120,25 +94,14 @@ function AdvertiserRegistration({ onSuccess }: { onSuccess: (advertiser: Adverti
               data-testid="input-company-website"
             />
           </div>
-          <div className="flex gap-2">
-            <Button
-              onClick={() => registerMutation.mutate()}
-              disabled={!email || !companyName || registerMutation.isPending}
-              className="flex-1"
-              data-testid="button-register-advertiser"
-            >
-              Create Account
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => loginMutation.mutate(email)}
-              disabled={!email || loginMutation.isPending}
-              className="flex-1"
-              data-testid="button-login-advertiser"
-            >
-              Login
-            </Button>
-          </div>
+          <Button
+            onClick={() => setupMutation.mutate()}
+            disabled={!companyName || setupMutation.isPending}
+            className="w-full"
+            data-testid="button-create-advertiser"
+          >
+            {setupMutation.isPending ? "Creating..." : "Create Advertiser Account"}
+          </Button>
           <p className="text-xs text-muted-foreground text-center">
             <Link href="/advertising-info" className="underline">
               Learn about our privacy-first ad system
@@ -273,7 +236,7 @@ function CampaignCreator({ advertiserId, onCreated }: { advertiserId: string; on
           data-testid="button-create-campaign"
         >
           <Rocket className="w-4 h-4 mr-2" />
-          Create Campaign
+          {createMutation.isPending ? "Creating..." : "Create Campaign"}
         </Button>
       </CardContent>
     </Card>
@@ -299,7 +262,7 @@ function CampaignCard({ campaign, advertiserId }: { campaign: Campaign; advertis
   return (
     <Card>
       <CardContent className="p-4">
-        <div className="flex items-start justify-between gap-4 mb-3">
+        <div className="flex items-start justify-between gap-4 mb-3 flex-wrap">
           <div className="min-w-0">
             <h4 className="font-medium truncate">{campaign.title}</h4>
             <p className="text-xs text-muted-foreground">{campaign.topic?.name}</p>
@@ -403,10 +366,17 @@ function AdvertiserDashboard({ advertiser }: { advertiser: Advertiser }) {
   return (
     <div className="min-h-screen bg-background p-4">
       <div className="max-w-4xl mx-auto">
-        <header className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-xl font-bold">{advertiser.companyName}</h1>
-            <p className="text-sm text-muted-foreground">{advertiser.email}</p>
+        <header className="flex items-center justify-between gap-4 mb-6 flex-wrap">
+          <div className="flex items-center gap-3">
+            <Link href="/app">
+              <Button variant="ghost" size="icon" data-testid="button-back-to-app">
+                <ArrowLeft className="w-4 h-4" />
+              </Button>
+            </Link>
+            <div>
+              <h1 className="text-xl font-bold">{advertiser.companyName}</h1>
+              <p className="text-sm text-muted-foreground">{advertiser.email}</p>
+            </div>
           </div>
           <Button
             onClick={() => setShowCreator(!showCreator)}
@@ -489,7 +459,7 @@ function AdvertiserDashboard({ advertiser }: { advertiser: Advertiser }) {
             <Card>
               <CardContent className="p-6 space-y-4">
                 <div className="flex items-start gap-3">
-                  <Shield className="w-5 h-5 text-green-500 mt-0.5" />
+                  <Shield className="w-5 h-5 text-green-500 mt-0.5 flex-shrink-0" />
                   <div>
                     <h4 className="font-medium">Privacy-First Targeting</h4>
                     <p className="text-sm text-muted-foreground">
@@ -499,7 +469,7 @@ function AdvertiserDashboard({ advertiser }: { advertiser: Advertiser }) {
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <Target className="w-5 h-5 text-blue-500 mt-0.5" />
+                  <Target className="w-5 h-5 text-blue-500 mt-0.5 flex-shrink-0" />
                   <div>
                     <h4 className="font-medium">Interest-Based Matching</h4>
                     <p className="text-sm text-muted-foreground">
@@ -509,7 +479,7 @@ function AdvertiserDashboard({ advertiser }: { advertiser: Advertiser }) {
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <DollarSign className="w-5 h-5 text-yellow-500 mt-0.5" />
+                  <DollarSign className="w-5 h-5 text-yellow-500 mt-0.5 flex-shrink-0" />
                   <div>
                     <h4 className="font-medium">Transparent Pricing</h4>
                     <p className="text-sm text-muted-foreground">
@@ -528,10 +498,45 @@ function AdvertiserDashboard({ advertiser }: { advertiser: Advertiser }) {
 }
 
 export default function AdvertiserPortal() {
-  const [advertiser, setAdvertiser] = useState<Advertiser | null>(null);
+  const userId = getCurrentUserId();
 
-  if (!advertiser) {
-    return <AdvertiserRegistration onSuccess={setAdvertiser} />;
+  const { data: advertiser, isLoading, error } = useQuery<Advertiser>({
+    queryKey: ["/api/advertisers/me"],
+    enabled: !!userId,
+    retry: false,
+  });
+
+  if (!userId) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+        <Card className="w-full max-w-md">
+          <CardContent className="py-8 text-center space-y-4">
+            <Target className="w-12 h-12 mx-auto text-muted-foreground" />
+            <p className="font-medium">Sign in to access the Advertiser Portal</p>
+            <p className="text-sm text-muted-foreground">
+              You need a TalkOnce account to run ad campaigns.
+            </p>
+            <Link href="/app">
+              <Button className="w-full" data-testid="button-go-to-app">
+                Go to TalkOnce
+              </Button>
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <p className="text-muted-foreground">Loading...</p>
+      </div>
+    );
+  }
+
+  if (!advertiser || (error as any)?.status === 404) {
+    return <AdvertiserSetup />;
   }
 
   return <AdvertiserDashboard advertiser={advertiser} />;
