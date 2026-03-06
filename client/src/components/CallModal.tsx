@@ -1332,7 +1332,7 @@ export function CallModal({
     <Dialog open={open} onOpenChange={handleDialogClose}>
       <DialogContent 
         className={showFullScreen 
-          ? "fixed inset-0 w-screen h-screen max-w-none max-h-none m-0 p-0 rounded-none border-0 bg-black"
+          ? "fixed inset-0 w-screen h-screen max-w-none max-h-none m-0 p-0 rounded-none border-0 bg-black translate-x-0 translate-y-0 overflow-hidden"
           : "max-w-4xl h-[80vh]"
         } 
         data-testid="call-modal"
