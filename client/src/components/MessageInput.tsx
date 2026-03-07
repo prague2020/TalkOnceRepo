@@ -157,7 +157,7 @@ export function MessageInput({
       mediaRecorderRef.current = recorder;
       chunksRef.current = [];
       recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
-      recorder.start();
+      recorder.start(100);
       setIsRecording(true);
       setRecordingTime(0);
       recordingTimerRef.current = setInterval(() => setRecordingTime(t => t + 1), 1000);
@@ -185,7 +185,7 @@ export function MessageInput({
           await fetch(uploadURL, {
             method: "PUT",
             body: blob,
-            headers: { "Content-Type": "audio/webm" },
+            headers: { "Content-Type": blobType },
             mode: "cors",
           });
           const { objectPath } = await apiRequest<{ objectPath: string }>("PUT", "/api/message-images", { imageURL: uploadURL });
