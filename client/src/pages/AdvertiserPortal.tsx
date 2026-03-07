@@ -52,9 +52,9 @@ function AdvertiserSetup() {
   const setupMutation = useMutation({
     mutationFn: () =>
       apiRequest("POST", "/api/advertisers", { companyName, website }),
-    onSuccess: () => {
+    onSuccess: (data) => {
       toast({ title: "Advertiser account created!" });
-      queryClient.invalidateQueries({ queryKey: ["/api/advertisers/me"] });
+      queryClient.setQueryData(["/api/advertisers/me"], data);
     },
     onError: () => {
       toast({ title: "Failed to create account", variant: "destructive" });
@@ -507,10 +507,20 @@ function AdvertiserDashboard({ advertiser }: { advertiser: Advertiser }) {
 export default function AdvertiserPortal() {
   const userId = getCurrentUserId();
 
-  const { data: advertiser, isLoading, error } = useQuery<Advertiser>({
+  const { data: advertiser, isLoading } = useQuery<Advertiser | null>({
     queryKey: ["/api/advertisers/me"],
     enabled: !!userId,
     retry: false,
+    queryFn: async () => {
+      if (!userId) return null;
+      const res = await fetch("/api/advertisers/me", {
+        credentials: "include",
+        headers: { "x-user-id": userId },
+      });
+      if (res.status === 401 || res.status === 404) return null;
+      if (!res.ok) return null;
+      return res.json();
+    },
   });
 
   if (!userId) {
@@ -542,7 +552,7 @@ export default function AdvertiserPortal() {
     );
   }
 
-  if (!advertiser || (error as any)?.status === 404) {
+  if (!advertiser) {
     return <AdvertiserSetup />;
   }
 

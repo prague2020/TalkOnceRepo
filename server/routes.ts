@@ -2748,8 +2748,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/advertisers", async (req, res) => {
     try {
       const headerUserId = req.headers["x-user-id"] as string;
-      const userId = await resolveUserId(headerUserId);
-      if (!userId) return res.status(401).json({ error: "Unauthorized" });
+      if (!headerUserId) return res.status(401).json({ error: "Unauthorized" });
+      // Resolve to DB user if possible; fall back to header value for direct DB UUIDs
+      const userId = (await resolveUserId(headerUserId)) ?? headerUserId;
 
       const { companyName, website } = req.body;
       if (!companyName) {
