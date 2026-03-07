@@ -253,7 +253,7 @@ export function MessageInput({
         </div>
       )}
 
-      <div className="p-3.5 flex items-end gap-2">
+      <div className="px-3 py-2.5 flex items-end gap-1.5">
         {/* Image uploader */}
         {!isRecording && !editMessage && (
           <ObjectUploader
@@ -264,7 +264,7 @@ export function MessageInput({
             onComplete={handleImageUploadComplete}
             onUploadStart={() => setIsUploading(true)}
           >
-            <ImagePlus className="h-4 w-4" />
+            <ImagePlus className="h-5 w-5" />
           </ObjectUploader>
         )}
 
@@ -284,7 +284,7 @@ export function MessageInput({
         {/* Recording indicator */}
         {isRecording && (
           <div className="flex items-center gap-2 text-red-500 text-sm animate-pulse">
-            <MicOff className="h-4 w-4" />
+            <MicOff className="h-5 w-5" />
             <span>{formatRecordingTime(recordingTime)}</span>
           </div>
         )}
@@ -299,7 +299,7 @@ export function MessageInput({
             onFocus={() => setIsFocused(true)}
             onBlur={() => setIsFocused(false)}
             placeholder={editMessage ? "Edit your message..." : "Type a message..."}
-            className="resize-none min-h-[42px] max-h-36 text-[15px] flex-1"
+            className="resize-none min-h-[46px] max-h-40 text-[15px] flex-1 leading-relaxed"
             rows={1}
             disabled={disabled || isUploading}
             data-testid="input-message"
@@ -314,7 +314,7 @@ export function MessageInput({
           onPointerDown={(e) => { e.preventDefault(); textareaRef.current?.blur(); (document.activeElement as HTMLElement)?.blur(); }}
           data-testid="button-dismiss-keyboard"
         >
-          <ChevronDown className="h-4 w-4" />
+          <ChevronDown className="h-5 w-5" />
         </Button>
 
         {isRecording ? (
@@ -324,7 +324,7 @@ export function MessageInput({
             variant="destructive"
             data-testid="button-stop-record"
           >
-            <MicOff className="h-4 w-4" />
+            <MicOff className="h-5 w-5" />
           </Button>
         ) : message.trim() || editMessage ? (
           <Button
@@ -333,7 +333,7 @@ export function MessageInput({
             size="icon"
             data-testid="button-send-message"
           >
-            <Send className="h-4 w-4" />
+            <Send className="h-5 w-5" />
           </Button>
         ) : (
           <Button
@@ -344,7 +344,7 @@ export function MessageInput({
             disabled={disabled || isUploading}
             data-testid="button-record-voice"
           >
-            <Mic className="h-4 w-4" />
+            <Mic className="h-5 w-5" />
           </Button>
         )}
       </div>
@@ -410,7 +410,7 @@ function FileUploader({
         disabled={uploading}
         data-testid="button-upload-file"
       >
-        <Paperclip className="h-4 w-4" />
+        <Paperclip className="h-5 w-5" />
       </Button>
     </div>
   );

@@ -41,6 +41,24 @@ function App() {
     }
   }, []);
 
+  // Track the real visible viewport height via visualViewport API.
+  // When the soft keyboard opens on mobile/Capacitor, window.visualViewport.height
+  // shrinks to exclude the keyboard — we propagate that as a CSS variable so the
+  // chat layout (which uses height: var(--vh)) stays above the keyboard.
+  useEffect(() => {
+    const setVH = () => {
+      const h = window.visualViewport?.height ?? window.innerHeight;
+      document.documentElement.style.setProperty("--vh", `${h}px`);
+    };
+    setVH();
+    window.visualViewport?.addEventListener("resize", setVH);
+    window.addEventListener("resize", setVH);
+    return () => {
+      window.visualViewport?.removeEventListener("resize", setVH);
+      window.removeEventListener("resize", setVH);
+    };
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>

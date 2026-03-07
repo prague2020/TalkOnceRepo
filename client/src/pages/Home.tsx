@@ -660,7 +660,7 @@ export default function Home() {
   );
 
   return (
-    <div className="flex overflow-hidden" style={{ height: "100dvh" }}>
+    <div className="flex overflow-hidden" style={{ height: "var(--vh, 100dvh)" }}>
       <div className="hidden md:block w-80">
         {sidebar}
       </div>
