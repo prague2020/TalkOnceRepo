@@ -7,6 +7,7 @@ import { ConversationList } from "@/components/ConversationList";
 import { AuthModal } from "@/components/AuthModal";
 import { CallModal } from "@/components/CallModal";
 import { LivestreamModal } from "@/components/LivestreamModal";
+import { GroupCallModal } from "@/components/GroupCallModal";
 import { WalletPanel } from "@/components/WalletPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ReportBugButton } from "@/components/ReportBugButton";
@@ -18,7 +19,7 @@ import { GroupAdminPanel } from "@/components/GroupAdminPanel";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Shield, Settings, MoreHorizontal, X, Megaphone, Search } from "lucide-react";
+import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Shield, Settings, MoreHorizontal, X, Megaphone, Search, Radio } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useLocation } from "wouter";
@@ -90,6 +91,19 @@ export default function Home() {
     isBroadcaster: false,
   });
   const [livestreamWsMessage, setLivestreamWsMessage] = useState<any>(null);
+  const [groupCallState, setGroupCallState] = useState<{
+    open: boolean;
+    groupId: string | null;
+    groupName: string | null;
+    callType: "voice" | "video";
+  }>({ open: false, groupId: null, groupName: null, callType: "voice" });
+  const [groupCallWsMessage, setGroupCallWsMessage] = useState<any>(null);
+  const [incomingGroupCall, setIncomingGroupCall] = useState<{
+    groupId: string;
+    groupName: string;
+    callerName: string;
+    callType: "voice" | "video";
+  } | null>(null);
   const { toast } = useToast();
 
   // WebSocket message handler
@@ -194,6 +208,27 @@ export default function Home() {
     ) {
       // Forward livestream signaling messages to the modal
       setLivestreamWsMessage(message);
+    } else if (message.type === "group_call_started") {
+      // Another user started a group call — show a join toast
+      setIncomingGroupCall({
+        groupId: message.groupId,
+        groupName: message.groupName || "Group",
+        callerName: message.callerName,
+        callType: message.callType || "video",
+      });
+      toast({
+        title: `${message.callerName} started a ${message.callType === "voice" ? "voice" : "video"} call`,
+        description: "Tap to join",
+        action: undefined,
+      });
+    } else if (
+      message.type === "group_call_joined" ||
+      message.type === "group_call_left" ||
+      message.type === "group_call_offer" ||
+      message.type === "group_call_answer" ||
+      message.type === "group_call_ice"
+    ) {
+      setGroupCallWsMessage(message);
     } else if (message.type === "message_edited") {
       queryClient.invalidateQueries({ queryKey: ["/api/messages", message.conversationId] });
       queryClient.invalidateQueries({ queryKey: ["/api/messages", selectedConversationId] });
@@ -339,12 +374,25 @@ export default function Home() {
     setSelectedConversationId(null);
   }, []);
 
+  const handleStartGroupCall = (type: "voice" | "video") => {
+    if (!selectedConversation?.isGroup || !selectedConversation.group || !currentUser) return;
+    const groupId = selectedConversation.group.id;
+    const groupName = selectedConversation.group.name;
+    setGroupCallState({ open: true, groupId, groupName, callType: type });
+    sendWebSocketMessage({
+      type: "group_call_started",
+      groupId,
+      groupName,
+      callerName: currentUser.displayName,
+      callType: type,
+    });
+  };
+
   const handleStartLivestream = async () => {
     if (!selectedConversation?.isGroup || !selectedConversation.group || !currentUser) return;
 
     try {
-      const result = await apiRequest("POST", "/api/livestreams/start", {
-        groupId: selectedConversation.group.id,
+      const result = await apiRequest("POST", `/api/groups/${selectedConversation.group.id}/livestream/start`, {
         streamerId: currentUser.id,
       });
 
@@ -685,11 +733,29 @@ export default function Home() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      onClick={handleStartLivestream}
-                      data-testid="button-go-live"
-                      title="Go Live"
+                      onClick={() => handleStartGroupCall("voice")}
+                      data-testid="button-group-voice-call"
+                      title="Group Voice Call"
+                    >
+                      <Phone className="h-5 w-5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => handleStartGroupCall("video")}
+                      data-testid="button-group-video-call"
+                      title="Group Video Call"
                     >
                       <Video className="h-5 w-5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={handleStartLivestream}
+                      data-testid="button-go-live"
+                      title="Go Live (Broadcast)"
+                    >
+                      <Radio className="h-5 w-5" />
                     </Button>
                     <Button
                       variant="ghost"
@@ -882,6 +948,23 @@ export default function Home() {
           sendWebSocketMessage={sendWebSocketMessage}
           currentUserId={currentUser.id}
           wsMessage={livestreamWsMessage}
+        />
+      )}
+
+      {groupCallState.open && groupCallState.groupId && groupCallState.groupName && currentUser && (
+        <GroupCallModal
+          open={groupCallState.open}
+          onClose={() => setGroupCallState({ open: false, groupId: null, groupName: null, callType: "voice" })}
+          groupId={groupCallState.groupId}
+          groupName={groupCallState.groupName}
+          currentUser={{
+            id: currentUser.id,
+            displayName: currentUser.displayName,
+            avatarColor: currentUser.avatarColor || "#6366f1",
+          }}
+          callType={groupCallState.callType}
+          sendWebSocketMessage={sendWebSocketMessage}
+          wsMessage={groupCallWsMessage}
         />
       )}
 

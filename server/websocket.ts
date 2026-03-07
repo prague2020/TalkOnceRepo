@@ -124,6 +124,55 @@ class WebSocketService {
               viewerId: clientId,
             });
           }
+          // Group call signaling
+          else if (message.type === "group_call_started" && clientId) {
+            this.broadcastToGroup(message.groupId, {
+              type: "group_call_started",
+              groupId: message.groupId,
+              callerId: clientId,
+              callerName: message.callerName,
+              callType: message.callType,
+            }, clientId);
+          } else if (message.type === "group_call_joined" && clientId) {
+            this.broadcastToGroup(message.groupId, {
+              type: "group_call_joined",
+              groupId: message.groupId,
+              userId: clientId,
+              displayName: message.displayName,
+              avatarColor: message.avatarColor,
+              callType: message.callType,
+            }, clientId);
+          } else if (message.type === "group_call_left" && clientId) {
+            this.broadcastToGroup(message.groupId, {
+              type: "group_call_left",
+              groupId: message.groupId,
+              userId: clientId,
+            }, clientId);
+          } else if (message.type === "group_call_offer" && clientId) {
+            this.sendToUser(message.targetId, {
+              type: "group_call_offer",
+              fromId: clientId,
+              offer: message.offer,
+              groupId: message.groupId,
+              callType: message.callType,
+              senderName: message.senderName,
+              senderAvatar: message.senderAvatar,
+            });
+          } else if (message.type === "group_call_answer" && clientId) {
+            this.sendToUser(message.targetId, {
+              type: "group_call_answer",
+              fromId: clientId,
+              answer: message.answer,
+              groupId: message.groupId,
+            });
+          } else if (message.type === "group_call_ice" && clientId) {
+            this.sendToUser(message.targetId, {
+              type: "group_call_ice",
+              fromId: clientId,
+              candidate: message.candidate,
+              groupId: message.groupId,
+            });
+          }
         } catch (error) {
           console.error("WebSocket message error:", error);
         }
