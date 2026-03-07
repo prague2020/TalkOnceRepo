@@ -144,7 +144,16 @@ export function MessageInput({
   const startRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
+      // Pick the best supported codec — webm/opus for Chrome/Android, mp4 for iOS Safari
+      const preferredTypes = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/aac",
+        "",
+      ];
+      const mimeType = preferredTypes.find(t => t === "" || MediaRecorder.isTypeSupported(t)) ?? "";
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
       mediaRecorderRef.current = recorder;
       chunksRef.current = [];
       recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
@@ -165,7 +174,8 @@ export function MessageInput({
 
     return new Promise<void>((resolve) => {
       recorder.onstop = async () => {
-        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+        const blobType = recorder.mimeType || "audio/webm";
+        const blob = new Blob(chunksRef.current, { type: blobType });
         recorder.stream.getTracks().forEach(t => t.stop());
         if (blob.size < 500) { resolve(); return; }
 
@@ -243,7 +253,7 @@ export function MessageInput({
         </div>
       )}
 
-      <div className="p-3 flex items-end gap-2">
+      <div className="p-3.5 flex items-end gap-2">
         {/* Image uploader */}
         {!isRecording && !editMessage && (
           <ObjectUploader
@@ -289,25 +299,23 @@ export function MessageInput({
             onFocus={() => setIsFocused(true)}
             onBlur={() => setIsFocused(false)}
             placeholder={editMessage ? "Edit your message..." : "Type a message..."}
-            className="resize-none min-h-[36px] max-h-32 text-[15px] flex-1"
+            className="resize-none min-h-[42px] max-h-36 text-[15px] flex-1"
             rows={1}
             disabled={disabled || isUploading}
             data-testid="input-message"
           />
         )}
 
-        {/* Keyboard dismiss button — shown when textarea is focused on mobile */}
-        {isFocused && (
-          <Button
-            size="icon"
-            variant="ghost"
-            className="shrink-0 md:hidden"
-            onPointerDown={(e) => { e.preventDefault(); textareaRef.current?.blur(); }}
-            data-testid="button-dismiss-keyboard"
-          >
-            <ChevronDown className="h-4 w-4" />
-          </Button>
-        )}
+        {/* Keyboard dismiss button — always visible on mobile, tap to hide keyboard */}
+        <Button
+          size="icon"
+          variant="ghost"
+          className="shrink-0 md:hidden"
+          onPointerDown={(e) => { e.preventDefault(); textareaRef.current?.blur(); (document.activeElement as HTMLElement)?.blur(); }}
+          data-testid="button-dismiss-keyboard"
+        >
+          <ChevronDown className="h-4 w-4" />
+        </Button>
 
         {isRecording ? (
           <Button
