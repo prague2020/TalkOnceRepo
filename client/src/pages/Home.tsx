@@ -917,9 +917,10 @@ export default function Home() {
         </SheetContent>
       </Sheet>
 
-      <div className="fixed bottom-4 left-4 z-50">
+      {/* ReportBugButton hidden — restore by un-commenting */}
+      {/* <div className="fixed bottom-4 left-4 z-50">
         <ReportBugButton />
-      </div>
+      </div> */}
 
       <NetworkSettings
         open={isNetworkSettingsOpen}

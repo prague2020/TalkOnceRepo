@@ -45,7 +45,7 @@ export function CallModal({
   const [isSubmittingBugReport, setIsSubmittingBugReport] = useState(false);
   const [videoAutoplayBlocked, setVideoAutoplayBlocked] = useState(false);
   const [connectionProgress, setConnectionProgress] = useState<string>("Initializing...");
-  const [showDebugOverlay, setShowDebugOverlay] = useState(true); // Show connection status on screen
+  const [showDebugOverlay, setShowDebugOverlay] = useState(false); // Debug overlay hidden — set true to restore
   const [networkQuality, setNetworkQuality] = useState<"good" | "slow">("good");
   const [isCondensedMode, setIsCondensedMode] = useState(false);
   const [manualCondensedMode, setManualCondensedMode] = useState<boolean | null>(null); // User override
@@ -1457,10 +1457,11 @@ export function CallModal({
                   {isVideoOff ? <VideoOff className="h-6 w-6" /> : <Video className="h-6 w-6" />}
                 </Button>
                 
+                {/* Debug toggle hidden — restore by removing className="hidden" */}
                 <Button
                   size="icon"
                   variant={showDebugOverlay ? "default" : "secondary"}
-                  className="h-14 w-14 rounded-full"
+                  className="h-14 w-14 rounded-full hidden"
                   onClick={() => setShowDebugOverlay(!showDebugOverlay)}
                   data-testid="button-toggle-debug-fullscreen"
                 >
@@ -1672,10 +1673,11 @@ export function CallModal({
                 {isMuted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
               </Button>
               
-              {/* Debug toggle button */}
+              {/* Debug toggle hidden — restore by removing className="hidden" */}
               <Button
                 size="icon"
                 variant={showDebugOverlay ? "default" : "secondary"}
+                className="hidden"
                 onClick={() => setShowDebugOverlay(!showDebugOverlay)}
                 data-testid="button-toggle-debug"
                 title="Toggle connection info"
@@ -1696,8 +1698,8 @@ export function CallModal({
           </div>
         </div>
 
-        {/* Bug Report Button - only show when not full-screen video */}
-        {!showFullScreen && (
+        {/* Bug Report Button hidden — restore by removing the outer false && */}
+        {false && !showFullScreen && (
           <div className="border-t border-border mt-4 pt-2 relative z-30">
             <Button
               variant="outline"
