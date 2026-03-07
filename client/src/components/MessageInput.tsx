@@ -1,7 +1,7 @@
 import { useState, KeyboardEvent, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ImagePlus, Send, Mic, MicOff, Paperclip, X } from "lucide-react";
+import { ImagePlus, Send, Mic, MicOff, Paperclip, X, ChevronDown } from "lucide-react";
 import { ObjectUploader } from "./ObjectUploader";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -24,6 +24,7 @@ interface MessageInputProps {
   onSendMessage: (options: SendMessageOptions) => void;
   disabled?: boolean;
   replyTo?: MessageWithSender | null;
+  replyPreviewText?: string;
   onCancelReply?: () => void;
   editMessage?: MessageWithSender | null;
   onCancelEdit?: () => void;
@@ -35,6 +36,7 @@ export function MessageInput({
   onSendMessage,
   disabled,
   replyTo,
+  replyPreviewText,
   onCancelReply,
   editMessage,
   onCancelEdit,
@@ -44,6 +46,8 @@ export function MessageInput({
   const [isUploading, setIsUploading] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
+  const [isFocused, setIsFocused] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -198,24 +202,28 @@ export function MessageInput({
     return `${m}:${sec.toString().padStart(2, "0")}`;
   };
 
-  // Get reply content preview
+  // Get reply content preview — tries both sender and recipient copies
   const getReplyPreview = (msg: MessageWithSender) => {
-    const content = msg.senderCopy || msg.content || "";
-    if (!content) return msg.fileName || "Attachment";
-    try {
-      if (content.includes(":")) return encryptionService.decryptFromUser(content);
-    } catch {}
-    return content;
+    if (!msg.content && !msg.senderCopy) return msg.fileName || "Attachment";
+    for (const c of [msg.senderCopy, msg.content]) {
+      if (!c) continue;
+      if (!c.includes(":")) return c;
+      const result = encryptionService.decryptFromUser(c);
+      if (result && !result.startsWith("[Encrypted")) return result;
+    }
+    return msg.fileName || "Message";
   };
 
   return (
-    <div className="border-t bg-secondary" data-testid="message-input-container">
+    <div className="border-t bg-secondary" style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }} data-testid="message-input-container">
       {/* Reply preview bar */}
       {replyTo && (
         <div className="flex items-center gap-2 px-4 py-2 border-b bg-muted/50">
           <div className="flex-1 min-w-0">
             <p className="text-xs font-semibold text-primary">Replying to {replyTo.sender.displayName}</p>
-            <p className="text-xs text-muted-foreground truncate">{getReplyPreview(replyTo)}</p>
+            <p className="text-xs text-muted-foreground truncate">
+              {replyPreviewText || getReplyPreview(replyTo)}
+            </p>
           </div>
           <Button size="icon" variant="ghost" className="h-6 w-6 shrink-0" onClick={onCancelReply} data-testid="button-cancel-reply">
             <X className="h-3 w-3" />
@@ -274,15 +282,31 @@ export function MessageInput({
         {/* Text input */}
         {!isRecording && (
           <Textarea
+            ref={textareaRef}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             onKeyDown={handleKeyDown}
+            onFocus={() => setIsFocused(true)}
+            onBlur={() => setIsFocused(false)}
             placeholder={editMessage ? "Edit your message..." : "Type a message..."}
             className="resize-none min-h-[36px] max-h-32 text-[15px] flex-1"
             rows={1}
             disabled={disabled || isUploading}
             data-testid="input-message"
           />
+        )}
+
+        {/* Keyboard dismiss button — shown when textarea is focused on mobile */}
+        {isFocused && (
+          <Button
+            size="icon"
+            variant="ghost"
+            className="shrink-0 md:hidden"
+            onPointerDown={(e) => { e.preventDefault(); textareaRef.current?.blur(); }}
+            data-testid="button-dismiss-keyboard"
+          >
+            <ChevronDown className="h-4 w-4" />
+          </Button>
         )}
 
         {isRecording ? (

@@ -16,7 +16,7 @@ interface MessageBubbleProps {
   recipientPublicKey?: string;
   currentUserId: string;
   conversationId: string;
-  onReply?: (message: MessageWithSender) => void;
+  onReply?: (message: MessageWithSender, decryptedText?: string) => void;
   onEdit?: (message: MessageWithSender) => void;
   onForward?: (message: MessageWithSender) => void;
   onPin?: (messageId: string) => void;
@@ -171,12 +171,15 @@ export function MessageBubble({
   const replyContent = message.replyTo
     ? (() => {
         const rt = message.replyTo;
-        const c = isOwnMessage ? (rt.senderCopy || rt.content) : rt.content;
-        if (!c) return rt.fileName || "Attachment";
-        try {
-          if (c.includes(":")) return encryptionService.decryptFromUser(c);
-        } catch {}
-        return c;
+        if (!rt.content && !rt.senderCopy) return rt.fileName || "Attachment";
+        // Try both copies — senderCopy is decryptable by the sender, content by the recipient
+        for (const c of [rt.senderCopy, rt.content]) {
+          if (!c) continue;
+          if (!c.includes(":")) return c;
+          const result = encryptionService.decryptFromUser(c);
+          if (result && !result.startsWith("[Encrypted")) return result;
+        }
+        return rt.fileName || "Message";
       })()
     : null;
 
@@ -209,7 +212,7 @@ export function MessageBubble({
         isOwnMessage ? "flex-row-reverse" : "flex-row"
       )}>
         {onReply && (
-          <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => onReply(message)} data-testid={`button-reply-${message.id}`}>
+          <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => onReply(message, decryptedContent || undefined)} data-testid={`button-reply-${message.id}`}>
             <Reply className="h-3 w-3" />
           </Button>
         )}

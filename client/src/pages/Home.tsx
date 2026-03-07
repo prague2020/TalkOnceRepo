@@ -612,7 +612,7 @@ export default function Home() {
   );
 
   return (
-    <div className="h-screen flex overflow-hidden">
+    <div className="flex overflow-hidden" style={{ height: "100dvh" }}>
       <div className="hidden md:block w-80">
         {sidebar}
       </div>
@@ -886,9 +886,9 @@ export default function Home() {
       )}
 
       {/* Forward message modal */}
-      {forwardMessage && (
-        <Sheet open={!!forwardMessage} onOpenChange={(o) => { if (!o) setForwardMessage(null); }}>
-          <SheetContent side="bottom" className="h-auto max-h-[60vh]">
+      <Sheet open={!!forwardMessage} onOpenChange={(o) => { if (!o) setForwardMessage(null); }}>
+        <SheetContent side="bottom" className="h-auto max-h-[60vh]">
+          {forwardMessage && (
             <div className="p-4">
               <h3 className="font-semibold mb-1">Forward Message</h3>
               <p className="text-sm text-muted-foreground mb-4">Select a conversation to forward to</p>
@@ -913,9 +913,9 @@ export default function Home() {
                 })}
               </div>
             </div>
-          </SheetContent>
-        </Sheet>
-      )}
+          )}
+        </SheetContent>
+      </Sheet>
 
       <div className="fixed bottom-4 left-4 z-50">
         <ReportBugButton />

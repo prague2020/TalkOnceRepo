@@ -51,6 +51,7 @@ export function ChatArea({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messageRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const [replyTo, setReplyTo] = useState<MessageWithSender | null>(null);
+  const [replyPreviewText, setReplyPreviewText] = useState<string | undefined>(undefined);
   const [editMessage, setEditMessage] = useState<MessageWithSender | null>(null);
   const [internalSearchOpen, setInternalSearchOpen] = useState(false);
   const searchOpen = externalSearchOpen ?? internalSearchOpen;
@@ -126,13 +127,15 @@ export function ChatArea({
     scrollToMessage(searchMatches[next].id);
   };
 
-  const handleReply = (msg: MessageWithSender) => {
+  const handleReply = (msg: MessageWithSender, decryptedText?: string) => {
     setEditMessage(null);
     setReplyTo(msg);
+    setReplyPreviewText(decryptedText);
   };
 
   const handleEdit = (msg: MessageWithSender) => {
     setReplyTo(null);
+    setReplyPreviewText(undefined);
     setEditMessage(msg);
   };
 
@@ -163,6 +166,7 @@ export function ChatArea({
   const handleSendMessage = (options: SendMessageOptions) => {
     onSendMessage(options);
     setReplyTo(null);
+    setReplyPreviewText(undefined);
   };
 
   const pinnedMessage = conversation?.pinnedMessageId
@@ -178,7 +182,7 @@ export function ChatArea({
   }
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
+    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
       {/* Search bar */}
       {searchOpen && (
         <div className="flex items-center gap-2 px-4 py-2 border-b bg-muted/30">
@@ -277,7 +281,8 @@ export function ChatArea({
           conversationId={conversationId}
           onSendMessage={handleSendMessage}
           replyTo={replyTo}
-          onCancelReply={() => setReplyTo(null)}
+          replyPreviewText={replyPreviewText}
+          onCancelReply={() => { setReplyTo(null); setReplyPreviewText(undefined); }}
           editMessage={editMessage}
           onCancelEdit={() => setEditMessage(null)}
           onEditSave={handleEditSave}
