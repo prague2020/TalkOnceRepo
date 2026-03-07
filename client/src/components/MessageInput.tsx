@@ -1,7 +1,7 @@
 import { useState, KeyboardEvent, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ImagePlus, Send, Mic, MicOff, Paperclip, X, ChevronDown } from "lucide-react";
+import { ImagePlus, Send, Mic, StopCircle, Paperclip, X, ChevronDown } from "lucide-react";
 import { ObjectUploader } from "./ObjectUploader";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -284,7 +284,7 @@ export function MessageInput({
         {/* Recording indicator */}
         {isRecording && (
           <div className="flex items-center gap-2 text-red-500 text-sm animate-pulse">
-            <MicOff className="h-5 w-5" />
+            <Mic className="h-5 w-5" />
             <span>{formatRecordingTime(recordingTime)}</span>
           </div>
         )}
@@ -324,7 +324,7 @@ export function MessageInput({
             variant="destructive"
             data-testid="button-stop-record"
           >
-            <MicOff className="h-5 w-5" />
+            <StopCircle className="h-5 w-5" />
           </Button>
         ) : message.trim() || editMessage ? (
           <Button
