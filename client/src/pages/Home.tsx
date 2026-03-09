@@ -218,8 +218,7 @@ export default function Home() {
       });
       toast({
         title: `${message.callerName} started a ${message.callType === "voice" ? "voice" : "video"} call`,
-        description: "Tap to join",
-        action: undefined,
+        description: "See the banner above to join",
       });
     } else if (
       message.type === "group_call_joined" ||
@@ -660,7 +659,7 @@ export default function Home() {
   );
 
   return (
-    <div className="flex overflow-hidden" style={{ height: "var(--vh, 100dvh)" }}>
+    <div className="flex overflow-hidden" style={{ position: "fixed", top: "var(--vt, 0px)", left: 0, right: 0, height: "var(--vh, 100dvh)" }}>
       <div className="hidden md:block w-80">
         {sidebar}
       </div>
@@ -816,6 +815,17 @@ export default function Home() {
                 </Button>
               </div>
             </div>
+
+            {incomingGroupCall && (
+              <IncomingGroupCallBanner
+                call={incomingGroupCall}
+                onJoin={() => {
+                  setGroupCallState({ open: true, groupId: incomingGroupCall.groupId, groupName: incomingGroupCall.groupName, callType: incomingGroupCall.callType });
+                  setIncomingGroupCall(null);
+                }}
+                onDismiss={() => setIncomingGroupCall(null)}
+              />
+            )}
 
             <ChatArea
               messages={messages}
@@ -1009,6 +1019,44 @@ export default function Home() {
         open={isNetworkSettingsOpen}
         onOpenChange={setIsNetworkSettingsOpen}
       />
+    </div>
+  );
+}
+
+function IncomingGroupCallBanner({
+  call,
+  onJoin,
+  onDismiss,
+}: {
+  call: { groupId: string; groupName: string; callerName: string; callType: "voice" | "video" };
+  onJoin: () => void;
+  onDismiss: () => void;
+}) {
+  useEffect(() => {
+    const timer = setTimeout(onDismiss, 30000);
+    return () => clearTimeout(timer);
+  }, [onDismiss]);
+
+  return (
+    <div className="flex items-center justify-between gap-3 px-4 py-2 bg-primary/10 border-b border-primary/20">
+      <div className="flex items-center gap-2 min-w-0">
+        {call.callType === "video" ? (
+          <Video className="h-4 w-4 text-primary shrink-0" />
+        ) : (
+          <Phone className="h-4 w-4 text-primary shrink-0" />
+        )}
+        <span className="text-sm font-medium truncate">
+          {call.callerName} started a {call.callType} call
+        </span>
+      </div>
+      <div className="flex items-center gap-2 shrink-0">
+        <Button size="sm" onClick={onJoin} data-testid="button-join-group-call">
+          Join
+        </Button>
+        <Button size="icon" variant="ghost" onClick={onDismiss} data-testid="button-dismiss-group-call">
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
     </div>
   );
 }

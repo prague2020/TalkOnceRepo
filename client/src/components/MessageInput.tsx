@@ -142,6 +142,7 @@ export function MessageInput({
   };
 
   const startRecording = async () => {
+    if (mediaRecorderRef.current && isRecording) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       // Pick the best supported codec — webm/opus for Chrome/Android, mp4 for iOS Safari
@@ -264,7 +265,7 @@ export function MessageInput({
             onComplete={handleImageUploadComplete}
             onUploadStart={() => setIsUploading(true)}
           >
-            <ImagePlus className="h-5 w-5" />
+            <ImagePlus className="h-6 w-6" />
           </ObjectUploader>
         )}
 
@@ -284,7 +285,7 @@ export function MessageInput({
         {/* Recording indicator */}
         {isRecording && (
           <div className="flex items-center gap-2 text-red-500 text-sm animate-pulse">
-            <Mic className="h-5 w-5" />
+            <Mic className="h-6 w-6" />
             <span>{formatRecordingTime(recordingTime)}</span>
           </div>
         )}
@@ -299,7 +300,7 @@ export function MessageInput({
             onFocus={() => setIsFocused(true)}
             onBlur={() => setIsFocused(false)}
             placeholder={editMessage ? "Edit your message..." : "Type a message..."}
-            className="resize-none min-h-[46px] max-h-40 text-[15px] flex-1 leading-relaxed"
+            className="resize-none min-h-[56px] max-h-40 text-[15px] flex-1 leading-relaxed"
             rows={1}
             disabled={disabled || isUploading}
             data-testid="input-message"
@@ -314,7 +315,7 @@ export function MessageInput({
           onPointerDown={(e) => { e.preventDefault(); textareaRef.current?.blur(); (document.activeElement as HTMLElement)?.blur(); }}
           data-testid="button-dismiss-keyboard"
         >
-          <ChevronDown className="h-5 w-5" />
+          <ChevronDown className="h-6 w-6" />
         </Button>
 
         {isRecording ? (
@@ -324,7 +325,7 @@ export function MessageInput({
             variant="destructive"
             data-testid="button-stop-record"
           >
-            <StopCircle className="h-5 w-5" />
+            <StopCircle className="h-6 w-6" />
           </Button>
         ) : message.trim() || editMessage ? (
           <Button
@@ -333,18 +334,17 @@ export function MessageInput({
             size="icon"
             data-testid="button-send-message"
           >
-            <Send className="h-5 w-5" />
+            <Send className="h-6 w-6" />
           </Button>
         ) : (
           <Button
-            onMouseDown={startRecording}
-            onTouchStart={startRecording}
+            onClick={startRecording}
             size="icon"
             variant="ghost"
             disabled={disabled || isUploading}
             data-testid="button-record-voice"
           >
-            <Mic className="h-5 w-5" />
+            <Mic className="h-6 w-6" />
           </Button>
         )}
       </div>
@@ -410,7 +410,7 @@ function FileUploader({
         disabled={uploading}
         data-testid="button-upload-file"
       >
-        <Paperclip className="h-5 w-5" />
+        <Paperclip className="h-6 w-6" />
       </Button>
     </div>
   );
