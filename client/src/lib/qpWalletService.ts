@@ -213,6 +213,47 @@ async function setUnlockUntil(hours: number): Promise<void> {
   await removePreference(STORE.LOCK);
 }
 
+// ---- Auto-unlock (login-based) ----
+// Stores the key used to unlock/create the vault so the app can auto-unlock
+// without requiring a separate wallet password prompt.
+const AUTO_KEY = 'qp_auto_key';
+
+export function saveAutoKey(key: string): void {
+  localStorage.setItem(AUTO_KEY, key);
+}
+
+export function getAutoKey(): string | null {
+  return localStorage.getItem(AUTO_KEY);
+}
+
+// Called on login/signup/anonymous-start to ensure wallet is ready without
+// any secondary password prompt.
+export async function autoUnlockOrCreate(key: string): Promise<string> {
+  saveAutoKey(key);
+  try {
+    const hasV = await hasVaultAsync();
+    if (!hasV) {
+      const result = await createVault(key);
+      return result.address;
+    }
+    if (!isLocked()) {
+      return getAddress() || '';
+    }
+    return await unlockWithPassword(key);
+  } catch (err: any) {
+    // Existing vault was encrypted with a different password (old system).
+    // Clear it and create a fresh vault with the new key.
+    if (err.message?.includes('Wrong password')) {
+      await setVaultToStorage('');
+      hasVaultCache = false;
+      unlocked = null;
+      const result = await createVault(key);
+      return result.address;
+    }
+    throw err;
+  }
+}
+
 // ---- QP Address server registration ----
 // Fire-and-forget — registers the wallet's Ed25519 address on the server so
 // other users can look it up for on-chain sends. Fails silently if not logged in.

@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { format } from "date-fns";
 import { SendMoneyModal } from "@/components/SendMoneyModal";
 import * as qpWallet from "@/lib/qpWalletService";
+import { getAutoKey, autoUnlockOrCreate } from "@/lib/qpWalletService";
 import * as evmPayments from "@/lib/evmPayments";
 import { Progress } from "@/components/ui/progress";
 
@@ -50,6 +51,7 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [isUnlocking, setIsUnlocking] = useState(false);
+  const [isAutoUnlocking, setIsAutoUnlocking] = useState(false);
   const [nodeBalance, setNodeBalance] = useState<number | null>(null);
   const [nodeUrl, setNodeUrl] = useState(qpWallet.getNode());
   const [exportBlock, setExportBlock] = useState("");
@@ -128,16 +130,30 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     });
   }, [refreshWalletState]);
 
-  // When dialog opens or wallet unlocks, refresh data
+  // When dialog opens or wallet unlocks, refresh data; auto-unlock if key available
   useEffect(() => {
     if (open) {
       refreshWalletState();
-      if (!walletState.locked && walletState.address) {
+      const state = qpWallet.getWalletState();
+      if (state.locked || !state.hasVault) {
+        const autoKey = getAutoKey();
+        if (autoKey) {
+          setIsAutoUnlocking(true);
+          autoUnlockOrCreate(autoKey)
+            .then(() => {
+              refreshWalletState();
+              fetchNodeBalance();
+              fetchRecentTxs();
+            })
+            .catch(console.warn)
+            .finally(() => setIsAutoUnlocking(false));
+        }
+      } else if (state.address) {
         fetchNodeBalance();
         fetchRecentTxs();
       }
     }
-  }, [open, walletState.locked, walletState.address, refreshWalletState, fetchNodeBalance, fetchRecentTxs]);
+  }, [open, refreshWalletState, fetchNodeBalance, fetchRecentTxs]);
 
   // Database wallet queries (legacy)
   const { data: wallet, isLoading: walletLoading } = useQuery<WalletType>({
@@ -1896,6 +1912,27 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     </div>
   );
 
+  // Auto-unlocking / setting-up spinner shown instead of password screens
+  const renderAutoUnlocking = () => (
+    <div className="flex flex-col items-center justify-center py-16 space-y-4">
+      <RefreshCw className="w-10 h-10 text-primary animate-spin" />
+      <p className="text-sm text-muted-foreground">Setting up your wallet...</p>
+    </div>
+  );
+
+  // Shown only if auto-unlock failed and no auto-key is available (rare edge case)
+  const renderNeedsLogin = () => (
+    <div className="flex flex-col items-center justify-center py-16 space-y-4 text-center">
+      <Lock className="w-10 h-10 text-muted-foreground" />
+      <p className="font-medium">Wallet unavailable</p>
+      <p className="text-sm text-muted-foreground">Please log out and log back in to access your wallet.</p>
+      <Button variant="outline" onClick={() => setShowImport(true)}>
+        <Upload className="w-4 h-4 mr-2" />
+        Import existing wallet
+      </Button>
+    </div>
+  );
+
   // Determine which view to show
   const renderContent = () => {
     if (showImport) {
@@ -1907,11 +1944,11 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     if (showSettings) {
       return renderSettings();
     }
-    if (!walletState.hasVault) {
-      return renderCreateWallet();
+    if (isAutoUnlocking) {
+      return renderAutoUnlocking();
     }
-    if (walletState.locked) {
-      return renderUnlock();
+    if (!walletState.hasVault || walletState.locked) {
+      return getAutoKey() ? renderAutoUnlocking() : renderNeedsLogin();
     }
     return renderWalletUI();
   };

@@ -33,6 +33,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useWebSocket, WebSocketMessage } from "@/hooks/useWebSocket";
 import { encryptionService } from "@/lib/encryption";
 import { analyzeMessage, initializeInterestTracking } from "@/lib/interestClassifier";
+import { autoUnlockOrCreate } from "@/lib/qpWalletService";
 
 // Extend Window interface for WebRTC callback handlers
 declare global {
@@ -310,6 +311,9 @@ export default function Home() {
       displayName: user.displayName,
       avatarColor: user.avatarColor,
     }).catch(console.error);
+
+    // Auto-create/unlock QP wallet using anonymous user ID as the key
+    autoUnlockOrCreate(user.id).catch(console.warn);
     
     setIsAuthModalOpen(false);
   };

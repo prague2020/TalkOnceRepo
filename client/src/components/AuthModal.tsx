@@ -24,6 +24,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { encryptionService } from "@/lib/encryption";
+import { autoUnlockOrCreate } from "@/lib/qpWalletService";
 
 const signupSchema = z.object({
   username: z.string().min(3, "Username must be at least 3 characters"),
@@ -95,6 +96,9 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
         console.warn("Encryption key setup deferred:", encError);
       }
       
+      // Auto-create QP wallet using signup password — no separate wallet password needed
+      autoUnlockOrCreate(values.password).catch(console.warn);
+
       toast({
         title: "Account created!",
         description: "Welcome to TalkOnce",
@@ -144,6 +148,9 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
         console.warn("Encryption key setup deferred:", encError);
       }
       
+      // Auto-unlock QP wallet using login password — no separate wallet password needed
+      autoUnlockOrCreate(values.password).catch(console.warn);
+
       toast({
         title: "Welcome back!",
         description: `Logged in as ${user.displayName}`,
