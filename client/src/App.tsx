@@ -26,8 +26,9 @@ function Router() {
       <Route path="/admin" component={Admin} />
       <Route path="/admin/errors" component={AdminErrorReports} />
       <Route path="/privacy" component={Privacy} />
-      <Route path="/advertiser" component={AdvertiserPortal} />
-      <Route path="/advertising-info" component={AdvertisingInfo} />
+      {/* DISABLED: Re-enable when advertising is ready to launch */}
+      {/* <Route path="/advertiser" component={AdvertiserPortal} /> */}
+      {/* <Route path="/advertising-info" component={AdvertisingInfo} /> */}
       <Route component={NotFound} />
     </Switch>
   );

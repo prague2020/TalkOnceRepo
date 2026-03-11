@@ -293,7 +293,8 @@ export default function Home() {
     };
 
     initializeUser();
-    initializeInterestTracking();
+    // DISABLED: Re-enable when advertising is ready to launch
+    // initializeInterestTracking();
   }, []);
 
   const handleAuthSuccess = (authUser: any) => {
@@ -467,9 +468,10 @@ export default function Home() {
       queryClient.invalidateQueries({ queryKey: ["/api/messages", selectedConversationId] });
       queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
 
-      if (content) {
-        analyzeMessage(content).catch(console.error);
-      }
+      // DISABLED: Re-enable when advertising is ready to launch
+      // if (content) {
+      //   analyzeMessage(content).catch(console.error);
+      // }
     } catch (error) {
       console.error("Failed to send message:", error);
     }
@@ -601,10 +603,11 @@ export default function Home() {
                 <Settings className="h-4 w-4 mr-2" />
                 Network Settings
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => { setIsMobileSidebarOpen(false); navigate("/advertiser"); }} data-testid="menu-advertiser">
+              {/* DISABLED: Re-enable when advertising is ready to launch */}
+              {/* <DropdownMenuItem onClick={() => { setIsMobileSidebarOpen(false); navigate("/advertiser"); }} data-testid="menu-advertiser">
                 <Megaphone className="h-4 w-4 mr-2" />
                 Advertiser Portal
-              </DropdownMenuItem>
+              </DropdownMenuItem> */}
               <DropdownMenuSeparator />
               {currentUser.isAnonymous ? (
                 <DropdownMenuItem onClick={() => setIsAuthModalOpen(true)} data-testid="menu-sign-in">
