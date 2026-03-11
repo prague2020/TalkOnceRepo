@@ -213,45 +213,63 @@ async function setUnlockUntil(hours: number): Promise<void> {
   await removePreference(STORE.LOCK);
 }
 
-// ---- Auto-unlock (login-based) ----
-// Stores the key used to unlock/create the vault so the app can auto-unlock
-// without requiring a separate wallet password prompt.
-const AUTO_KEY = 'qp_auto_key';
+// ---- Device key — one wallet per device/install ----
+// A random UUID generated once and stored in localStorage. Every session
+// (guest or logged-in) on the same device shares this key and therefore
+// the same QP wallet.
+const DEVICE_KEY_STORAGE = 'qp_device_key';
 
-export function saveAutoKey(key: string): void {
-  localStorage.setItem(AUTO_KEY, key);
+export function getOrCreateDeviceKey(): string {
+  let key = localStorage.getItem(DEVICE_KEY_STORAGE);
+  if (!key) {
+    key = crypto.randomUUID();
+    localStorage.setItem(DEVICE_KEY_STORAGE, key);
+  }
+  return key;
 }
 
-export function getAutoKey(): string | null {
-  return localStorage.getItem(AUTO_KEY);
-}
-
-// Called on login/signup/anonymous-start to ensure wallet is ready without
-// any secondary password prompt.
-export async function autoUnlockOrCreate(key: string): Promise<string> {
-  saveAutoKey(key);
+// Kept for backwards compat if called with an explicit key. Internally always
+// saves the result as the device key so future calls know which key to use.
+export async function autoUnlockOrCreate(key?: string): Promise<string> {
+  const resolvedKey = key ?? getOrCreateDeviceKey();
+  // Persist as the canonical device key so the WalletPanel can retrieve it.
+  localStorage.setItem(DEVICE_KEY_STORAGE, resolvedKey);
   try {
     const hasV = await hasVaultAsync();
     if (!hasV) {
-      const result = await createVault(key);
+      const result = await createVault(resolvedKey);
       return result.address;
     }
     if (!isLocked()) {
       return getAddress() || '';
     }
-    return await unlockWithPassword(key);
+    return await unlockWithPassword(resolvedKey);
   } catch (err: any) {
-    // Existing vault was encrypted with a different password (old system).
-    // Clear it and create a fresh vault with the new key.
+    // Existing vault was encrypted with a different key (e.g. old password system).
+    // Clear it and create a fresh vault with the device key.
     if (err.message?.includes('Wrong password')) {
       await setVaultToStorage('');
       hasVaultCache = false;
       unlocked = null;
-      const result = await createVault(key);
+      const result = await createVault(resolvedKey);
       return result.address;
     }
     throw err;
   }
+}
+
+// Convenience: initialise the device wallet on app startup.
+// Safe to call multiple times — does nothing if already unlocked.
+export function initAutoWallet(): void {
+  autoUnlockOrCreate().catch(console.warn);
+}
+
+// Legacy shims so existing call sites compile without changes.
+export function saveAutoKey(key: string): void {
+  localStorage.setItem(DEVICE_KEY_STORAGE, key);
+}
+export function getAutoKey(): string | null {
+  return localStorage.getItem(DEVICE_KEY_STORAGE);
 }
 
 // ---- QP Address server registration ----

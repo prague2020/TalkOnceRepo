@@ -33,7 +33,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useWebSocket, WebSocketMessage } from "@/hooks/useWebSocket";
 import { encryptionService } from "@/lib/encryption";
 import { analyzeMessage, initializeInterestTracking } from "@/lib/interestClassifier";
-import { autoUnlockOrCreate } from "@/lib/qpWalletService";
+import { initAutoWallet } from "@/lib/qpWalletService";
 
 // Extend Window interface for WebRTC callback handlers
 declare global {
@@ -250,6 +250,10 @@ export default function Home() {
 
   useEffect(() => {
     const initializeUser = async () => {
+      // Start wallet initialisation immediately — one wallet per device, shared
+      // across all sessions (guest or logged-in), no password required.
+      initAutoWallet();
+
       // Clear any old anonymous user data to start fresh
       const anonymousUserData = localStorage.getItem("anonymousUser");
       if (anonymousUserData) {
@@ -311,9 +315,6 @@ export default function Home() {
       displayName: user.displayName,
       avatarColor: user.avatarColor,
     }).catch(console.error);
-
-    // Auto-create/unlock QP wallet using anonymous user ID as the key
-    autoUnlockOrCreate(user.id).catch(console.warn);
     
     setIsAuthModalOpen(false);
   };
