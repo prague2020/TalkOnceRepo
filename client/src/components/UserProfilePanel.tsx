@@ -1,11 +1,16 @@
 import { UserAvatar } from "./UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { DollarSign, MessageCircle, X } from "lucide-react";
+import { DollarSign, MessageCircle, X, Plus, ImageIcon } from "lucide-react";
 import type { User } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { PaymentModal } from "./PaymentModal";
+import { CreateStoryDialog } from "./CreateStoryDialog";
+import { StoryViewerModal } from "./StoryViewerModal";
+import { getCurrentUserId } from "@/lib/anonymousUser";
+import type { StoryWithUser } from "@shared/schema";
 
 interface UserProfilePanelProps {
   user: User;
@@ -15,6 +20,18 @@ interface UserProfilePanelProps {
 
 export function UserProfilePanel({ user, onClose, onSendMessage }: UserProfilePanelProps) {
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [createStoryOpen, setCreateStoryOpen] = useState(false);
+  const [viewingOwnStories, setViewingOwnStories] = useState(false);
+
+  const currentUserId = getCurrentUserId();
+  const isOwnProfile = !!currentUserId && currentUserId === user.id;
+
+  const { data: stories = [] } = useQuery<StoryWithUser[]>({
+    queryKey: ["/api/stories"],
+    enabled: isOwnProfile,
+  });
+
+  const myStories = isOwnProfile ? stories.filter(s => s.userId === user.id) : [];
 
   return (
     <div className="w-80 border-l bg-background flex flex-col" data-testid="user-profile-panel">
@@ -31,7 +48,7 @@ export function UserProfilePanel({ user, onClose, onSendMessage }: UserProfilePa
             displayName={user.displayName}
             avatarColor={user.avatarColor}
             size="lg"
-            isOnline={user.isOnline}
+            isOnline={user.isOnline ?? undefined}
           />
           <div>
             <h3 className="font-semibold text-lg" data-testid="text-profile-username">{user.displayName}</h3>
@@ -45,26 +62,65 @@ export function UserProfilePanel({ user, onClose, onSendMessage }: UserProfilePa
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <Button
-            onClick={onSendMessage}
-            className="flex items-center gap-2"
-            data-testid="button-send-message-profile"
-          >
-            <MessageCircle className="h-4 w-4" />
-            Message
-          </Button>
-          <Button
-            onClick={() => setPaymentModalOpen(true)}
-            variant="default"
-            className="flex items-center gap-2 bg-chart-2 hover:bg-chart-2"
-            style={{ backgroundColor: 'hsl(168 76% 42%)', color: 'white' }}
-            data-testid="button-send-money"
-          >
-            <DollarSign className="h-4 w-4" />
-            Send Money
-          </Button>
-        </div>
+        {!isOwnProfile && (
+          <div className="grid grid-cols-2 gap-3">
+            <Button
+              onClick={onSendMessage}
+              className="flex items-center gap-2"
+              data-testid="button-send-message-profile"
+            >
+              <MessageCircle className="h-4 w-4" />
+              Message
+            </Button>
+            <Button
+              onClick={() => setPaymentModalOpen(true)}
+              variant="default"
+              className="flex items-center gap-2"
+              style={{ backgroundColor: 'hsl(168 76% 42%)', color: 'white' }}
+              data-testid="button-send-money"
+            >
+              <DollarSign className="h-4 w-4" />
+              Send Money
+            </Button>
+          </div>
+        )}
+
+        {isOwnProfile && (
+          <Card className="p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h4 className="text-sm font-medium">My Stories</h4>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setCreateStoryOpen(true)}
+                className="flex items-center gap-1"
+                data-testid="button-create-story"
+              >
+                <Plus className="h-3 w-3" />
+                Add
+              </Button>
+            </div>
+            {myStories.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No active stories</p>
+            ) : (
+              <button
+                onClick={() => setViewingOwnStories(true)}
+                className="flex items-center gap-2 w-full hover-elevate rounded-md p-2"
+                data-testid="button-view-own-stories"
+              >
+                <div className="h-10 w-10 rounded-full bg-gradient-to-br from-pink-500 via-purple-500 to-indigo-500 p-0.5 flex-shrink-0">
+                  <div className="h-full w-full rounded-full bg-card p-0.5 flex items-center justify-center">
+                    <ImageIcon className="h-4 w-4 text-muted-foreground" />
+                  </div>
+                </div>
+                <div className="text-left">
+                  <p className="text-sm font-medium">{myStories.length} active {myStories.length === 1 ? "story" : "stories"}</p>
+                  <p className="text-xs text-muted-foreground">Tap to view</p>
+                </div>
+              </button>
+            )}
+          </Card>
+        )}
 
         <Card className="p-4 space-y-3">
           <div>
@@ -85,6 +141,18 @@ export function UserProfilePanel({ user, onClose, onSendMessage }: UserProfilePa
         onOpenChange={setPaymentModalOpen}
         recipientUser={user}
       />
+
+      <CreateStoryDialog
+        open={createStoryOpen}
+        onOpenChange={setCreateStoryOpen}
+      />
+
+      {viewingOwnStories && (
+        <StoryViewerModal
+          userId={user.id}
+          onClose={() => setViewingOwnStories(false)}
+        />
+      )}
     </div>
   );
 }

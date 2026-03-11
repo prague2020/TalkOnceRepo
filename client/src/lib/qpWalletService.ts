@@ -213,6 +213,30 @@ async function setUnlockUntil(hours: number): Promise<void> {
   await removePreference(STORE.LOCK);
 }
 
+// ---- QP Address server registration ----
+// Fire-and-forget — registers the wallet's Ed25519 address on the server so
+// other users can look it up for on-chain sends. Fails silently if not logged in.
+async function registerQpAddressOnServer(address: string): Promise<void> {
+  try {
+    // Get current user ID using the same logic as anonymousUser.ts / queryClient.ts
+    let userId: string | null = null;
+    const authUserRaw = localStorage.getItem('authUser');
+    if (authUserRaw) {
+      try { userId = JSON.parse(authUserRaw)?.id ?? null; } catch { /* ignore */ }
+    }
+    if (!userId) userId = localStorage.getItem('anonchat_user_id');
+    if (!userId) return; // Not logged in yet
+
+    await fetch('/api/user/qp-address', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-id': userId },
+      body: JSON.stringify({ address }),
+    });
+  } catch {
+    // Best-effort — don't block wallet unlock on network failure
+  }
+}
+
 // ---- Node URL ----
 export function getNode(): string {
   return nodeUrlCache;
@@ -256,6 +280,7 @@ export async function unlockWithPassword(password: string): Promise<string> {
   await setUnlockUntil(24); // 24 hours
   
   const acct = getSelectedAccount();
+  registerQpAddressOnServer(acct.address); // Best-effort — update server with QP address
   return acct.address;
 }
 
@@ -311,7 +336,8 @@ export async function createVault(password: string): Promise<{ address: string }
   unlocked = payload;
   saveUnlockedToSession(); // Cache for page reload persistence
   await setUnlockUntil(24);
-  
+
+  registerQpAddressOnServer(pubHex); // Best-effort — update server with QP address
   return { address: pubHex };
 }
 

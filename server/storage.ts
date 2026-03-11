@@ -14,6 +14,8 @@ export interface IStorage {
   searchUsers(query: string): Promise<User[]>;
   updateUserOnlineStatus(userId: string, isOnline: boolean): Promise<void>;
   updateUserPublicKey(userId: string, publicKey: string): Promise<void>;
+  updateUserQpAddress(userId: string, qpAddress: string): Promise<void>;
+  getUserQpAddress(userId: string): Promise<string | null>;
   getUserByLocalId(localId: string): Promise<User | undefined>;
   deleteUser(userId: string): Promise<void>;
   
@@ -172,6 +174,18 @@ export class DatabaseStorage implements IStorage {
       .update(users)
       .set({ publicKey })
       .where(eq(users.id, userId));
+  }
+
+  async updateUserQpAddress(userId: string, qpAddress: string): Promise<void> {
+    await db
+      .update(users)
+      .set({ qpAddress })
+      .where(eq(users.id, userId));
+  }
+
+  async getUserQpAddress(userId: string): Promise<string | null> {
+    const result = await db.select({ qpAddress: users.qpAddress }).from(users).where(eq(users.id, userId)).limit(1);
+    return result[0]?.qpAddress ?? null;
   }
 
   async getUserByEmail(email: string): Promise<User | undefined> {
@@ -600,7 +614,6 @@ export class DatabaseStorage implements IStorage {
   }
 
   async sendMoney(fromUserId: string, toUserId: string, amount: string): Promise<QpTransaction> {
-    // Ensure both wallets exist before transaction
     await this.getOrCreateWallet(fromUserId);
     await this.getOrCreateWallet(toUserId);
 
@@ -613,7 +626,6 @@ export class DatabaseStorage implements IStorage {
     const blockHash = this.generateBlockHash(`SEND:${fromUserId}:${toUserId}:${amount}`, previousHash, nonce);
 
     return await db.transaction(async (tx) => {
-      // Atomically deduct from sender — only succeeds if balance is sufficient
       const deducted = await tx.update(wallets)
         .set({ balance: drizzleSql`(${wallets.balance}::numeric - ${amountNum}::numeric)::text` })
         .where(and(
@@ -622,16 +634,12 @@ export class DatabaseStorage implements IStorage {
         ))
         .returning({ balance: wallets.balance });
 
-      if (deducted.length === 0) {
-        throw new Error('Insufficient balance');
-      }
+      if (deducted.length === 0) throw new Error('Insufficient balance');
 
-      // Credit recipient
       await tx.update(wallets)
         .set({ balance: drizzleSql`(${wallets.balance}::numeric + ${amountNum}::numeric)::text` })
         .where(eq(wallets.userId, toUserId));
 
-      // Insert transaction record
       const result = await tx.insert(qpTransactions).values({
         fromUserId,
         toUserId,

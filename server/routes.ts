@@ -341,6 +341,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/user/qp-address", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+      const { address } = req.body;
+      if (!address || !/^[0-9a-f]{64}$/i.test(address)) {
+        return res.status(400).json({ error: "Invalid QP address: must be 64-character hex string" });
+      }
+
+      await storage.updateUserQpAddress(userId, address.toLowerCase());
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error saving QP address:", error);
+      res.status(500).json({ error: "Failed to save QP address" });
+    }
+  });
+
+  app.get("/api/user/:userId/qp-address", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const requesterId = await resolveUserId(headerUserId);
+      if (!requesterId) return res.status(401).json({ error: "Unauthorized" });
+
+      const targetId = await resolveUserId(req.params.userId);
+      if (!targetId) return res.status(404).json({ error: "User not found" });
+
+      const qpAddress = await storage.getUserQpAddress(targetId);
+      res.json({ qpAddress });
+    } catch (error) {
+      console.error("Error fetching QP address:", error);
+      res.status(500).json({ error: "Failed to fetch QP address" });
+    }
+  });
+
   app.get("/api/conversations", async (req, res) => {
     try {
       const headerUserId = req.headers["x-user-id"] as string;
@@ -1108,29 +1144,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error loading money:", error);
       res.status(500).json({ error: "Failed to load money" });
-    }
-  });
-
-  app.post("/api/wallet/send", async (req, res) => {
-    try {
-      const headerUserId = req.headers["x-user-id"] as string;
-      const fromUserId = await resolveUserId(headerUserId);
-      if (!fromUserId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-      const { toUserId, amount } = req.body;
-
-      if (!toUserId || !amount || parseFloat(amount) <= 0) {
-        return res.status(400).json({ error: "Invalid recipient or amount" });
-      }
-
-      const transaction = await storage.sendMoney(fromUserId, toUserId, amount);
-      const wallet = await storage.getOrCreateWallet(fromUserId);
-
-      res.json({ transaction, wallet });
-    } catch (error: any) {
-      console.error("Error sending money:", error);
-      res.status(500).json({ error: error.message || "Failed to send money" });
     }
   });
 

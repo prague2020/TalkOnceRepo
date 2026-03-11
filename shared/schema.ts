@@ -11,6 +11,7 @@ export const users = pgTable("users", {
   isAnonymous: boolean("is_anonymous").default(true).notNull(),
   avatarColor: text("avatar_color").notNull(),
   publicKey: text("public_key"),
+  qpAddress: text("qp_address"),
   equippedNftId: varchar("equipped_nft_id"),
   isVip: boolean("is_vip").default(false).notNull(),
   lastSeen: timestamp("last_seen").defaultNow(),

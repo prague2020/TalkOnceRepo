@@ -1,15 +1,12 @@
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Plus, Flame } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Flame } from "lucide-react";
 import { useState } from "react";
 import { StoryViewerModal } from "./StoryViewerModal";
-import { CreateStoryDialog } from "./CreateStoryDialog";
 import type { StoryWithUser } from "@shared/schema";
 
 export function StoriesBar() {
   const [selectedStoryUserId, setSelectedStoryUserId] = useState<string | null>(null);
-  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
 
   const { data: stories = [] } = useQuery<StoryWithUser[]>({
     queryKey: ["/api/stories"],
@@ -34,19 +31,6 @@ export function StoriesBar() {
     <>
       <div className="border-b bg-card p-3" data-testid="stories-bar">
         <div className="flex gap-3 overflow-x-auto pb-1">
-          <button
-            onClick={() => setIsCreateDialogOpen(true)}
-            className="flex flex-col items-center gap-1 min-w-[60px] hover-elevate rounded-md p-2"
-            data-testid="button-create-story"
-          >
-            <div className="relative">
-              <div className="h-14 w-14 rounded-full bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center">
-                <Plus className="h-6 w-6 text-primary" />
-              </div>
-            </div>
-            <span className="text-xs text-muted-foreground">Your Story</span>
-          </button>
-
           {users.map(({ userId, user, stories, hasUnviewed }) => (
             <button
               key={userId}
@@ -90,12 +74,6 @@ export function StoriesBar() {
         />
       )}
 
-      {isCreateDialogOpen && (
-        <CreateStoryDialog
-          open={isCreateDialogOpen}
-          onOpenChange={setIsCreateDialogOpen}
-        />
-      )}
     </>
   );
 }

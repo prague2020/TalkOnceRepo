@@ -8,11 +8,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Sparkles, ShoppingCart, Check, Lock, User, Shield, DollarSign } from "lucide-react";
-import type { NftProfilePictureWithOwnership } from "@shared/schema";
+import { Sparkles, ShoppingCart, Check, Lock, User, Shield, DollarSign, Plus, ImageIcon } from "lucide-react";
+import type { NftProfilePictureWithOwnership, StoryWithUser } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { TrustBadge } from "./TrustBadge";
+import { CreateStoryDialog } from "./CreateStoryDialog";
+import { StoryViewerModal } from "./StoryViewerModal";
 
 interface NftMarketplaceProps {
   open: boolean;
@@ -42,6 +44,8 @@ export function NftMarketplace({ open, onClose, currentUserId, displayName, onNf
   const [resaleDialogOpen, setResaleDialogOpen] = useState(false);
   const [selectedNftForResale, setSelectedNftForResale] = useState<NftProfilePictureWithOwnership | null>(null);
   const [resalePrice, setResalePrice] = useState("");
+  const [createStoryOpen, setCreateStoryOpen] = useState(false);
+  const [viewingOwnStories, setViewingOwnStories] = useState(false);
 
   const { data: allNfts = [], isLoading } = useQuery<NftProfilePictureWithOwnership[]>({
     queryKey: ["/api/nfts"],
@@ -52,6 +56,13 @@ export function NftMarketplace({ open, onClose, currentUserId, displayName, onNf
     queryKey: ["/api/nfts/owned"],
     enabled: open && selectedTab === "owned",
   });
+
+  const { data: allStories = [] } = useQuery<StoryWithUser[]>({
+    queryKey: ["/api/stories"],
+    enabled: open && selectedTab === "profile",
+  });
+
+  const myStories = allStories.filter(s => s.userId === currentUserId);
 
   const purchaseMutation = useMutation({
     mutationFn: async (nftId: string) => {
@@ -307,6 +318,41 @@ export function NftMarketplace({ open, onClose, currentUserId, displayName, onNf
                       </div>
                     </div>
                   )}
+                  <Card className="p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-sm font-medium">My Stories</h4>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setCreateStoryOpen(true)}
+                        className="flex items-center gap-1"
+                        data-testid="button-create-story"
+                      >
+                        <Plus className="h-3 w-3" />
+                        Add
+                      </Button>
+                    </div>
+                    {myStories.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">No active stories</p>
+                    ) : (
+                      <button
+                        onClick={() => setViewingOwnStories(true)}
+                        className="flex items-center gap-2 w-full hover-elevate rounded-md p-2"
+                        data-testid="button-view-own-stories"
+                      >
+                        <div className="h-10 w-10 rounded-full bg-gradient-to-br from-pink-500 via-purple-500 to-indigo-500 p-0.5 flex-shrink-0">
+                          <div className="h-full w-full rounded-full bg-card p-0.5 flex items-center justify-center">
+                            <ImageIcon className="h-4 w-4 text-muted-foreground" />
+                          </div>
+                        </div>
+                        <div className="text-left">
+                          <p className="text-sm font-medium">{myStories.length} active {myStories.length === 1 ? "story" : "stories"}</p>
+                          <p className="text-xs text-muted-foreground">Tap to view</p>
+                        </div>
+                      </button>
+                    )}
+                  </Card>
+
                   <TrustBadge 
                     userId={currentUserId} 
                     currentUserId={currentUserId} 
@@ -403,6 +449,18 @@ export function NftMarketplace({ open, onClose, currentUserId, displayName, onNf
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <CreateStoryDialog
+        open={createStoryOpen}
+        onOpenChange={setCreateStoryOpen}
+      />
+
+      {viewingOwnStories && (
+        <StoryViewerModal
+          userId={currentUserId}
+          onClose={() => setViewingOwnStories(false)}
+        />
+      )}
     </>
   );
 }

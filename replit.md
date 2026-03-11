@@ -33,6 +33,8 @@ Key entities include Users (with optional email, anonymity flag, VIP status, NFT
 - **Nonces**: Millisecond timestamps (`Date.now()`), not fetched from node
 - **Recent Txs**: Primary `/tx/byAddress?address=&limit=N`; fallback `/recent?limit=N` with client-side filter
 - **Shard Registration**: `POST /k2/setShard` with first 32 hex chars of full shard; checked via `/k2/hasShard` before each operation
+- **Peer Payments**: PaymentModal sends real on-chain QP transactions via `signTx` + `broadcastTx` (Ed25519 signed, shard verified, submitted to `/submitTransaction`). No in-app balance is used. Recipient's QP address looked up via `GET /api/user/:userId/qp-address`. Address registered on server via `POST /api/user/qp-address` whenever wallet is created or unlocked.
+- **QP Address Storage**: `users.qp_address` column stores each user's Ed25519 public key hex (their on-chain QP address)
 - **DEX Trading** (`client/src/lib/qpWalletService.ts`):
   - `dexQuote(side, token, qty)` — GET `/dex/quote` with address/side/token/qty params
   - `dexBuyExecute(token, qty, nonce)` — sign canonical DEX string; POST `/dex/execute`
