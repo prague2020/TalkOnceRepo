@@ -19,7 +19,7 @@ export default function Privacy() {
         </div>
 
         <p className="text-muted-foreground mb-8">
-          Last updated: January 20, 2025
+          Last updated: March 11, 2026
         </p>
 
         <div className="space-y-8">
@@ -122,6 +122,28 @@ export default function Privacy() {
           </section>
 
           <section className="space-y-4">
+            <h2 className="text-2xl font-semibold">Privacy-First Advertising</h2>
+            <p className="text-muted-foreground leading-relaxed">
+              TalkOnce is ad-supported for free users. We show relevant ads without ever sending 
+              your message content to our servers or any third party. Here is exactly how it works:
+            </p>
+            <ul className="space-y-3 text-muted-foreground">
+              <li className="flex items-start gap-2">
+                <span className="text-green-500 mt-1">✓</span>
+                <span><strong>On-device only:</strong> Your messages are analyzed entirely on your device to infer general topic interests (e.g. Technology, Travel). Message content never leaves your device for advertising purposes.</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-green-500 mt-1">✓</span>
+                <span><strong>No behavioral profiles:</strong> Only anonymous interest counts (e.g. "interested in Technology: 5 points") are sent to our servers — never the content of your messages.</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-green-500 mt-1">✓</span>
+                <span><strong>Opt out anytime:</strong> VIP subscribers and ad-free subscribers never see ads and no interest data is collected for them.</span>
+              </li>
+            </ul>
+          </section>
+
+          <section className="space-y-4">
             <h2 className="text-2xl font-semibold">Third-Party Services</h2>
             <p className="text-muted-foreground leading-relaxed">
               We minimize third-party integrations to protect your privacy. When you make payments 
@@ -152,7 +174,10 @@ export default function Privacy() {
             <h2 className="text-2xl font-semibold">Contact Us</h2>
             <p className="text-muted-foreground leading-relaxed">
               If you have questions about this privacy policy or our privacy practices, 
-              please contact us through the app's support feature.
+              please contact us at{" "}
+              <a href="mailto:privacy@talkonce.io" className="text-blue-400 hover:underline">
+                privacy@talkonce.io
+              </a>
             </p>
           </section>
 
