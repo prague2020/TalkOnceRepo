@@ -19,6 +19,17 @@ import * as qpWallet from "@/lib/qpWalletService";
 import * as evmPayments from "@/lib/evmPayments";
 import { Progress } from "@/components/ui/progress";
 
+// ---- Error sanitizer ----
+// Strips raw HTTP codes/JSON blobs from error messages before showing to users.
+function sanitizeError(err: unknown, fallback = 'Something went wrong. Please try again.'): string {
+  if (!err) return fallback;
+  const msg = typeof err === 'string' ? err : (err as any)?.message ?? '';
+  if (!msg) return fallback;
+  // Already a clean user-facing message (no raw status codes or JSON)
+  if (!/^\d{3}$/.test(msg) && !msg.startsWith('{') && !msg.includes('undefined')) return msg;
+  return fallback;
+}
+
 interface WalletPanelProps {
   open: boolean;
   onClose: () => void;
@@ -264,8 +275,8 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
       fetchNodeBalance();
     } catch (err: any) {
       toast({
-        title: "Creation Failed",
-        description: err.message || "Could not create wallet",
+        title: "Wallet Creation Failed",
+        description: sanitizeError(err, "Could not create your wallet. Please try again."),
         variant: "destructive",
       });
     } finally {
@@ -298,7 +309,7 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     } catch (err: any) {
       toast({
         title: "Unlock Failed",
-        description: err.message || "Wrong password",
+        description: sanitizeError(err, "Incorrect password. Please try again."),
         variant: "destructive",
       });
     } finally {
@@ -338,7 +349,7 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     } catch (err: any) {
       toast({
         title: "Export Failed",
-        description: err.message,
+        description: sanitizeError(err, "Could not export wallet. Please try again."),
         variant: "destructive",
       });
     }
@@ -377,7 +388,7 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     } catch (err: any) {
       toast({
         title: "Import Failed",
-        description: err.message,
+        description: sanitizeError(err, "Could not import wallet. Please check your export block and try again."),
         variant: "destructive",
       });
     }
@@ -511,18 +522,18 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
       setEthPaymentStep('done');
       
       toast({
-        title: "Funds Added!",
-        description: `Successfully deposited ${amountEth.toFixed(6)} ETH`,
+        title: "Funds Added",
+        description: `Successfully deposited ${amountEth.toFixed(6)} ETH to your wallet`,
       });
       
       // Refresh balance
       fetchNodeBalance();
       
     } catch (err: any) {
-      const errorMsg = err.message || 'Unknown error';
+      const errorMsg = sanitizeError(err, 'Payment could not be completed. Please try again.');
       setEthPaymentError(errorMsg);
       setEthPaymentStep('error');
-      addDebugLog(`ETH payment ERROR: ${errorMsg}`);
+      addDebugLog(`ETH payment ERROR: ${err?.message || errorMsg}`);
       
       toast({
         title: "Payment Failed",
@@ -559,7 +570,7 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
   const handleDexGetQuote = async () => {
     const qty = parseFloat(dexQty);
     if (!qty || qty <= 0) {
-      setDexError('Enter a valid quantity');
+      setDexError('Please enter a quantity greater than zero.');
       return;
     }
     setDexError(null);
@@ -570,7 +581,7 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
       const quote = await qpWallet.dexQuote(dexSide, dexToken, qty);
       setDexQuoteResult(quote);
     } catch (err: any) {
-      setDexError(err.message || 'Quote failed');
+      setDexError(sanitizeError(err, 'Could not get a price quote. Please try again.'));
     } finally {
       setIsDexQuoting(false);
     }
@@ -579,7 +590,7 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
   const handleDexExecute = async () => {
     const qty = parseFloat(dexQty);
     if (!qty || qty <= 0) {
-      setDexError('Enter a valid quantity');
+      setDexError('Please enter a quantity greater than zero.');
       return;
     }
     const nonce = dexQuoteResult?.nonce ?? Date.now();
@@ -597,7 +608,7 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
       setDexQty('');
       fetchNodeBalance();
     } catch (err: any) {
-      setDexError(err.message || 'Order execution failed');
+      setDexError(sanitizeError(err, 'Order could not be completed. Please check your balance and try again.'));
     } finally {
       setIsDexExecuting(false);
     }
@@ -683,16 +694,16 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
           addDebugLog(`  └─ Server response: ${result.rawResponse}`);
         }
         toast({
-          title: "Faucet Failed",
-          description: result.error || "Could not add QP",
+          title: "Faucet Unavailable",
+          description: sanitizeError(result.error, "Could not add test QP. The faucet may be unavailable."),
           variant: "destructive",
         });
       }
     } catch (err: any) {
       addDebugLog(`Faucet ERROR: ${err.message}`);
       toast({
-        title: "Faucet Error",
-        description: err.message,
+        title: "Faucet Unavailable",
+        description: sanitizeError(err, "Could not reach the faucet. Please try again."),
         variant: "destructive",
       });
     } finally {
@@ -724,7 +735,7 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
       addDebugLog(`Clear wallet FAILED: ${err.message}`);
       toast({
         title: "Clear Failed",
-        description: err.message,
+        description: sanitizeError(err, "Could not delete wallet data. Please try again."),
         variant: "destructive",
       });
     } finally {
@@ -779,8 +790,8 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     } catch (err: any) {
       addDebugLog(`Create wallet FAILED: ${err.message}`);
       toast({
-        title: "Create Failed",
-        description: err.message,
+        title: "Wallet Creation Failed",
+        description: sanitizeError(err, "Could not create your wallet. Please try again."),
         variant: "destructive",
       });
     } finally {

@@ -81,9 +81,9 @@ function clearSessionUnlocked(): void {
 
 // ---- Shard helper for node registration ----
 function shardPartForNode0(fullHexRaw: string): string {
-  if (!fullHexRaw) throw new Error('missing full shard');
+  if (!fullHexRaw) throw new Error('This wallet is missing security data. Please re-create or re-import your wallet.');
   const s = String(fullHexRaw).trim().toLowerCase().replace(/^0x/, '');
-  if (!/^[0-9a-f]{64}$/.test(s)) throw new Error(`bad full shard hex (len=${s.length})`);
+  if (!/^[0-9a-f]{64}$/.test(s)) throw new Error('This wallet is missing security data. Please re-create or re-import your wallet.');
   return s.slice(0, 32); // First 16 bytes (32 hex chars) for node 0
 }
 
@@ -132,8 +132,7 @@ export async function ensureShardOnNode(address: string): Promise<EnsureShardRes
   });
   
   if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Failed to register shard with node: ${text}`);
+    throw new Error('Could not connect to the QP network. Please check your connection and try again.');
   }
   
   // Update account to mark shard as ensured
@@ -389,7 +388,7 @@ export function buildExportBlock(): string {
   
   const acct = getSelectedAccount();
   if (!acct.shard_full_hex || acct.shard_full_hex.length !== 64) {
-    throw new Error('Wallet missing full shard; re-create or import with shard');
+    throw new Error('This wallet is missing security data. Please re-create or re-import your wallet.');
   }
   
   const payload = {
@@ -426,9 +425,9 @@ function parseExportBlock(block: string): ExportBlockData {
   }
   
   const obj = JSON.parse(jsonStr);
-  if (!obj || obj.type !== 'QP_WALLET_EXPORT_V1') throw new Error('Bad export block');
-  if (!obj.pubHex || !obj.pkcs8_b64 || !obj.shard_full_hex) throw new Error('Missing fields in export');
-  if (obj.shard_full_hex.length !== 64) throw new Error('Bad shard length');
+  if (!obj || obj.type !== 'QP_WALLET_EXPORT_V1') throw new Error('Invalid export block. Please check you copied it correctly.');
+  if (!obj.pubHex || !obj.pkcs8_b64 || !obj.shard_full_hex) throw new Error('Export block is incomplete or corrupted.');
+  if (obj.shard_full_hex.length !== 64) throw new Error('Export block is corrupted — security data is invalid.');
   
   return obj;
 }
@@ -511,7 +510,7 @@ export async function fetchBalance(address: string): Promise<number> {
   const node = getNode();
   try {
     const res = await fetch(`${node}/balance/${address}`);
-    if (!res.ok) throw new Error(`Balance fetch failed: ${res.status}`);
+    if (!res.ok) throw new Error('Could not load balance. Please try again.');
     const data = await res.json();
     return data.balance ?? data.Balance ?? 0;
   } catch (err) {
@@ -559,8 +558,7 @@ export async function broadcastTx(tx: QpTransaction): Promise<{ hash: string }> 
   });
   
   if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Broadcast failed: ${text}`);
+    throw new Error('Transaction failed. Please check your balance and try again.');
   }
   
   return await res.json();
@@ -752,7 +750,7 @@ export async function dexQuote(side: string, token: string, qty: number): Promis
   url.searchParams.set('qty', String(qty));
   url.searchParams.set('address', acct.address.toLowerCase());
   const res = await fetch(url.toString());
-  if (!res.ok) throw new Error(`DEX quote failed: ${res.status} ${await res.text()}`);
+  if (!res.ok) throw new Error('Could not get a price quote. Please try again.');
   const q = await res.json();
   const price = q.price ?? (q.from_price_cents != null ? q.from_price_cents / 100 : null);
   const total = q.total ?? (q.total_cents != null ? q.total_cents / 100 : null);
@@ -773,7 +771,7 @@ export async function dexBuyExecute(token: string, qty: number, nonce: number): 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ side, token: token.toUpperCase(), qty, address: acct.address.toLowerCase(), nonce, signature: sigHex }),
   });
-  if (!res.ok) throw new Error(`DEX buy failed: ${await res.text()}`);
+  if (!res.ok) throw new Error('Buy order failed. Please check your balance and try again.');
   return res.json();
 }
 
@@ -787,9 +785,9 @@ export async function dexSellExecute(token: string, qty: number, nonce: number):
   // Get DEX hot wallet address to send QP to
   const node = getNode();
   const hotInfoRes = await fetch(`${node}/dex/hotInfo`);
-  if (!hotInfoRes.ok) throw new Error('Could not fetch DEX hot wallet info');
+  if (!hotInfoRes.ok) throw new Error('DEX trading is temporarily unavailable. Please try again later.');
   const info = await hotInfoRes.json();
-  if (!info?.configured || !info?.hot_address) throw new Error('DEX hot wallet not configured');
+  if (!info?.configured || !info?.hot_address) throw new Error('DEX trading is not available on this network.');
   const hot = String(info.hot_address).toLowerCase();
 
   // Build a chain transaction sending QP to the hot wallet
@@ -814,7 +812,7 @@ export async function dexSellExecute(token: string, qty: number, nonce: number):
       shard: shardPart,
     }),
   });
-  if (!res.ok) throw new Error(`DEX sell failed: ${await res.text()}`);
+  if (!res.ok) throw new Error('Sell order failed. Please check your balance and try again.');
   return res.json();
 }
 
@@ -827,7 +825,7 @@ export interface DexMarketPrice {
 export async function fetchDexLastPrice(): Promise<DexMarketPrice> {
   const node = getNode();
   const res = await fetch(`${node}/dex/lastPrice`);
-  if (!res.ok) throw new Error(`DEX lastPrice failed: ${res.status}`);
+  if (!res.ok) throw new Error('Could not load current prices.');
   return res.json();
 }
 
@@ -856,7 +854,7 @@ export interface DexHotInfo {
 export async function fetchDexHotInfo(): Promise<DexHotInfo> {
   const node = getNode();
   const res = await fetch(`${node}/dex/hotInfo`);
-  if (!res.ok) throw new Error(`DEX hotInfo failed: ${res.status}`);
+  if (!res.ok) throw new Error('Could not reach the DEX.');
   return res.json();
 }
 
