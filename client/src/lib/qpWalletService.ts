@@ -858,6 +858,80 @@ export async function fetchDexHotInfo(): Promise<DexHotInfo> {
   return res.json();
 }
 
+// ---- Staking ----
+
+export const STAKED_TOKENS = ['QP_STAKE_6M', 'QP_STAKE_12M'] as const;
+export type StakedToken = typeof STAKED_TOKENS[number];
+
+export function isStakedToken(token: string): boolean {
+  return token === 'QP_STAKE_6M' || token === 'QP_STAKE_12M';
+}
+
+export function termFromToken(token: string): number | null {
+  if (token === 'QP_STAKE_6M') return 6;
+  if (token === 'QP_STAKE_12M') return 12;
+  return null;
+}
+
+export interface StakeQuote {
+  price_at_buy: number;
+  total_cost_usd: number;
+  cap_remaining: number;
+}
+
+export interface StakePosition {
+  term_months: number;
+  amount: number;
+  maturity_str: string;
+  days_remaining: number;
+  status: string;
+}
+
+export async function stakeQuote(termMonths: number, amount: number): Promise<StakeQuote> {
+  const node = getNode();
+  const res = await fetch(`${node}/stake/quote`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ term_months: termMonths, amount }),
+  });
+  if (!res.ok) throw new Error('Could not get a staking quote. Please try again.');
+  return res.json();
+}
+
+export async function stakeBuy(amount: number, termMonths: number): Promise<any> {
+  if (isLocked()) throw new Error('Wallet is locked');
+  const acct = getSelectedAccount();
+  const node = getNode();
+  const res = await fetch(`${node}/stake/buy`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ address: acct.address.toLowerCase(), amount, term_months: termMonths }),
+  });
+  if (!res.ok) throw new Error('Stake purchase failed. Please check your balance and try again.');
+  return res.json();
+}
+
+export async function fetchStakePositions(address: string): Promise<StakePosition[]> {
+  const node = getNode();
+  const res = await fetch(`${node}/stake/user?address=${encodeURIComponent(address)}`);
+  if (!res.ok) return [];
+  const data = await res.json();
+  const stakes = Array.isArray(data) ? data : [];
+  const now = new Date();
+  return stakes
+    .filter((s: any) => s.status === 'locked' || s.status === 'matured')
+    .map((s: any) => {
+      const mat = new Date(s.maturity_date);
+      return {
+        term_months: s.term_months,
+        amount: Number(s.amount || 0),
+        maturity_str: mat.toLocaleDateString(),
+        days_remaining: Math.max(0, Math.ceil((mat.getTime() - now.getTime()) / 86400000)),
+        status: s.status,
+      };
+    });
+}
+
 // ---- Debug: Test node connectivity ----
 export async function debugNodePing(): Promise<NodeOperationResult> {
   const node = getNode();

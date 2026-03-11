@@ -69,15 +69,19 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
   
   // DEX Trading state
   const [dexSide, setDexSide] = useState<'BUY' | 'SELL'>('BUY');
-  const [dexToken, setDexToken] = useState('ETH');
+  const [dexToken, setDexToken] = useState('QP');
   const [dexQty, setDexQty] = useState('');
   const [dexQuoteResult, setDexQuoteResult] = useState<qpWallet.DexQuote | null>(null);
+  const [stakeQuoteResult, setStakeQuoteResult] = useState<qpWallet.StakeQuote | null>(null);
   const [dexMarketPrice, setDexMarketPrice] = useState<qpWallet.DexMarketPrice | null>(null);
   const [dexTrades, setDexTrades] = useState<qpWallet.DexTrade[]>([]);
   const [isDexQuoting, setIsDexQuoting] = useState(false);
   const [isDexExecuting, setIsDexExecuting] = useState(false);
   const [dexError, setDexError] = useState<string | null>(null);
   const [dexSuccess, setDexSuccess] = useState<string | null>(null);
+  // Staking state
+  const [stakePositions, setStakePositions] = useState<qpWallet.StakePosition[]>([]);
+  const [isLoadingStakes, setIsLoadingStakes] = useState(false);
 
   // ETH Payment state (MetaMask)
   const [ethAmount, setEthAmount] = useState("0.01");
@@ -565,6 +569,25 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     } catch {
       // silently ignore — market data is optional
     }
+    // Load stake positions if wallet is unlocked
+    const addr = qpWallet.getAddress();
+    if (addr) {
+      setIsLoadingStakes(true);
+      qpWallet.fetchStakePositions(addr)
+        .then(setStakePositions)
+        .catch(() => {})
+        .finally(() => setIsLoadingStakes(false));
+    }
+  };
+
+  const handleDexTokenChange = (token: string) => {
+    setDexToken(token);
+    setDexQuoteResult(null);
+    setStakeQuoteResult(null);
+    setDexError(null);
+    setDexSuccess(null);
+    // Staked tokens are BUY-only
+    if (qpWallet.isStakedToken(token)) setDexSide('BUY');
   };
 
   const handleDexGetQuote = async () => {
@@ -576,10 +599,17 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     setDexError(null);
     setDexSuccess(null);
     setDexQuoteResult(null);
+    setStakeQuoteResult(null);
     setIsDexQuoting(true);
     try {
-      const quote = await qpWallet.dexQuote(dexSide, dexToken, qty);
-      setDexQuoteResult(quote);
+      if (qpWallet.isStakedToken(dexToken)) {
+        const term = qpWallet.termFromToken(dexToken)!;
+        const quote = await qpWallet.stakeQuote(term, qty);
+        setStakeQuoteResult(quote);
+      } else {
+        const quote = await qpWallet.dexQuote(dexSide, dexToken, qty);
+        setDexQuoteResult(quote);
+      }
     } catch (err: any) {
       setDexError(sanitizeError(err, 'Could not get a price quote. Please try again.'));
     } finally {
@@ -593,20 +623,31 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
       setDexError('Please enter a quantity greater than zero.');
       return;
     }
-    const nonce = dexQuoteResult?.nonce ?? Date.now();
     setDexError(null);
     setDexSuccess(null);
     setIsDexExecuting(true);
     try {
-      if (dexSide === 'BUY') {
-        await qpWallet.dexBuyExecute(dexToken, qty, nonce);
+      if (qpWallet.isStakedToken(dexToken)) {
+        const term = qpWallet.termFromToken(dexToken)!;
+        const result = await qpWallet.stakeBuy(qty, term);
+        setDexSuccess(`Staked ${result.amount ?? qty} QP for ${result.term_months ?? term} months. Matures ${result.maturity_date ? new Date(result.maturity_date).toLocaleDateString() : 'soon'}.`);
+        setStakeQuoteResult(null);
+        setDexQty('');
+        // Refresh stake positions
+        const addr = qpWallet.getAddress();
+        if (addr) qpWallet.fetchStakePositions(addr).then(setStakePositions).catch(() => {});
       } else {
-        await qpWallet.dexSellExecute(dexToken, qty, nonce);
+        const nonce = dexQuoteResult?.nonce ?? Date.now();
+        if (dexSide === 'BUY') {
+          await qpWallet.dexBuyExecute(dexToken, qty, nonce);
+        } else {
+          await qpWallet.dexSellExecute(dexToken, qty, nonce);
+        }
+        setDexSuccess(`${dexSide} order executed successfully`);
+        setDexQuoteResult(null);
+        setDexQty('');
+        fetchNodeBalance();
       }
-      setDexSuccess(`${dexSide} order executed successfully`);
-      setDexQuoteResult(null);
-      setDexQty('');
-      fetchNodeBalance();
     } catch (err: any) {
       setDexError(sanitizeError(err, 'Order could not be completed. Please check your balance and try again.'));
     } finally {
@@ -1673,41 +1714,46 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
           {/* Order Form */}
           <Card>
             <CardContent className="p-4 space-y-4">
-              {/* Side Toggle */}
+              {/* Side Toggle — disabled for staked tokens */}
               <div className="flex gap-2">
                 <Button
                   variant={dexSide === 'BUY' ? 'default' : 'outline'}
                   className="flex-1"
-                  onClick={() => { setDexSide('BUY'); setDexQuoteResult(null); setDexError(null); setDexSuccess(null); }}
+                  onClick={() => { setDexSide('BUY'); setDexQuoteResult(null); setStakeQuoteResult(null); setDexError(null); setDexSuccess(null); }}
                   data-testid="button-dex-buy"
                 >
                   <TrendingUp className="w-4 h-4 mr-1" />
-                  Buy QP
+                  Buy
                 </Button>
                 <Button
                   variant={dexSide === 'SELL' ? 'destructive' : 'outline'}
                   className="flex-1"
-                  onClick={() => { setDexSide('SELL'); setDexQuoteResult(null); setDexError(null); setDexSuccess(null); }}
+                  onClick={() => { setDexSide('SELL'); setDexQuoteResult(null); setStakeQuoteResult(null); setDexError(null); setDexSuccess(null); }}
+                  disabled={qpWallet.isStakedToken(dexToken)}
+                  title={qpWallet.isStakedToken(dexToken) ? 'Staked QP cannot be sold' : undefined}
                   data-testid="button-dex-sell"
                 >
                   <TrendingDown className="w-4 h-4 mr-1" />
-                  Sell QP
+                  Sell
                 </Button>
               </div>
+              {qpWallet.isStakedToken(dexToken) && (
+                <p className="text-xs text-muted-foreground">Staked QP is buy-only. You lock QP for a fixed term at a discounted price.</p>
+              )}
 
               {/* Token & Quantity */}
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
                   <Label>Token</Label>
-                  <Select value={dexToken} onValueChange={(v) => { setDexToken(v); setDexQuoteResult(null); }} data-testid="select-dex-token">
+                  <Select value={dexToken} onValueChange={handleDexTokenChange} data-testid="select-dex-token">
                     <SelectTrigger data-testid="trigger-dex-token">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="ETH">ETH</SelectItem>
-                      <SelectItem value="BTC">BTC</SelectItem>
-                      <SelectItem value="USDT">USDT</SelectItem>
-                      <SelectItem value="USDC">USDC</SelectItem>
+                      <SelectItem value="QP">QP (Spot)</SelectItem>
+                      <SelectItem value="QP_STAKE_6M">QP (Staked 6M) — 20% off</SelectItem>
+                      <SelectItem value="QP_STAKE_12M">QP (Staked 12M) — 40% off</SelectItem>
+                      <SelectItem value="QL">QL</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -1719,13 +1765,13 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
                     step="1"
                     placeholder="0"
                     value={dexQty}
-                    onChange={(e) => { setDexQty(e.target.value); setDexQuoteResult(null); }}
+                    onChange={(e) => { setDexQty(e.target.value); setDexQuoteResult(null); setStakeQuoteResult(null); }}
                     data-testid="input-dex-qty"
                   />
                 </div>
               </div>
 
-              {/* Quote */}
+              {/* Spot Quote */}
               {dexQuoteResult && (
                 <div className="rounded-md bg-muted p-3 space-y-1 text-sm">
                   <div className="flex justify-between">
@@ -1739,6 +1785,24 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Fee:</span>
                     <span className="font-medium">{dexQuoteResult.fee != null ? `$${Number(dexQuoteResult.fee).toFixed(4)}` : '—'}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Stake Quote */}
+              {stakeQuoteResult && (
+                <div className="rounded-md bg-muted p-3 space-y-1 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Discounted price:</span>
+                    <span className="font-medium">${stakeQuoteResult.price_at_buy.toFixed(4)} / QP</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Total cost:</span>
+                    <span className="font-medium">${stakeQuoteResult.total_cost_usd.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Cap remaining:</span>
+                    <span className="font-medium">{Math.floor(stakeQuoteResult.cap_remaining).toLocaleString()} QP</span>
                   </div>
                 </div>
               )}
@@ -1770,11 +1834,42 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
                   data-testid="button-dex-execute"
                 >
                   {isDexExecuting ? <RefreshCw className="w-4 h-4 mr-1 animate-spin" /> : null}
-                  {isDexExecuting ? 'Processing...' : `${dexSide === 'BUY' ? 'Buy' : 'Sell'} Now`}
+                  {isDexExecuting ? 'Processing...' : (
+                    qpWallet.isStakedToken(dexToken)
+                      ? `Stake Now`
+                      : `${dexSide === 'BUY' ? 'Buy' : 'Sell'} Now`
+                  )}
                 </Button>
               </div>
             </CardContent>
           </Card>
+
+          {/* Staked Positions */}
+          {(stakePositions.length > 0 || isLoadingStakes) && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold">Staked QP Positions</h3>
+              {isLoadingStakes ? (
+                <p className="text-xs text-muted-foreground">Loading positions...</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {stakePositions.map((pos, i) => (
+                    <div key={i} className="rounded-md bg-muted p-3 text-sm space-y-1" data-testid={`stake-position-${i}`}>
+                      <div className="flex items-center justify-between">
+                        <span className="font-medium">{pos.term_months}-Month Staked QP</span>
+                        <Badge variant={pos.status === 'matured' ? 'default' : 'secondary'} className="text-xs">
+                          {pos.status === 'matured' ? 'Matured' : 'Locked'}
+                        </Badge>
+                      </div>
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>{pos.amount.toLocaleString()} QP</span>
+                        <span>Matures {pos.maturity_str} ({pos.days_remaining}d)</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Recent DEX Trades */}
           {dexTrades.length > 0 && (
