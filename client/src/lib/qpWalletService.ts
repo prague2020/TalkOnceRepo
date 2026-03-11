@@ -604,6 +604,19 @@ export async function fetchBalance(address: string): Promise<number> {
   }
 }
 
+export async function fetchUsdtBalance(address: string): Promise<number> {
+  const node = getNode();
+  try {
+    const res = await fetch(`${node}/usdt/balance?address=${encodeURIComponent(address)}`);
+    if (!res.ok) throw new Error('Could not load USDT balance.');
+    const data = await res.json();
+    return data.balance ?? data.Balance ?? 0;
+  } catch (err) {
+    console.error('Failed to fetch USDT balance:', err);
+    return 0;
+  }
+}
+
 // Nonces on the QP chain are Unix millisecond timestamps — no endpoint needed.
 export function fetchNonce(_address: string): Promise<number> {
   return Promise.resolve(Date.now());

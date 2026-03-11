@@ -51,6 +51,7 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
   const [isCreating, setIsCreating] = useState(false);
   const [isUnlocking, setIsUnlocking] = useState(false);
   const [nodeBalance, setNodeBalance] = useState<number | null>(null);
+  const [usdtBalance, setUsdtBalance] = useState<number | null>(null);
   const [nodeUrl, setNodeUrl] = useState(qpWallet.getNode());
   const [exportBlock, setExportBlock] = useState("");
   const [importBlock, setImportBlock] = useState("");
@@ -102,8 +103,12 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     const addr = qpWallet.getAddress();
     if (!addr) return;
     try {
-      const bal = await qpWallet.fetchBalance(addr);
+      const [bal, usdt] = await Promise.all([
+        qpWallet.fetchBalance(addr),
+        qpWallet.fetchUsdtBalance(addr),
+      ]);
       setNodeBalance(bal);
+      setUsdtBalance(usdt);
     } catch (err) {
       console.error("Failed to fetch balance:", err);
     }
@@ -326,6 +331,7 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     await qpWallet.lockNow();
     refreshWalletState();
     setNodeBalance(null);
+    setUsdtBalance(null);
     toast({
       title: "Wallet Locked",
       description: "Your wallet is now locked",
@@ -569,7 +575,7 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     } catch {
       // silently ignore — market data is optional
     }
-    // Load stake positions if wallet is unlocked
+    // Load stake positions and USDT balance if wallet is unlocked
     const addr = qpWallet.getAddress();
     if (addr) {
       setIsLoadingStakes(true);
@@ -577,6 +583,9 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
         .then(setStakePositions)
         .catch(() => {})
         .finally(() => setIsLoadingStakes(false));
+      qpWallet.fetchUsdtBalance(addr)
+        .then(setUsdtBalance)
+        .catch(() => {});
     }
   };
 
@@ -765,6 +774,7 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
       addDebugLog(`  └─ Storage type: ${qpWallet.isNativePlatform() ? 'Capacitor Preferences' : 'localStorage'}`);
       refreshWalletState();
       setNodeBalance(null);
+      setUsdtBalance(null);
       setRecentTxs([]);
       setImportBlock("");
       setExportBlock("");
@@ -1269,6 +1279,12 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
           <div className="text-3xl font-bold" data-testid="text-node-balance">
             {nodeBalance !== null ? `${nodeBalance.toLocaleString()} QP` : "Loading..."}
           </div>
+          <div className="flex items-center gap-1.5 text-sm">
+            <span className="text-muted-foreground">USDT:</span>
+            <span className="font-medium" data-testid="text-usdt-balance-overview">
+              {usdtBalance !== null ? `$${usdtBalance.toFixed(2)}` : "—"}
+            </span>
+          </div>
           <p className="text-xs text-muted-foreground">
             Node: {walletState.node}
           </p>
@@ -1770,6 +1786,16 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
                   />
                 </div>
               </div>
+
+              {/* USDT available — only relevant when buying */}
+              {dexSide === 'BUY' && (
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">USDT available:</span>
+                  <span className="font-medium" data-testid="text-usdt-balance">
+                    {usdtBalance !== null ? `$${usdtBalance.toFixed(2)}` : '—'}
+                  </span>
+                </div>
+              )}
 
               {/* Spot Quote */}
               {dexQuoteResult && (
