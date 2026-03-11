@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Wallet, Plus, Send, Clock, Network, ArrowDownToLine, Lock, Unlock, Key, Copy, Eye, EyeOff, RefreshCw, Download, Upload, Settings, Bug, Coins } from "lucide-react";
+import { Wallet, Plus, Send, Clock, Network, ArrowDownToLine, Lock, Unlock, Key, Copy, Eye, EyeOff, RefreshCw, Download, Upload, Settings, Bug, Coins, TrendingUp, TrendingDown, ArrowRightLeft } from "lucide-react";
 import { SiEthereum } from "react-icons/si";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -56,6 +56,18 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
   const [isDebugCreating, setIsDebugCreating] = useState(false);
   const [showDebugCreateForm, setShowDebugCreateForm] = useState(false);
   
+  // DEX Trading state
+  const [dexSide, setDexSide] = useState<'BUY' | 'SELL'>('BUY');
+  const [dexToken, setDexToken] = useState('ETH');
+  const [dexQty, setDexQty] = useState('');
+  const [dexQuoteResult, setDexQuoteResult] = useState<qpWallet.DexQuote | null>(null);
+  const [dexMarketPrice, setDexMarketPrice] = useState<qpWallet.DexMarketPrice | null>(null);
+  const [dexTrades, setDexTrades] = useState<qpWallet.DexTrade[]>([]);
+  const [isDexQuoting, setIsDexQuoting] = useState(false);
+  const [isDexExecuting, setIsDexExecuting] = useState(false);
+  const [dexError, setDexError] = useState<string | null>(null);
+  const [dexSuccess, setDexSuccess] = useState<string | null>(null);
+
   // ETH Payment state (MetaMask)
   const [ethAmount, setEthAmount] = useState("0.01");
   const [ethPrice, setEthPrice] = useState<number | null>(null);
@@ -530,6 +542,67 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
     setEthConfirmations(0);
   };
 
+  // DEX handlers
+  const handleDexTabOpen = async () => {
+    try {
+      const [price, trades] = await Promise.all([
+        qpWallet.fetchDexLastPrice().catch(() => null),
+        qpWallet.fetchDexTrades(20).catch(() => []),
+      ]);
+      if (price) setDexMarketPrice(price);
+      setDexTrades(trades);
+    } catch {
+      // silently ignore — market data is optional
+    }
+  };
+
+  const handleDexGetQuote = async () => {
+    const qty = parseFloat(dexQty);
+    if (!qty || qty <= 0) {
+      setDexError('Enter a valid quantity');
+      return;
+    }
+    setDexError(null);
+    setDexSuccess(null);
+    setDexQuoteResult(null);
+    setIsDexQuoting(true);
+    try {
+      const quote = await qpWallet.dexQuote(dexSide, dexToken, qty);
+      setDexQuoteResult(quote);
+    } catch (err: any) {
+      setDexError(err.message || 'Quote failed');
+    } finally {
+      setIsDexQuoting(false);
+    }
+  };
+
+  const handleDexExecute = async () => {
+    const qty = parseFloat(dexQty);
+    if (!qty || qty <= 0) {
+      setDexError('Enter a valid quantity');
+      return;
+    }
+    const nonce = dexQuoteResult?.nonce ?? Date.now();
+    setDexError(null);
+    setDexSuccess(null);
+    setIsDexExecuting(true);
+    try {
+      if (dexSide === 'BUY') {
+        await qpWallet.dexBuyExecute(dexToken, qty, nonce);
+      } else {
+        await qpWallet.dexSellExecute(dexToken, qty, nonce);
+      }
+      setDexSuccess(`${dexSide} order executed successfully`);
+      setDexQuoteResult(null);
+      setDexQty('');
+      fetchNodeBalance();
+    } catch (err: any) {
+      setDexError(err.message || 'Order execution failed');
+    } finally {
+      setIsDexExecuting(false);
+    }
+  };
+
   // Check shard status (debug)
   const handleDebugShardCheck = async () => {
     addDebugLog("Checking shard status...");
@@ -940,7 +1013,7 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
         <Input
           value={nodeUrl}
           onChange={(e) => setNodeUrl(e.target.value)}
-          placeholder="https://qpnode.quantumpoints.io"
+          placeholder="https://qqp.io:8080"
           data-testid="input-node-url"
         />
       </div>
@@ -1283,7 +1356,7 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
       </Card>
 
       <Tabs defaultValue="load">
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="grid w-full grid-cols-5">
           <TabsTrigger value="load" data-testid="tab-load-money">
             <Plus className="w-4 h-4 mr-1" />
             Load
@@ -1298,7 +1371,11 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
           </TabsTrigger>
           <TabsTrigger value="blockchain" data-testid="tab-blockchain">
             <Network className="w-4 h-4 mr-1" />
-            Blockchain
+            Chain
+          </TabsTrigger>
+          <TabsTrigger value="dex" data-testid="tab-dex" onClick={handleDexTabOpen}>
+            <ArrowRightLeft className="w-4 h-4 mr-1" />
+            DEX
           </TabsTrigger>
         </TabsList>
 
@@ -1553,6 +1630,159 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
                   </CardContent>
                 </Card>
               ))}
+            </div>
+          )}
+        </TabsContent>
+
+        {/* DEX Trading Tab */}
+        <TabsContent value="dex" className="space-y-4">
+          {/* Market Price */}
+          {dexMarketPrice && (
+            <Card>
+              <CardContent className="p-3">
+                <div className="flex items-center justify-between gap-4 text-sm">
+                  <div className="flex items-center gap-1.5">
+                    <TrendingUp className="w-3.5 h-3.5 text-green-500" />
+                    <span className="text-muted-foreground">Buy:</span>
+                    <span className="font-medium">${dexMarketPrice.spot_buy_usd.toFixed(4)}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <TrendingDown className="w-3.5 h-3.5 text-red-500" />
+                    <span className="text-muted-foreground">Sell:</span>
+                    <span className="font-medium">${dexMarketPrice.spot_sell_usd.toFixed(4)}</span>
+                  </div>
+                  <div className="text-muted-foreground text-xs">
+                    Supply: {dexMarketPrice.supply.toLocaleString()} QP
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Order Form */}
+          <Card>
+            <CardContent className="p-4 space-y-4">
+              {/* Side Toggle */}
+              <div className="flex gap-2">
+                <Button
+                  variant={dexSide === 'BUY' ? 'default' : 'outline'}
+                  className="flex-1"
+                  onClick={() => { setDexSide('BUY'); setDexQuoteResult(null); setDexError(null); setDexSuccess(null); }}
+                  data-testid="button-dex-buy"
+                >
+                  <TrendingUp className="w-4 h-4 mr-1" />
+                  Buy QP
+                </Button>
+                <Button
+                  variant={dexSide === 'SELL' ? 'destructive' : 'outline'}
+                  className="flex-1"
+                  onClick={() => { setDexSide('SELL'); setDexQuoteResult(null); setDexError(null); setDexSuccess(null); }}
+                  data-testid="button-dex-sell"
+                >
+                  <TrendingDown className="w-4 h-4 mr-1" />
+                  Sell QP
+                </Button>
+              </div>
+
+              {/* Token & Quantity */}
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label>Token</Label>
+                  <Select value={dexToken} onValueChange={(v) => { setDexToken(v); setDexQuoteResult(null); }} data-testid="select-dex-token">
+                    <SelectTrigger data-testid="trigger-dex-token">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ETH">ETH</SelectItem>
+                      <SelectItem value="BTC">BTC</SelectItem>
+                      <SelectItem value="USDT">USDT</SelectItem>
+                      <SelectItem value="USDC">USDC</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label>Quantity (QP)</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="1"
+                    placeholder="0"
+                    value={dexQty}
+                    onChange={(e) => { setDexQty(e.target.value); setDexQuoteResult(null); }}
+                    data-testid="input-dex-qty"
+                  />
+                </div>
+              </div>
+
+              {/* Quote */}
+              {dexQuoteResult && (
+                <div className="rounded-md bg-muted p-3 space-y-1 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Price:</span>
+                    <span className="font-medium">{dexQuoteResult.price != null ? `$${dexQuoteResult.price.toFixed(4)}` : '—'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Total:</span>
+                    <span className="font-medium">{dexQuoteResult.total != null ? `$${dexQuoteResult.total.toFixed(4)}` : '—'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Fee:</span>
+                    <span className="font-medium">{dexQuoteResult.fee != null ? `$${Number(dexQuoteResult.fee).toFixed(4)}` : '—'}</span>
+                  </div>
+                </div>
+              )}
+
+              {dexError && (
+                <p className="text-xs text-destructive" data-testid="text-dex-error">{dexError}</p>
+              )}
+              {dexSuccess && (
+                <p className="text-xs text-green-500" data-testid="text-dex-success">{dexSuccess}</p>
+              )}
+
+              {/* Actions */}
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={handleDexGetQuote}
+                  disabled={isDexQuoting || !dexQty}
+                  data-testid="button-dex-quote"
+                >
+                  {isDexQuoting ? <RefreshCw className="w-4 h-4 mr-1 animate-spin" /> : null}
+                  {isDexQuoting ? 'Quoting...' : 'Get Quote'}
+                </Button>
+                <Button
+                  variant={dexSide === 'BUY' ? 'default' : 'destructive'}
+                  className="flex-1"
+                  onClick={handleDexExecute}
+                  disabled={isDexExecuting || !dexQty}
+                  data-testid="button-dex-execute"
+                >
+                  {isDexExecuting ? <RefreshCw className="w-4 h-4 mr-1 animate-spin" /> : null}
+                  {isDexExecuting ? 'Processing...' : `${dexSide === 'BUY' ? 'Buy' : 'Sell'} Now`}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Recent DEX Trades */}
+          {dexTrades.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold">Recent Trades</h3>
+              <div className="space-y-1.5">
+                {dexTrades.slice(0, 10).map((trade, i) => (
+                  <div key={trade.hash || i} className="flex items-center justify-between text-sm px-2 py-1.5 rounded-md bg-muted" data-testid={`dex-trade-${i}`}>
+                    <Badge variant={trade.side === 'BUY' ? 'default' : 'destructive'} className="text-xs">
+                      {trade.side}
+                    </Badge>
+                    <span className="font-mono text-muted-foreground">{trade.token}</span>
+                    <span className="font-medium">{trade.qty} QP</span>
+                    {trade.price != null && (
+                      <span className="text-muted-foreground text-xs">${Number(trade.price).toFixed(4)}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </TabsContent>

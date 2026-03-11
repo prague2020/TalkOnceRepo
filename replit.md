@@ -28,6 +28,18 @@ Key entities include Users (with optional email, anonymity flag, VIP status, NFT
 - **Group Key Exchange**: ML-KEM-768 encrypted group key per member stored in `group_keys` table; three API endpoints for distributing and retrieving encrypted keys
 - **Anonymous Cleanup**: Efficient SQL query targets only inactive anonymous users instead of loading all users
 
+### QP Wallet — Node Integration
+- **Correct Node**: `https://qqp.io:8080` (was `qpnode.quantumpoints.io` — fixed)
+- **Nonces**: Millisecond timestamps (`Date.now()`), not fetched from node
+- **Recent Txs**: Primary `/tx/byAddress?address=&limit=N`; fallback `/recent?limit=N` with client-side filter
+- **Shard Registration**: `POST /k2/setShard` with first 32 hex chars of full shard; checked via `/k2/hasShard` before each operation
+- **DEX Trading** (`client/src/lib/qpWalletService.ts`):
+  - `dexQuote(side, token, qty)` — GET `/dex/quote` with address/side/token/qty params
+  - `dexBuyExecute(token, qty, nonce)` — sign canonical DEX string; POST `/dex/execute`
+  - `dexSellExecute(token, qty, nonce)` — sign DEX string + build/sign chain tx to hot wallet; POST `/dex/execute` with `tx` + `shard`
+  - `fetchDexLastPrice()`, `fetchDexTrades(limit)`, `fetchDexHotInfo()` — market data endpoints
+  - DEX trading UI tab added to WalletPanel (Buy/Sell toggle, token selector, quote, execute, market stats, recent trades)
+
 ### Privacy-Focused Advertising System
 TalkOnce implements a privacy-first advertising system where:
 - **On-Device Analysis**: Messages are analyzed locally using `client/src/lib/interestClassifier.ts` - message content NEVER leaves the device

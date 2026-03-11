@@ -26,8 +26,8 @@ const STORE = {
   SESSION_CACHE: 'qp_session_cache',
 };
 
-// Default QP node
-const DEFAULT_NODE = 'https://qpnode.quantumpoints.io';
+// Default QP node — confirmed from wallet/manifest.json host_permissions and wallet/src/background.js line 29
+const DEFAULT_NODE = 'https://qqp.io:8080';
 
 // ---- Platform-aware storage helpers ----
 // Uses KeychainStorage for vault (sensitive), SecureStorage for preferences, SessionStorage for session
@@ -520,17 +520,9 @@ export async function fetchBalance(address: string): Promise<number> {
   }
 }
 
-export async function fetchNonce(address: string): Promise<number> {
-  const node = getNode();
-  try {
-    const res = await fetch(`${node}/nonce/${address}`);
-    if (!res.ok) throw new Error(`Nonce fetch failed: ${res.status}`);
-    const data = await res.json();
-    return data.nonce ?? data.Nonce ?? 0;
-  } catch (err) {
-    console.error('Failed to fetch nonce:', err);
-    return 0;
-  }
+// Nonces on the QP chain are Unix millisecond timestamps — no endpoint needed.
+export function fetchNonce(_address: string): Promise<number> {
+  return Promise.resolve(Date.now());
 }
 
 export async function broadcastTx(tx: QpTransaction): Promise<{ hash: string }> {
@@ -582,13 +574,26 @@ export interface RecentTransaction {
   info?: Record<string, any>;
 }
 
-export async function fetchRecentTransactions(address: string): Promise<RecentTransaction[]> {
+export async function fetchRecentTransactions(address: string, limit = 50): Promise<RecentTransaction[]> {
   const node = getNode();
   try {
-    const res = await fetch(`${node}/recent/${address}`);
-    if (!res.ok) return [];
-    const data = await res.json();
-    return data.txs || data.transactions || [];
+    // Primary: address-specific endpoint
+    const res = await fetch(`${node}/tx/byAddress?address=${address.toLowerCase()}&limit=${limit}`);
+    if (res.ok) {
+      const data = await res.json();
+      return data.txs || data.transactions || data || [];
+    }
+    // Fallback: global recent endpoint, filter by address
+    const res2 = await fetch(`${node}/recent?limit=${limit}`);
+    if (!res2.ok) return [];
+    const data2 = await res2.json();
+    const all: RecentTransaction[] = data2.txs || data2.transactions || data2 || [];
+    const addrLow = address.toLowerCase();
+    return all.filter((t) => {
+      const f = (t.tx?.From ?? '').toLowerCase();
+      const to = (t.tx?.To ?? '').toLowerCase();
+      return f === addrLow || to === addrLow;
+    });
   } catch {
     return [];
   }
@@ -715,6 +720,144 @@ export async function debugCheckShardStatus(): Promise<NodeOperationResult> {
 // ---- Platform detection helper (re-export) ----
 export function isNativePlatform(): boolean {
   return isNative;
+}
+
+// ---- DEX Trading (ported from wallet/src/background.js) ----
+
+function canonicalDexString(side: string, token: string, qty: number, nonce: number, address: string): string {
+  return `DEX|${side.toUpperCase()}|${token.toUpperCase()}|${qty}|${nonce}|${address.toLowerCase()}`;
+}
+
+async function signDexOrder(side: string, token: string, qty: number, nonce: number): Promise<string> {
+  if (isLocked()) throw new Error('Wallet is locked');
+  const acct = getSelectedAccount();
+  const msg = canonicalDexString(side, token, qty, nonce, acct.address);
+  return signMessage(msg);
+}
+
+export interface DexQuote {
+  price: number | null;
+  total: number | null;
+  fee: number | null;
+  nonce: number;
+}
+
+export async function dexQuote(side: string, token: string, qty: number): Promise<DexQuote> {
+  if (isLocked()) throw new Error('Wallet is locked');
+  const acct = getSelectedAccount();
+  const node = getNode();
+  const url = new URL('/dex/quote', node);
+  url.searchParams.set('side', side.toUpperCase());
+  url.searchParams.set('token', token.toUpperCase());
+  url.searchParams.set('qty', String(qty));
+  url.searchParams.set('address', acct.address.toLowerCase());
+  const res = await fetch(url.toString());
+  if (!res.ok) throw new Error(`DEX quote failed: ${res.status} ${await res.text()}`);
+  const q = await res.json();
+  const price = q.price ?? (q.from_price_cents != null ? q.from_price_cents / 100 : null);
+  const total = q.total ?? (q.total_cents != null ? q.total_cents / 100 : null);
+  const fee = q.fee_usd ?? (q.fee_cents != null ? q.fee_cents / 100 : null) ?? q.fee ?? 0;
+  const nonce = q.nonce ?? Date.now();
+  return { price, total, fee, nonce };
+}
+
+export async function dexBuyExecute(token: string, qty: number, nonce: number): Promise<any> {
+  if (isLocked()) throw new Error('Wallet is locked');
+  const acct = getSelectedAccount();
+  await ensureShardOnNode(acct.address);
+  const side = 'BUY';
+  const sigHex = await signDexOrder(side, token, qty, nonce);
+  const node = getNode();
+  const res = await fetch(`${node}/dex/execute`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ side, token: token.toUpperCase(), qty, address: acct.address.toLowerCase(), nonce, signature: sigHex }),
+  });
+  if (!res.ok) throw new Error(`DEX buy failed: ${await res.text()}`);
+  return res.json();
+}
+
+export async function dexSellExecute(token: string, qty: number, nonce: number): Promise<any> {
+  if (isLocked()) throw new Error('Wallet is locked');
+  const acct = getSelectedAccount();
+  await ensureShardOnNode(acct.address);
+  const side = 'SELL';
+  const sigHex = await signDexOrder(side, token, qty, nonce);
+
+  // Get DEX hot wallet address to send QP to
+  const node = getNode();
+  const hotInfoRes = await fetch(`${node}/dex/hotInfo`);
+  if (!hotInfoRes.ok) throw new Error('Could not fetch DEX hot wallet info');
+  const info = await hotInfoRes.json();
+  if (!info?.configured || !info?.hot_address) throw new Error('DEX hot wallet not configured');
+  const hot = String(info.hot_address).toLowerCase();
+
+  // Build a chain transaction sending QP to the hot wallet
+  const chainTx: QpTransaction = {
+    From: acct.address.toLowerCase(),
+    To: hot,
+    Amount: Number(qty),
+    Nonce: Date.now(),
+    Data: 'DEX_SELL',
+  };
+  const signedChainTx = await signTx(chainTx);
+  const shardPart = shardPartForNode0(acct.shard_full_hex);
+
+  const res = await fetch(`${node}/dex/execute`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      side, token: token.toUpperCase(), qty,
+      address: acct.address.toLowerCase(),
+      nonce, signature: sigHex,
+      tx: signedChainTx,
+      shard: shardPart,
+    }),
+  });
+  if (!res.ok) throw new Error(`DEX sell failed: ${await res.text()}`);
+  return res.json();
+}
+
+export interface DexMarketPrice {
+  spot_buy_usd: number;
+  spot_sell_usd: number;
+  supply: number;
+}
+
+export async function fetchDexLastPrice(): Promise<DexMarketPrice> {
+  const node = getNode();
+  const res = await fetch(`${node}/dex/lastPrice`);
+  if (!res.ok) throw new Error(`DEX lastPrice failed: ${res.status}`);
+  return res.json();
+}
+
+export interface DexTrade {
+  hash?: string;
+  side: string;
+  token: string;
+  qty: number;
+  price?: number;
+  time?: number;
+}
+
+export async function fetchDexTrades(limit = 50): Promise<DexTrade[]> {
+  const node = getNode();
+  const res = await fetch(`${node}/dex/trades?limit=${limit}`);
+  if (!res.ok) return [];
+  const data = await res.json();
+  return data.trades || data || [];
+}
+
+export interface DexHotInfo {
+  configured: boolean;
+  hot_address: string;
+}
+
+export async function fetchDexHotInfo(): Promise<DexHotInfo> {
+  const node = getNode();
+  const res = await fetch(`${node}/dex/hotInfo`);
+  if (!res.ok) throw new Error(`DEX hotInfo failed: ${res.status}`);
+  return res.json();
 }
 
 // ---- Debug: Test node connectivity ----
