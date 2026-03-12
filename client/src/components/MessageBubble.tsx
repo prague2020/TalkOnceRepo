@@ -43,7 +43,7 @@ function getConnectionType(): "wifi" | "mobile" | "unknown" {
 
 function shouldAutoDownload(): boolean {
   const connType = getConnectionType();
-  if (connType === "wifi" || connType === "unknown") {
+  if (connType === "wifi") {
     return localStorage.getItem("autoDownloadWifi") !== "false";
   }
   return localStorage.getItem("autoDownloadMobile") !== "false";
