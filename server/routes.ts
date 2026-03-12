@@ -44,6 +44,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return user ? user.id : null;
   }
 
+  async function applyLastSeenVisibility<T extends { lastSeen?: Date | string | null; lastSeenVisibility?: string | null; id: string }>(
+    user: T,
+    requesterId: string | null
+  ): Promise<T> {
+    const vis = user.lastSeenVisibility;
+    if (vis === "nobody") {
+      return { ...user, lastSeen: null };
+    }
+    if (vis === "contacts") {
+      if (!requesterId) return { ...user, lastSeen: null };
+      const friends = await storage.areFriends(requesterId, user.id);
+      if (!friends) return { ...user, lastSeen: null };
+    }
+    return user;
+  }
+
   // Cleanup old anonymous users every hour
   setInterval(async () => {
     try {
@@ -262,17 +278,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const allUsers = await storage.getAllUsers();
       const result = await Promise.all(allUsers.map(async ({ passwordHash, ...user }) => {
-        if (user.lastSeenVisibility === "nobody") {
-          return { ...user, lastSeen: null };
-        }
-        if (user.lastSeenVisibility === "contacts") {
-          if (!requesterId) return { ...user, lastSeen: null };
-          const friends = await storage.areFriends(requesterId, user.id);
-          if (!friends) {
-            return { ...user, lastSeen: null };
-          }
-        }
-        return user;
+        return applyLastSeenVisibility(user, requesterId);
       }));
       res.json(result);
     } catch (error) {
@@ -293,17 +299,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const foundUsers = await storage.searchUsers(query.trim());
       const result = await Promise.all(foundUsers.map(async ({ passwordHash, ...user }) => {
-        if (user.lastSeenVisibility === "nobody") {
-          return { ...user, lastSeen: null };
-        }
-        if (user.lastSeenVisibility === "contacts") {
-          if (!requesterId) return { ...user, lastSeen: null };
-          const friends = await storage.areFriends(requesterId, user.id);
-          if (!friends) {
-            return { ...user, lastSeen: null };
-          }
-        }
-        return user;
+        return applyLastSeenVisibility(user, requesterId);
       }));
       res.json(result);
     } catch (error) {
@@ -378,7 +374,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
       const { lastSeenVisibility, readReceiptsEnabled } = req.body;
-      const updates: Record<string, any> = {};
+      const updates: { lastSeenVisibility?: string; readReceiptsEnabled?: boolean } = {};
       if (lastSeenVisibility !== undefined && ["everyone", "contacts", "nobody"].includes(lastSeenVisibility)) {
         updates.lastSeenVisibility = lastSeenVisibility;
       }
@@ -442,17 +438,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       const convos = await storage.getUserConversations(userId);
       const filtered = await Promise.all(convos.map(async (convo) => {
-        if (convo.otherUser && convo.otherUser.lastSeen) {
-          const vis = (convo.otherUser as any).lastSeenVisibility;
-          if (vis === "nobody") {
-            return { ...convo, otherUser: { ...convo.otherUser, lastSeen: null } };
-          }
-          if (vis === "contacts") {
-            const friends = await storage.areFriends(userId, convo.otherUser.id);
-            if (!friends) {
-              return { ...convo, otherUser: { ...convo.otherUser, lastSeen: null } };
-            }
-          }
+        if (convo.otherUser) {
+          const filteredUser = await applyLastSeenVisibility(convo.otherUser, userId);
+          return { ...convo, otherUser: filteredUser };
         }
         return convo;
       }));
@@ -495,9 +483,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/messages/:conversationId", async (req, res) => {
     try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const requesterId = await resolveUserId(headerUserId);
       const { conversationId } = req.params;
-      const messages = await storage.getConversationMessages(conversationId);
-      res.json(messages);
+      const msgs = await storage.getConversationMessages(conversationId);
+      const filtered = await Promise.all(msgs.map(async (msg) => {
+        const filteredSender = await applyLastSeenVisibility(msg.sender, requesterId);
+        return { ...msg, sender: filteredSender };
+      }));
+      res.json(filtered);
     } catch (error) {
       console.error("Error fetching messages:", error);
       res.status(500).json({ error: "Failed to fetch messages" });
@@ -715,8 +709,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { conversationId } = req.params;
       const { q } = req.query;
       if (!q || typeof q !== "string" || q.trim().length < 1) return res.json([]);
+      const headerUserId = req.headers["x-user-id"] as string;
+      const requesterId = await resolveUserId(headerUserId);
       const results = await storage.searchMessages(conversationId, q.trim());
-      res.json(results);
+      const filtered = await Promise.all(results.map(async (msg) => {
+        const filteredSender = await applyLastSeenVisibility(msg.sender, requesterId);
+        return { ...msg, sender: filteredSender };
+      }));
+      res.json(filtered);
     } catch (error) {
       res.status(500).json({ error: "Failed to search messages" });
     }
@@ -1092,13 +1092,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const requests = await storage.getFriendRequestsByUser(currentUserId);
 
       const requestsWithUsers = await Promise.all(
-        requests.map(async (req) => {
-          const sender = await storage.getUser(req.senderId);
-          const receiver = await storage.getUser(req.receiverId);
+        requests.map(async (fr) => {
+          const sender = await storage.getUser(fr.senderId);
+          const receiver = await storage.getUser(fr.receiverId);
           return {
-            ...req,
-            sender,
-            receiver,
+            ...fr,
+            sender: sender ? await applyLastSeenVisibility(sender, currentUserId) : sender,
+            receiver: receiver ? await applyLastSeenVisibility(receiver, currentUserId) : receiver,
           };
         })
       );
@@ -1139,7 +1139,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ error: "Unauthorized" });
       }
       const friends = await storage.getFriendsList(currentUserId);
-      const friendsWithoutPasswords = friends.map(({ passwordHash, ...friend }) => friend);
+      const friendsWithoutPasswords = await Promise.all(
+        friends.map(async ({ passwordHash, ...friend }) => {
+          return applyLastSeenVisibility(friend, currentUserId);
+        })
+      );
 
       res.json(friendsWithoutPasswords);
     } catch (error) {
@@ -2366,7 +2370,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const stories = await storage.getAllActiveStories(userId);
-      res.json(stories);
+      const filtered = await Promise.all(stories.map(async (story) => {
+        const filteredUser = await applyLastSeenVisibility(story.user, userId);
+        return { ...story, user: filteredUser };
+      }));
+      res.json(filtered);
     } catch (error) {
       console.error("Error fetching stories:", error);
       res.status(500).json({ error: "Failed to fetch stories" });
@@ -2375,9 +2383,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/stories/user/:userId", async (req, res) => {
     try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const requesterId = await resolveUserId(headerUserId);
       const { userId: targetUserId } = req.params;
       const stories = await storage.getUserActiveStories(targetUserId);
-      res.json(stories);
+      const filtered = await Promise.all(stories.map(async (story) => {
+        const filteredUser = await applyLastSeenVisibility(story.user, requesterId);
+        return { ...story, user: filteredUser };
+      }));
+      res.json(filtered);
     } catch (error) {
       console.error("Error fetching user stories:", error);
       res.status(500).json({ error: "Failed to fetch user stories" });
