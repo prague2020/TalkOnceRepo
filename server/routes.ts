@@ -265,7 +265,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (user.lastSeenVisibility === "nobody") {
           return { ...user, lastSeen: null };
         }
-        if (user.lastSeenVisibility === "contacts" && requesterId) {
+        if (user.lastSeenVisibility === "contacts") {
+          if (!requesterId) return { ...user, lastSeen: null };
           const friends = await storage.areFriends(requesterId, user.id);
           if (!friends) {
             return { ...user, lastSeen: null };
@@ -295,7 +296,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (user.lastSeenVisibility === "nobody") {
           return { ...user, lastSeen: null };
         }
-        if (user.lastSeenVisibility === "contacts" && requesterId) {
+        if (user.lastSeenVisibility === "contacts") {
+          if (!requesterId) return { ...user, lastSeen: null };
           const friends = await storage.areFriends(requesterId, user.id);
           if (!friends) {
             return { ...user, lastSeen: null };
