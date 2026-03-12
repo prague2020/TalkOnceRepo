@@ -16,6 +16,8 @@ export const users = pgTable("users", {
   isVip: boolean("is_vip").default(false).notNull(),
   lastSeen: timestamp("last_seen").defaultNow(),
   isOnline: boolean("is_online").default(false),
+  lastSeenVisibility: varchar("last_seen_visibility", { length: 20 }).default("everyone"),
+  readReceiptsEnabled: boolean("read_receipts_enabled").default(true),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

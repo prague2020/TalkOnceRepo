@@ -1040,6 +1040,7 @@ export default function Home() {
       <NetworkSettings
         open={isNetworkSettingsOpen}
         onOpenChange={setIsNetworkSettingsOpen}
+        currentUserId={currentUser?.id || null}
       />
     </div>
   );

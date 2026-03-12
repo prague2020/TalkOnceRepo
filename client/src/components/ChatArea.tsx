@@ -115,9 +115,9 @@ export function ChatArea({
     };
   }, []);
 
-  // Mark messages as read when conversation loads
+  // Mark messages as read when conversation loads (skip if user disabled read receipts)
   useEffect(() => {
-    if (conversationId && currentUserId) {
+    if (conversationId && currentUserId && localStorage.getItem("readReceipts") !== "false") {
       apiRequest("POST", `/api/conversations/${conversationId}/read`, {}).catch(() => {});
     }
   }, [conversationId, currentUserId]);

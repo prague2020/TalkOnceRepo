@@ -36,13 +36,15 @@ import {
   Type,
   Shield,
 } from "lucide-react";
+import { apiRequest } from "@/lib/queryClient";
 
 interface NetworkSettingsProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  currentUserId: string | null;
 }
 
-export function NetworkSettings({ open, onOpenChange }: NetworkSettingsProps) {
+export function NetworkSettings({ open, onOpenChange, currentUserId }: NetworkSettingsProps) {
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     return (localStorage.getItem("theme") as "light" | "dark") || "dark";
   });
@@ -94,6 +96,30 @@ export function NetworkSettings({ open, onOpenChange }: NetworkSettingsProps) {
   });
 
   useEffect(() => {
+    if (open && currentUserId) {
+      fetch("/api/users", {
+        headers: { "x-user-id": currentUserId },
+      })
+        .then(r => r.json())
+        .then((users: any[]) => {
+          const me = users.find((u: any) => u.id === currentUserId);
+          if (me) {
+            if (me.lastSeenVisibility) {
+              setLastSeenVisibility(me.lastSeenVisibility);
+              localStorage.setItem("lastSeenVisibility", me.lastSeenVisibility);
+            }
+            if (me.readReceiptsEnabled !== undefined) {
+              const val = me.readReceiptsEnabled !== false;
+              setReadReceipts(val);
+              localStorage.setItem("readReceipts", val ? "true" : "false");
+            }
+          }
+        })
+        .catch(() => {});
+    }
+  }, [open, currentUserId]);
+
+  useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
   }, [theme]);
 
@@ -120,6 +146,13 @@ export function NetworkSettings({ open, onOpenChange }: NetworkSettingsProps) {
   const handleLastSeenVisibility = (value: string) => {
     setLastSeenVisibility(value);
     localStorage.setItem("lastSeenVisibility", value);
+    apiRequest("PATCH", "/api/user/privacy", { lastSeenVisibility: value }).catch(() => {});
+  };
+
+  const handleReadReceipts = (checked: boolean) => {
+    setReadReceipts(checked);
+    localStorage.setItem("readReceipts", checked ? "true" : "false");
+    apiRequest("PATCH", "/api/user/privacy", { readReceiptsEnabled: checked }).catch(() => {});
   };
 
   const handleProxyField = (key: string, setter: (v: string) => void) => (value: string) => {
@@ -285,7 +318,7 @@ export function NetworkSettings({ open, onOpenChange }: NetworkSettingsProps) {
                   <Switch
                     id="read-receipts-toggle"
                     checked={readReceipts}
-                    onCheckedChange={toggle("readReceipts", setReadReceipts)}
+                    onCheckedChange={handleReadReceipts}
                     data-testid="switch-read-receipts"
                   />
                 </div>

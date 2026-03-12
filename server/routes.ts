@@ -257,9 +257,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/users", async (req, res) => {
     try {
-      const users = await storage.getAllUsers();
-      const usersWithoutPasswords = users.map(({ passwordHash, ...user }) => user);
-      res.json(usersWithoutPasswords);
+      const headerUserId = req.headers["x-user-id"] as string;
+      const requesterId = await resolveUserId(headerUserId);
+
+      const allUsers = await storage.getAllUsers();
+      const result = await Promise.all(allUsers.map(async ({ passwordHash, ...user }) => {
+        if (user.lastSeenVisibility === "nobody") {
+          return { ...user, lastSeen: null };
+        }
+        if (user.lastSeenVisibility === "contacts" && requesterId) {
+          const friends = await storage.areFriends(requesterId, user.id);
+          if (!friends) {
+            return { ...user, lastSeen: null };
+          }
+        }
+        return user;
+      }));
+      res.json(result);
     } catch (error) {
       console.error("Error fetching users:", error);
       res.status(500).json({ error: "Failed to fetch users" });
@@ -338,6 +352,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error updating public key:", error);
       res.status(500).json({ error: "Failed to update public key" });
+    }
+  });
+
+  app.patch("/api/user/privacy", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+      const { lastSeenVisibility, readReceiptsEnabled } = req.body;
+      const updates: Record<string, any> = {};
+      if (lastSeenVisibility !== undefined && ["everyone", "contacts", "nobody"].includes(lastSeenVisibility)) {
+        updates.lastSeenVisibility = lastSeenVisibility;
+      }
+      if (readReceiptsEnabled !== undefined && typeof readReceiptsEnabled === "boolean") {
+        updates.readReceiptsEnabled = readReceiptsEnabled;
+      }
+
+      if (Object.keys(updates).length > 0) {
+        await db.update(users).set(updates).where(eq(users.id, userId));
+      }
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error updating privacy settings:", error);
+      res.status(500).json({ error: "Failed to update privacy settings" });
     }
   });
 
@@ -658,7 +698,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const currentUserId = await resolveUserId(headerUserId);
       if (!currentUserId) return res.status(401).json({ error: "Unauthorized" });
       const { conversationId } = req.params;
-      // Mark messages from the OTHER person as read (not our own)
+
+      const currentUserData = await storage.getUser(currentUserId);
+      if (currentUserData && currentUserData.readReceiptsEnabled === false) {
+        return res.json({ success: true });
+      }
+
       const conversation = await storage.getConversation(conversationId);
       if (conversation && !conversation.isGroup) {
         const senderId = conversation.user1Id === currentUserId ? conversation.user2Id : conversation.user1Id;
