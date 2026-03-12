@@ -365,6 +365,8 @@ export function LivestreamModal({
     }
 
     if (isBroadcaster && streamId) {
+      // Mark stream as ended in the database so future streams can start
+      fetch(`/api/livestreams/${streamId}/end`, { method: "POST" }).catch(() => {});
       sendWebSocketMessage({
         type: "stream_ended",
         streamId,
