@@ -17,8 +17,7 @@ import { GroupAdminPanel } from "@/components/GroupAdminPanel";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Shield, Settings, MoreHorizontal, X, Megaphone, Search, Radio } from "lucide-react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Shield, Settings, X, Search, Radio } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useLocation } from "wouter";
 import { NetworkSettings } from "@/components/NetworkSettings";
@@ -618,7 +617,7 @@ export default function Home() {
             data-testid="button-create-group"
             title="New Group"
           >
-            <Users className="h-4 w-4" />
+            <Users className="h-5 w-5" />
           </Button>
 
           <Button
@@ -626,43 +625,45 @@ export default function Home() {
             size="icon"
             onClick={() => setIsWalletOpen(true)}
             data-testid="button-wallet"
+            title="Wallet"
           >
-            <Wallet className="h-4 w-4" />
+            <Wallet className="h-5 w-5" />
           </Button>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" data-testid="button-more-menu">
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => setIsNetworkSettingsOpen(true)} data-testid="menu-settings">
-                <Settings className="h-4 w-4 mr-2" />
-                Settings
-              </DropdownMenuItem>
-              {/* DISABLED: Re-enable when advertising is ready to launch */}
-              {/* <DropdownMenuItem onClick={() => { setIsMobileSidebarOpen(false); navigate("/advertiser"); }} data-testid="menu-advertiser">
-                <Megaphone className="h-4 w-4 mr-2" />
-                Advertiser Portal
-              </DropdownMenuItem> */}
-              <DropdownMenuSeparator />
-              {currentUser.isAnonymous ? (
-                <DropdownMenuItem onClick={() => setIsAuthModalOpen(true)} data-testid="menu-sign-in">
-                  <UserIcon className="h-4 w-4 mr-2" />
-                  Sign In
-                </DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem onClick={handleLogout} data-testid="menu-logout" className="text-destructive focus:text-destructive">
-                  <LogOut className="h-4 w-4 mr-2" />
-                  Log Out
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setIsNetworkSettingsOpen(true)}
+            data-testid="button-more-menu"
+            title="Settings"
+          >
+            <Settings className="h-5 w-5" />
+          </Button>
+
+          {currentUser.isAnonymous ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setIsAuthModalOpen(true)}
+              data-testid="menu-sign-in"
+              title="Sign In"
+            >
+              <UserIcon className="h-5 w-5" />
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleLogout}
+              data-testid="menu-logout"
+              title="Log Out"
+            >
+              <LogOut className="h-5 w-5" />
+            </Button>
+          )}
 
           <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setIsMobileSidebarOpen(false)} data-testid="button-close-sidebar">
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </Button>
         </div>
       </div>
