@@ -50,28 +50,39 @@ export function GroupCallModal({
   const participantsRef = useRef<Map<string, RemoteParticipant>>(new Map());
   const isJoinedRef = useRef(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-  const audioAnalysersRef = useRef<Map<string, { analyser: AnalyserNode; ctx: AudioContext }>>(new Map());
+  // One shared AudioContext created on first user gesture (iOS requirement)
+  const sharedAudioCtxRef = useRef<AudioContext | null>(null);
+  const audioAnalysersRef = useRef<Map<string, AnalyserNode>>(new Map());
   const speakingIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const { toast } = useToast();
 
+  // Must be called from a user-gesture context (joinCall tap) — iOS requires this
+  const ensureAudioContext = useCallback(() => {
+    if (!sharedAudioCtxRef.current || sharedAudioCtxRef.current.state === "closed") {
+      sharedAudioCtxRef.current = new AudioContext();
+    }
+    // iOS suspends AudioContext until resumed inside a gesture
+    if (sharedAudioCtxRef.current.state === "suspended") {
+      sharedAudioCtxRef.current.resume().catch(() => {});
+    }
+    return sharedAudioCtxRef.current;
+  }, []);
+
   // --- Audio level detection for active speaker ---
   const attachAudioAnalyser = useCallback((id: string, stream: MediaStream) => {
+    const ctx = sharedAudioCtxRef.current;
+    if (!ctx || ctx.state === "closed") return; // ctx not yet created — skip silently
     try {
-      const ctx = new AudioContext();
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
       source.connect(analyser);
-      audioAnalysersRef.current.set(id, { analyser, ctx });
+      audioAnalysersRef.current.set(id, analyser);
     } catch {}
   }, []);
 
   const detachAudioAnalyser = useCallback((id: string) => {
-    const entry = audioAnalysersRef.current.get(id);
-    if (entry) {
-      entry.ctx.close().catch(() => {});
-      audioAnalysersRef.current.delete(id);
-    }
+    audioAnalysersRef.current.delete(id);
   }, []);
 
   // Poll audio levels every 500ms to detect who's speaking
@@ -82,7 +93,7 @@ export function GroupCallModal({
       let loudestId: string | null = null;
       let loudestLevel = 8; // threshold — below this is silence
       const data = new Uint8Array(64);
-      audioAnalysersRef.current.forEach(({ analyser }, id) => {
+      audioAnalysersRef.current.forEach((analyser, id) => {
         analyser.getByteFrequencyData(data);
         const avg = data.reduce((a, b) => a + b, 0) / data.length;
         if (avg > loudestLevel) {
@@ -200,6 +211,10 @@ export function GroupCallModal({
 
   const joinCall = useCallback(async () => {
     try {
+      // Create (or resume) the shared AudioContext now, while we're inside a user gesture.
+      // iOS Safari will only allow AudioContext creation here — not from async callbacks later.
+      ensureAudioContext();
+
       const stream = await navigator.mediaDevices.getUserMedia({
         video: callType === "video",
         audio: true,
@@ -227,7 +242,7 @@ export function GroupCallModal({
       toast({ variant: "destructive", title: "Could not access camera/microphone" });
       onClose();
     }
-  }, [callType, groupId, currentUser, sendWebSocketMessage, toast, onClose, attachAudioAnalyser]);
+  }, [callType, groupId, currentUser, sendWebSocketMessage, toast, onClose, ensureAudioContext, attachAudioAnalyser]);
 
   useEffect(() => {
     if (open) {
@@ -248,7 +263,11 @@ export function GroupCallModal({
       }
       participantsRef.current.forEach((p) => p.pc.close());
       participantsRef.current.clear();
-      audioAnalysersRef.current.forEach((_, id) => detachAudioAnalyser(id));
+      audioAnalysersRef.current.clear();
+      if (sharedAudioCtxRef.current) {
+        sharedAudioCtxRef.current.close().catch(() => {});
+        sharedAudioCtxRef.current = null;
+      }
       setParticipants(new Map());
       setIsJoined(false);
       setDuration(0);
