@@ -119,7 +119,7 @@ export default function LandingPage() {
         <div className="container mx-auto px-4">
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center gap-2">
-              <Shield className="w-8 h-8 text-blue-500" />
+              <img src="/logo.png" alt="TalkOnce" className="w-8 h-8 rounded-md" />
               <span className="text-xl font-bold">TalkOnce</span>
             </div>
             <nav className="hidden md:flex items-center gap-8">
@@ -371,7 +371,7 @@ export default function LandingPage() {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8">
             <div className="space-y-4">
               <div className="flex items-center gap-2">
-                <Shield className="w-6 h-6 text-blue-500" />
+                <img src="/logo.png" alt="TalkOnce" className="w-6 h-6 rounded-md" />
                 <span className="text-lg font-bold">TalkOnce</span>
               </div>
               <p className="text-sm text-muted-foreground">
