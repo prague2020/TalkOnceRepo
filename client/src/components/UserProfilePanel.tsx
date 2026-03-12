@@ -1,7 +1,7 @@
 import { UserAvatar } from "./UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { DollarSign, MessageCircle, X, Plus, ImageIcon } from "lucide-react";
+import { DollarSign, MessageCircle, X, Plus, Flame } from "lucide-react";
 import type { User } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
 import { useState } from "react";
@@ -11,6 +11,7 @@ import { CreateStoryDialog } from "./CreateStoryDialog";
 import { StoryViewerModal } from "./StoryViewerModal";
 import { getCurrentUserId } from "@/lib/anonymousUser";
 import type { StoryWithUser } from "@shared/schema";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 interface UserProfilePanelProps {
   user: User;
@@ -21,17 +22,17 @@ interface UserProfilePanelProps {
 export function UserProfilePanel({ user, onClose, onSendMessage }: UserProfilePanelProps) {
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [createStoryOpen, setCreateStoryOpen] = useState(false);
-  const [viewingOwnStories, setViewingOwnStories] = useState(false);
+  const [viewingStories, setViewingStories] = useState(false);
 
   const currentUserId = getCurrentUserId();
   const isOwnProfile = !!currentUserId && currentUserId === user.id;
 
-  const { data: stories = [] } = useQuery<StoryWithUser[]>({
-    queryKey: ["/api/stories"],
-    enabled: isOwnProfile,
+  const { data: userStories = [] } = useQuery<StoryWithUser[]>({
+    queryKey: ["/api/stories/user", user.id],
   });
 
-  const myStories = isOwnProfile ? stories.filter(s => s.userId === user.id) : [];
+  const hasStories = userStories.length > 0;
+  const hasUnviewed = userStories.some(s => !s.hasViewed);
 
   return (
     <div className="w-80 border-l bg-background flex flex-col" data-testid="user-profile-panel">
@@ -85,10 +86,10 @@ export function UserProfilePanel({ user, onClose, onSendMessage }: UserProfilePa
           </div>
         )}
 
-        {isOwnProfile && (
-          <Card className="p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h4 className="text-sm font-medium">My Stories</h4>
+        <Card className="p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h4 className="text-sm font-medium">{isOwnProfile ? "My Stories" : "Stories"}</h4>
+            {isOwnProfile && (
               <Button
                 size="sm"
                 variant="outline"
@@ -99,28 +100,47 @@ export function UserProfilePanel({ user, onClose, onSendMessage }: UserProfilePa
                 <Plus className="h-3 w-3" />
                 Add
               </Button>
-            </div>
-            {myStories.length === 0 ? (
-              <p className="text-xs text-muted-foreground">No active stories</p>
-            ) : (
-              <button
-                onClick={() => setViewingOwnStories(true)}
-                className="flex items-center gap-2 w-full hover-elevate rounded-md p-2"
-                data-testid="button-view-own-stories"
-              >
-                <div className="h-10 w-10 rounded-full bg-gradient-to-br from-pink-500 via-purple-500 to-indigo-500 p-0.5 flex-shrink-0">
-                  <div className="h-full w-full rounded-full bg-card p-0.5 flex items-center justify-center">
-                    <ImageIcon className="h-4 w-4 text-muted-foreground" />
-                  </div>
-                </div>
-                <div className="text-left">
-                  <p className="text-sm font-medium">{myStories.length} active {myStories.length === 1 ? "story" : "stories"}</p>
-                  <p className="text-xs text-muted-foreground">Tap to view</p>
-                </div>
-              </button>
             )}
-          </Card>
-        )}
+          </div>
+
+          {!hasStories ? (
+            <p className="text-xs text-muted-foreground">
+              {isOwnProfile ? "No active stories — add one above" : "No active stories"}
+            </p>
+          ) : (
+            <button
+              onClick={() => setViewingStories(true)}
+              className="flex items-center gap-3 w-full hover-elevate rounded-md p-2"
+              data-testid="button-view-stories"
+            >
+              <div
+                className={`h-12 w-12 rounded-full p-0.5 flex-shrink-0 ${
+                  hasUnviewed
+                    ? "bg-gradient-to-br from-pink-500 via-purple-500 to-indigo-500"
+                    : "bg-muted"
+                }`}
+              >
+                <div className="h-full w-full rounded-full bg-card p-0.5">
+                  <Avatar className="h-full w-full">
+                    <AvatarImage src={user.nftImageUrl || undefined} />
+                    <AvatarFallback style={{ backgroundColor: user.avatarColor }}>
+                      {user.displayName.slice(0, 2).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                </div>
+              </div>
+              <div className="text-left">
+                <p className="text-sm font-medium">
+                  {userStories.length} {userStories.length === 1 ? "story" : "stories"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {hasUnviewed ? "New — tap to view" : "Tap to view"}
+                </p>
+              </div>
+              {user.isVip && <Flame className="h-4 w-4 text-orange-500 ml-auto" />}
+            </button>
+          )}
+        </Card>
 
         <Card className="p-4 space-y-3">
           <div>
@@ -147,10 +167,10 @@ export function UserProfilePanel({ user, onClose, onSendMessage }: UserProfilePa
         onOpenChange={setCreateStoryOpen}
       />
 
-      {viewingOwnStories && (
+      {viewingStories && (
         <StoryViewerModal
           userId={user.id}
-          onClose={() => setViewingOwnStories(false)}
+          onClose={() => setViewingStories(false)}
         />
       )}
     </div>
