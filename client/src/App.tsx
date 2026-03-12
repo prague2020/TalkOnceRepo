@@ -1,10 +1,10 @@
-import { Switch, Route, useLocation } from "wouter";
+import { Switch, Route } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { isNative, initializeNative } from "@/lib/native";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import LandingPage from "@/pages/LandingPage";
 import Home from "@/pages/Home";
 import Admin from "@/pages/Admin";
@@ -16,20 +16,9 @@ import NotFound from "@/pages/not-found";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 
 function RootRoute() {
-  const [isNativeApp, setIsNativeApp] = useState(false);
-  const [checked, setChecked] = useState(false);
-  const [, setLocation] = useLocation();
-
-  useEffect(() => {
-    const native = isNative;
-    setIsNativeApp(native);
-    setChecked(true);
-    if (native) {
-      setLocation("/app");
-    }
-  }, []);
-
-  if (!checked || isNativeApp) return null;
+  if (isNative) {
+    return <Home />;
+  }
   return <LandingPage />;
 }
 
