@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import type { MessageWithSender } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, useSyncExternalStore } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { encryptionService } from "@/lib/encryption";
 import { Lock, Check, CheckCheck, Reply, Pencil, Forward, Pin, FileText, Play, Pause, Smile, ImageIcon, Download } from "lucide-react";
@@ -11,10 +11,26 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "👎"];
 
 const FONT_SIZE_MAP: Record<string, string> = {
-  small: "text-[13px]",
-  normal: "text-[15px]",
+  small: "text-sm",
+  normal: "text-base",
   large: "text-lg",
 };
+
+function subscribeFontSize(callback: () => void) {
+  const handler = (e: Event) => {
+    if (e instanceof StorageEvent && e.key !== "fontSize") return;
+    callback();
+  };
+  window.addEventListener("storage", handler);
+  window.addEventListener("fontSize-changed", handler);
+  return () => {
+    window.removeEventListener("storage", handler);
+    window.removeEventListener("fontSize-changed", handler);
+  };
+}
+function getFontSizeSnapshot() {
+  return localStorage.getItem("fontSize") || "normal";
+}
 
 function getConnectionType(): "wifi" | "mobile" | "unknown" {
   const conn = (navigator as any).connection;
@@ -141,7 +157,7 @@ export function MessageBubble({
   const [localReactions, setLocalReactions] = useState(message.reactions || []);
   const [imageLoaded, setImageLoaded] = useState(() => shouldAutoDownload());
 
-  const fontSize = localStorage.getItem("fontSize") || "normal";
+  const fontSize = useSyncExternalStore(subscribeFontSize, getFontSizeSnapshot);
   const fontSizeClass = FONT_SIZE_MAP[fontSize] || FONT_SIZE_MAP.normal;
 
   const { decryptedContent, isEncrypted } = useMemo(() => {

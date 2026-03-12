@@ -111,6 +111,7 @@ export function NetworkSettings({ open, onOpenChange }: NetworkSettingsProps) {
   const handleFontSize = (value: string) => {
     setFontSize(value);
     localStorage.setItem("fontSize", value);
+    window.dispatchEvent(new Event("fontSize-changed"));
   };
 
   const handleLastSeenVisibility = (value: string) => {
