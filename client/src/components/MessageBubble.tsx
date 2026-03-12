@@ -16,20 +16,40 @@ const FONT_SIZE_MAP: Record<string, string> = {
   large: "text-lg",
 };
 
-function subscribeFontSize(callback: () => void) {
+function subscribeToSetting(key: string, eventName: string) {
+  return (callback: () => void) => {
+    const handler = (e: Event) => {
+      if (e instanceof StorageEvent && e.key !== key) return;
+      callback();
+    };
+    window.addEventListener("storage", handler);
+    window.addEventListener(eventName, handler);
+    return () => {
+      window.removeEventListener("storage", handler);
+      window.removeEventListener(eventName, handler);
+    };
+  };
+}
+
+const subscribeFontSize = subscribeToSetting("fontSize", "fontSize-changed");
+function getFontSizeSnapshot() {
+  return localStorage.getItem("fontSize") || "normal";
+}
+
+const subscribeAutoDownload = (callback: () => void) => {
   const handler = (e: Event) => {
-    if (e instanceof StorageEvent && e.key !== "fontSize") return;
+    if (e instanceof StorageEvent && e.key !== "autoDownloadWifi" && e.key !== "autoDownloadMobile") return;
     callback();
   };
   window.addEventListener("storage", handler);
-  window.addEventListener("fontSize-changed", handler);
+  window.addEventListener("autoDownload-changed", handler);
   return () => {
     window.removeEventListener("storage", handler);
-    window.removeEventListener("fontSize-changed", handler);
+    window.removeEventListener("autoDownload-changed", handler);
   };
-}
-function getFontSizeSnapshot() {
-  return localStorage.getItem("fontSize") || "normal";
+};
+function getAutoDownloadSnapshot() {
+  return shouldAutoDownload() ? "true" : "false";
 }
 
 function getConnectionType(): "wifi" | "mobile" | "unknown" {
@@ -155,7 +175,9 @@ export function MessageBubble({
   const [imageModalOpen, setImageModalOpen] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [localReactions, setLocalReactions] = useState(message.reactions || []);
-  const [imageLoaded, setImageLoaded] = useState(() => shouldAutoDownload());
+  const autoDownloadEnabled = useSyncExternalStore(subscribeAutoDownload, getAutoDownloadSnapshot) === "true";
+  const [imageManuallyLoaded, setImageManuallyLoaded] = useState(false);
+  const imageLoaded = autoDownloadEnabled || imageManuallyLoaded;
 
   const fontSize = useSyncExternalStore(subscribeFontSize, getFontSizeSnapshot);
   const fontSizeClass = FONT_SIZE_MAP[fontSize] || FONT_SIZE_MAP.normal;
@@ -323,17 +345,18 @@ export function MessageBubble({
                 </Dialog>
               </>
             ) : (
-              <div
-                className="flex flex-col items-center justify-center gap-2 p-6 cursor-pointer min-w-[160px]"
-                onClick={() => setImageLoaded(true)}
-                data-testid={`message-image-placeholder-${message.id}`}
+              <button
+                type="button"
+                className="flex flex-col items-center justify-center gap-2 p-6 min-w-[160px] w-full"
+                onClick={() => setImageManuallyLoaded(true)}
+                data-testid={`button-load-image-${message.id}`}
               >
                 <ImageIcon className="h-8 w-8 opacity-50" />
                 <div className="flex items-center gap-1 text-xs opacity-70">
                   <Download className="h-3 w-3" />
                   <span>Tap to load image</span>
                 </div>
-              </div>
+              </button>
             )}
           </>
         )}

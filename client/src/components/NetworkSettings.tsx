@@ -100,6 +100,9 @@ export function NetworkSettings({ open, onOpenChange }: NetworkSettingsProps) {
   const toggle = (key: string, setter: (v: boolean) => void) => (checked: boolean) => {
     setter(checked);
     localStorage.setItem(key, checked ? "true" : "false");
+    if (key === "autoDownloadWifi" || key === "autoDownloadMobile") {
+      window.dispatchEvent(new Event("autoDownload-changed"));
+    }
   };
 
   const handleThemeToggle = (checked: boolean) => {
