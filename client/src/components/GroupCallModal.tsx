@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Mic, MicOff, PhoneOff, Hand } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -293,9 +292,14 @@ export function GroupCallModal({
   const participantArray = Array.from(participants.values());
   const totalCount = participantArray.length + 1;
 
+  if (!open) return null;
+
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) handleLeave(); }}>
-      <DialogContent className="max-w-lg w-full p-0 gap-0 overflow-hidden fixed inset-0 max-h-screen h-screen flex flex-col rounded-none sm:rounded-xl sm:inset-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:h-auto sm:max-h-[80vh]">
+    <div className="fixed inset-0 z-50 flex flex-col bg-background" data-testid="group-call-modal">
+      {/* Backdrop for desktop — clicking outside does nothing (user must press Leave) */}
+
+      {/* Modal panel */}
+      <div className="flex flex-col w-full h-full sm:max-w-lg sm:max-h-[80vh] sm:m-auto sm:rounded-xl sm:border sm:shadow-lg overflow-hidden bg-background">
 
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b shrink-0">
@@ -371,8 +375,8 @@ export function GroupCallModal({
             Leave
           </Button>
         </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </div>
   );
 }
 
