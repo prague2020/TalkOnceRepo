@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Video, VideoOff, Mic, MicOff, PhoneOff } from "lucide-react";
+import { Video, VideoOff, Mic, MicOff, PhoneOff, Pin } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,7 @@ interface RemoteParticipant {
   avatarColor: string;
   stream: MediaStream | null;
   pc: RTCPeerConnection;
+  isSpeaking?: boolean;
 }
 
 interface GroupCallModalProps {
@@ -40,6 +41,8 @@ export function GroupCallModal({
   const [participants, setParticipants] = useState<Map<string, RemoteParticipant>>(new Map());
   const [isJoined, setIsJoined] = useState(false);
   const [duration, setDuration] = useState(0);
+  const [pinnedId, setPinnedId] = useState<string | null>(null); // null = auto (first remote or self)
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
 
   const localStreamRef = useRef<MediaStream | null>(null);
   const localVideoRef = useRef<HTMLVideoElement>(null);
@@ -47,7 +50,52 @@ export function GroupCallModal({
   const participantsRef = useRef<Map<string, RemoteParticipant>>(new Map());
   const isJoinedRef = useRef(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const audioAnalysersRef = useRef<Map<string, { analyser: AnalyserNode; ctx: AudioContext }>>(new Map());
+  const speakingIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const { toast } = useToast();
+
+  // --- Audio level detection for active speaker ---
+  const attachAudioAnalyser = useCallback((id: string, stream: MediaStream) => {
+    try {
+      const ctx = new AudioContext();
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      audioAnalysersRef.current.set(id, { analyser, ctx });
+    } catch {}
+  }, []);
+
+  const detachAudioAnalyser = useCallback((id: string) => {
+    const entry = audioAnalysersRef.current.get(id);
+    if (entry) {
+      entry.ctx.close().catch(() => {});
+      audioAnalysersRef.current.delete(id);
+    }
+  }, []);
+
+  // Poll audio levels every 500ms to detect who's speaking
+  useEffect(() => {
+    if (!isJoined) return;
+    speakingIntervalRef.current = setInterval(() => {
+      if (audioAnalysersRef.current.size === 0) return;
+      let loudestId: string | null = null;
+      let loudestLevel = 8; // threshold — below this is silence
+      const data = new Uint8Array(64);
+      audioAnalysersRef.current.forEach(({ analyser }, id) => {
+        analyser.getByteFrequencyData(data);
+        const avg = data.reduce((a, b) => a + b, 0) / data.length;
+        if (avg > loudestLevel) {
+          loudestLevel = avg;
+          loudestId = id;
+        }
+      });
+      setSpeakingId(loudestId);
+    }, 500);
+    return () => {
+      if (speakingIntervalRef.current) clearInterval(speakingIntervalRef.current);
+    };
+  }, [isJoined]);
 
   const fetchIceServers = useCallback(async () => {
     if (iceServersRef.current.length > 0) return iceServersRef.current;
@@ -87,6 +135,7 @@ export function GroupCallModal({
       const remoteStream = new MediaStream();
       pc.ontrack = (event) => {
         event.streams[0]?.getTracks().forEach((track) => remoteStream.addTrack(track));
+        attachAudioAnalyser(peerId, remoteStream);
         setParticipants((prev) => {
           const next = new Map(prev);
           const existing = next.get(peerId);
@@ -110,6 +159,7 @@ export function GroupCallModal({
 
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === "failed" || pc.connectionState === "closed") {
+          detachAudioAnalyser(peerId);
           participantsRef.current.delete(peerId);
           setParticipants((prev) => {
             const next = new Map(prev);
@@ -145,7 +195,7 @@ export function GroupCallModal({
 
       return pc;
     },
-    [fetchIceServers, sendWebSocketMessage, groupId, callType, currentUser]
+    [fetchIceServers, sendWebSocketMessage, groupId, callType, currentUser, attachAudioAnalyser, detachAudioAnalyser]
   );
 
   const joinCall = useCallback(async () => {
@@ -158,6 +208,8 @@ export function GroupCallModal({
       if (localVideoRef.current) {
         localVideoRef.current.srcObject = stream;
       }
+      // Attach analyser for local mic so we can detect when we're speaking
+      attachAudioAnalyser("__local__", stream);
       isJoinedRef.current = true;
       setIsJoined(true);
 
@@ -175,7 +227,7 @@ export function GroupCallModal({
       toast({ variant: "destructive", title: "Could not access camera/microphone" });
       onClose();
     }
-  }, [callType, groupId, currentUser, sendWebSocketMessage, toast, onClose]);
+  }, [callType, groupId, currentUser, sendWebSocketMessage, toast, onClose, attachAudioAnalyser]);
 
   useEffect(() => {
     if (open) {
@@ -196,10 +248,13 @@ export function GroupCallModal({
       }
       participantsRef.current.forEach((p) => p.pc.close());
       participantsRef.current.clear();
+      audioAnalysersRef.current.forEach((_, id) => detachAudioAnalyser(id));
       setParticipants(new Map());
       setIsJoined(false);
       setDuration(0);
+      setPinnedId(null);
       if (timerRef.current) clearInterval(timerRef.current);
+      if (speakingIntervalRef.current) clearInterval(speakingIntervalRef.current);
     };
   }, [open]);
 
@@ -213,6 +268,7 @@ export function GroupCallModal({
       const p = participantsRef.current.get(msg.userId);
       if (p) {
         p.pc.close();
+        detachAudioAnalyser(msg.userId);
         participantsRef.current.delete(msg.userId);
         setParticipants((prev) => {
           const next = new Map(prev);
@@ -273,49 +329,133 @@ export function GroupCallModal({
     }
   };
 
-  const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  const fmt = (s: number) =>
+    `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
   const participantArray = Array.from(participants.values());
-  const totalCount = participantArray.length + 1;
-  const gridCols =
-    totalCount === 1 ? "grid-cols-1" :
-    totalCount === 2 ? "grid-cols-2" :
-    totalCount <= 4 ? "grid-cols-2" :
-    "grid-cols-3";
+  const totalCount = participantArray.length + 1; // +1 for self
+
+  // Determine spotlight: pinned > active speaker > first remote > self
+  const autoSpotlightId =
+    speakingId && (speakingId === "__local__" || participants.has(speakingId))
+      ? speakingId
+      : participantArray.length > 0
+      ? participantArray[0].id
+      : "__local__";
+
+  const spotlightId = pinnedId ?? autoSpotlightId;
+  const spotlightIsLocal = spotlightId === "__local__";
+  const spotlightParticipant = spotlightIsLocal ? null : participants.get(spotlightId);
+
+  // Thumbnail strip = everyone except spotlight
+  const thumbnailIds = [
+    ...participantArray.filter((p) => p.id !== spotlightId).map((p) => p.id),
+    ...(spotlightIsLocal ? [] : ["__local__"]),
+  ];
+
+  const showThumbnailStrip = totalCount > 1;
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) handleLeave(); }}>
-      <DialogContent className="max-w-3xl w-full p-0 gap-0 overflow-hidden translate-x-0 translate-y-0 top-0 left-0 right-0 bottom-0 fixed max-h-screen h-screen flex flex-col rounded-none sm:rounded-lg sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:h-[85vh] sm:max-h-[85vh]">
+      <DialogContent className="max-w-3xl w-full p-0 gap-0 overflow-hidden fixed inset-0 max-h-screen h-screen flex flex-col rounded-none sm:rounded-lg sm:inset-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:h-[85vh] sm:max-h-[85vh]">
+        {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b bg-background shrink-0">
           <div>
             <p className="font-semibold text-sm">{groupName}</p>
             <p className="text-xs text-muted-foreground">
-              {callType === "video" ? "Group video call" : "Group voice call"} · {totalCount} participant{totalCount !== 1 ? "s" : ""} · {fmt(duration)}
+              {callType === "video" ? "Group video" : "Group voice"} · {totalCount} participant{totalCount !== 1 ? "s" : ""} · {fmt(duration)}
             </p>
           </div>
         </div>
 
-        <div className="flex-1 bg-black overflow-auto p-2 min-h-0">
-          <div className={cn("grid gap-2 auto-rows-fr h-full", gridCols)}>
-            <LocalTile
-              videoRef={localVideoRef}
-              displayName={currentUser.displayName}
-              avatarColor={currentUser.avatarColor}
-              callType={callType}
-              isVideoOff={isVideoOff}
-              isMuted={isMuted}
-            />
-            {participantArray.map((p) => (
-              <RemoteTile key={p.id} participant={p} callType={callType} />
-            ))}
-            {participantArray.length === 0 && (
-              <div className="flex items-center justify-center text-white/40 text-sm col-start-2">
+        {/* Main area */}
+        <div className="flex-1 bg-black flex flex-col min-h-0 overflow-hidden">
+
+          {/* Spotlight */}
+          <div className="flex-1 relative min-h-0">
+            {spotlightIsLocal ? (
+              <LocalTile
+                videoRef={localVideoRef}
+                displayName={currentUser.displayName}
+                avatarColor={currentUser.avatarColor}
+                callType={callType}
+                isVideoOff={isVideoOff}
+                isMuted={isMuted}
+                isSpeaking={speakingId === "__local__"}
+                isSpotlight
+              />
+            ) : spotlightParticipant ? (
+              <RemoteTile
+                participant={spotlightParticipant}
+                callType={callType}
+                isSpeaking={speakingId === spotlightParticipant.id}
+                isPinned={pinnedId === spotlightParticipant.id}
+                onPin={() => setPinnedId(pinnedId === spotlightParticipant.id ? null : spotlightParticipant.id)}
+                isSpotlight
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-white/40 text-sm">
                 Waiting for others to join...
               </div>
             )}
           </div>
+
+          {/* Thumbnail strip */}
+          {showThumbnailStrip && (
+            <div className="shrink-0 flex gap-2 p-2 bg-black/80 overflow-x-auto">
+              {thumbnailIds.map((id) => {
+                if (id === "__local__") {
+                  return (
+                    <div
+                      key="__local__"
+                      className={cn(
+                        "relative shrink-0 rounded-lg overflow-hidden cursor-pointer",
+                        "w-24 h-16 sm:w-32 sm:h-[72px]",
+                        speakingId === "__local__" && "ring-2 ring-green-400"
+                      )}
+                      onClick={() => setPinnedId(null)}
+                      data-testid="thumbnail-local"
+                    >
+                      <LocalTile
+                        videoRef={localVideoRef}
+                        displayName={currentUser.displayName}
+                        avatarColor={currentUser.avatarColor}
+                        callType={callType}
+                        isVideoOff={isVideoOff}
+                        isMuted={isMuted}
+                        isSpeaking={speakingId === "__local__"}
+                      />
+                    </div>
+                  );
+                }
+                const p = participants.get(id);
+                if (!p) return null;
+                return (
+                  <div
+                    key={id}
+                    className={cn(
+                      "relative shrink-0 rounded-lg overflow-hidden cursor-pointer",
+                      "w-24 h-16 sm:w-32 sm:h-[72px]",
+                      speakingId === id && "ring-2 ring-green-400",
+                      pinnedId === id && "ring-2 ring-primary"
+                    )}
+                    onClick={() => setPinnedId(pinnedId === id ? null : id)}
+                    data-testid={`thumbnail-${id}`}
+                    title={`Pin ${p.displayName}`}
+                  >
+                    <RemoteTile
+                      participant={p}
+                      callType={callType}
+                      isSpeaking={speakingId === id}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
+        {/* Controls */}
         <div className="flex items-center justify-center gap-3 px-4 py-4 border-t bg-background shrink-0">
           <Button
             size="icon"
@@ -352,6 +492,8 @@ export function GroupCallModal({
   );
 }
 
+// ─── Spotlight tile ─────────────────────────────────────────────────────────
+
 function LocalTile({
   videoRef,
   displayName,
@@ -359,6 +501,8 @@ function LocalTile({
   callType,
   isVideoOff,
   isMuted,
+  isSpeaking,
+  isSpotlight = false,
 }: {
   videoRef: React.RefObject<HTMLVideoElement>;
   displayName: string;
@@ -366,19 +510,29 @@ function LocalTile({
   callType: "voice" | "video";
   isVideoOff: boolean;
   isMuted: boolean;
+  isSpeaking?: boolean;
+  isSpotlight?: boolean;
 }) {
   return (
-    <div className="relative bg-zinc-800 rounded-lg overflow-hidden flex items-center justify-center min-h-[120px]">
+    <div
+      className={cn(
+        "relative bg-zinc-800 flex items-center justify-center w-full h-full",
+        isSpeaking && isSpotlight && "ring-2 ring-inset ring-green-400"
+      )}
+    >
       {callType === "video" && !isVideoOff ? (
         <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover" />
       ) : (
         <div className="flex flex-col items-center gap-2">
-          <Avatar className="h-16 w-16">
-            <AvatarFallback style={{ backgroundColor: avatarColor }} className="text-white text-xl font-semibold">
+          <Avatar className={isSpotlight ? "h-20 w-20" : "h-10 w-10"}>
+            <AvatarFallback
+              style={{ backgroundColor: avatarColor }}
+              className="text-white font-semibold"
+            >
               {displayName.charAt(0).toUpperCase()}
             </AvatarFallback>
           </Avatar>
-          <span className="text-white text-sm">{displayName}</span>
+          {isSpotlight && <span className="text-white text-sm">{displayName}</span>}
         </div>
       )}
       <div className="absolute bottom-2 left-2 flex items-center gap-1">
@@ -393,33 +547,49 @@ function LocalTile({
 function RemoteTile({
   participant,
   callType,
+  isSpeaking,
+  isPinned,
+  onPin,
+  isSpotlight = false,
 }: {
   participant: RemoteParticipant;
   callType: "voice" | "video";
+  isSpeaking?: boolean;
+  isPinned?: boolean;
+  onPin?: () => void;
+  isSpotlight?: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
     if (videoRef.current && participant.stream) {
       videoRef.current.srcObject = participant.stream;
+      videoRef.current.play().catch(() => {});
     }
   }, [participant.stream]);
 
   return (
-    <div className="relative bg-zinc-800 rounded-lg overflow-hidden flex items-center justify-center min-h-[120px]">
+    <div
+      className={cn(
+        "relative bg-zinc-800 flex items-center justify-center w-full h-full",
+        isSpeaking && isSpotlight && "ring-2 ring-inset ring-green-400"
+      )}
+    >
       {callType === "video" && participant.stream ? (
         <video ref={videoRef} autoPlay playsInline className="w-full h-full object-cover" />
       ) : (
         <div className="flex flex-col items-center gap-2">
-          <Avatar className="h-16 w-16">
+          <Avatar className={isSpotlight ? "h-20 w-20" : "h-10 w-10"}>
             <AvatarFallback
               style={{ backgroundColor: participant.avatarColor }}
-              className="text-white text-xl font-semibold"
+              className="text-white font-semibold"
             >
               {participant.displayName.charAt(0).toUpperCase()}
             </AvatarFallback>
           </Avatar>
-          <span className="text-white text-sm">{participant.displayName}</span>
+          {isSpotlight && (
+            <span className="text-white text-sm">{participant.displayName}</span>
+          )}
         </div>
       )}
       <div className="absolute bottom-2 left-2">
@@ -427,6 +597,19 @@ function RemoteTile({
           {participant.displayName}
         </span>
       </div>
+      {isSpotlight && onPin && (
+        <button
+          className={cn(
+            "absolute top-2 right-2 p-1.5 rounded-full bg-black/50 text-white transition-opacity",
+            isPinned ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+          )}
+          onClick={(e) => { e.stopPropagation(); onPin(); }}
+          title={isPinned ? "Unpin" : "Pin this participant"}
+          data-testid={`button-pin-${participant.id}`}
+        >
+          <Pin className="h-3.5 w-3.5" />
+        </button>
+      )}
     </div>
   );
 }
