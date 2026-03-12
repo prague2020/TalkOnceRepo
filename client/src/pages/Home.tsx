@@ -95,14 +95,12 @@ export default function Home() {
     open: boolean;
     groupId: string | null;
     groupName: string | null;
-    callType: "voice" | "video";
-  }>({ open: false, groupId: null, groupName: null, callType: "voice" });
+  }>({ open: false, groupId: null, groupName: null });
   const [groupCallWsMessage, setGroupCallWsMessage] = useState<any>(null);
   const [incomingGroupCall, setIncomingGroupCall] = useState<{
     groupId: string;
     groupName: string;
     callerName: string;
-    callType: "voice" | "video";
   } | null>(null);
   const { toast } = useToast();
 
@@ -214,10 +212,9 @@ export default function Home() {
         groupId: message.groupId,
         groupName: message.groupName || "Group",
         callerName: message.callerName,
-        callType: message.callType || "video",
       });
       toast({
-        title: `${message.callerName} started a ${message.callType === "voice" ? "voice" : "video"} call`,
+        title: `${message.callerName} started an audio room`,
         description: "See the banner above to join",
       });
     } else if (
@@ -374,17 +371,17 @@ export default function Home() {
     setSelectedConversationId(null);
   }, []);
 
-  const handleStartGroupCall = (type: "voice" | "video") => {
+  const handleStartGroupCall = () => {
     if (!selectedConversation?.isGroup || !selectedConversation.group || !currentUser) return;
     const groupId = selectedConversation.group.id;
     const groupName = selectedConversation.group.name;
-    setGroupCallState({ open: true, groupId, groupName, callType: type });
+    setGroupCallState({ open: true, groupId, groupName });
     sendWebSocketMessage({
       type: "group_call_started",
       groupId,
       groupName,
       callerName: currentUser.displayName,
-      callType: type,
+      callType: "voice",
     });
   };
 
@@ -735,20 +732,11 @@ export default function Home() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      onClick={() => handleStartGroupCall("voice")}
+                      onClick={handleStartGroupCall}
                       data-testid="button-group-voice-call"
-                      title="Group Voice Call"
+                      title="Start Audio Room"
                     >
                       <Phone className="h-5 w-5" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => handleStartGroupCall("video")}
-                      data-testid="button-group-video-call"
-                      title="Group Video Call"
-                    >
-                      <Video className="h-5 w-5" />
                     </Button>
                     <Button
                       variant="ghost"
@@ -823,7 +811,7 @@ export default function Home() {
               <IncomingGroupCallBanner
                 call={incomingGroupCall}
                 onJoin={() => {
-                  setGroupCallState({ open: true, groupId: incomingGroupCall.groupId, groupName: incomingGroupCall.groupName, callType: incomingGroupCall.callType });
+                  setGroupCallState({ open: true, groupId: incomingGroupCall.groupId, groupName: incomingGroupCall.groupName });
                   setIncomingGroupCall(null);
                 }}
                 onDismiss={() => setIncomingGroupCall(null)}
@@ -967,7 +955,7 @@ export default function Home() {
       {groupCallState.open && groupCallState.groupId && groupCallState.groupName && currentUser && (
         <GroupCallModal
           open={groupCallState.open}
-          onClose={() => setGroupCallState({ open: false, groupId: null, groupName: null, callType: "voice" })}
+          onClose={() => setGroupCallState({ open: false, groupId: null, groupName: null })}
           groupId={groupCallState.groupId}
           groupName={groupCallState.groupName}
           currentUser={{
@@ -975,7 +963,6 @@ export default function Home() {
             displayName: currentUser.displayName,
             avatarColor: currentUser.avatarColor || "#6366f1",
           }}
-          callType={groupCallState.callType}
           sendWebSocketMessage={sendWebSocketMessage}
           wsMessage={groupCallWsMessage}
         />
@@ -1031,7 +1018,7 @@ function IncomingGroupCallBanner({
   onJoin,
   onDismiss,
 }: {
-  call: { groupId: string; groupName: string; callerName: string; callType: "voice" | "video" };
+  call: { groupId: string; groupName: string; callerName: string };
   onJoin: () => void;
   onDismiss: () => void;
 }) {
@@ -1043,13 +1030,9 @@ function IncomingGroupCallBanner({
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-2 bg-primary/10 border-b border-primary/20">
       <div className="flex items-center gap-2 min-w-0">
-        {call.callType === "video" ? (
-          <Video className="h-4 w-4 text-primary shrink-0" />
-        ) : (
-          <Phone className="h-4 w-4 text-primary shrink-0" />
-        )}
+        <Phone className="h-4 w-4 text-primary shrink-0" />
         <span className="text-sm font-medium truncate">
-          {call.callerName} started a {call.callType} call
+          {call.callerName} started an audio room in {call.groupName}
         </span>
       </div>
       <div className="flex items-center gap-2 shrink-0">
