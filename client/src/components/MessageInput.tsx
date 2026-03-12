@@ -297,7 +297,14 @@ export function MessageInput({
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             onKeyDown={handleKeyDown}
-            onFocus={() => setIsFocused(true)}
+            onFocus={() => {
+              setIsFocused(true);
+              // Web fallback: after the soft keyboard finishes animating (≈300ms),
+              // scroll the input into view so it isn't hidden behind the keyboard.
+              setTimeout(() => {
+                textareaRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+              }, 300);
+            }}
             onBlur={() => setIsFocused(false)}
             placeholder={editMessage ? "Edit your message..." : "Type a message..."}
             className="resize-none min-h-[56px] max-h-40 text-[15px] flex-1 leading-relaxed"

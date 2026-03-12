@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useQuery } from "@tanstack/react-query";
+import { isNative } from "@/lib/native";
+import { Keyboard } from "@capacitor/keyboard";
 
 interface SendMessageOptions {
   content?: string;
@@ -50,6 +52,7 @@ export function ChatArea({
 }: ChatAreaProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messageRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [replyTo, setReplyTo] = useState<MessageWithSender | null>(null);
   const [replyPreviewText, setReplyPreviewText] = useState<string | undefined>(undefined);
   const [editMessage, setEditMessage] = useState<MessageWithSender | null>(null);
@@ -86,6 +89,31 @@ export function ChatArea({
   useEffect(() => {
     scrollToBottom();
   }, [messages, isTyping]);
+
+  // On native iOS: listen for keyboard show/hide and shift the chat up by
+  // exactly the keyboard height so the input is never hidden behind it.
+  useEffect(() => {
+    if (!isNative) return;
+    let showListener: any;
+    let hideListener: any;
+    (async () => {
+      showListener = await Keyboard.addListener("keyboardWillShow", (info) => {
+        setKeyboardHeight(info.keyboardHeight);
+        // Give the layout a tick to settle, then scroll to bottom so the
+        // latest message is visible above the now-raised input bar.
+        setTimeout(() => {
+          messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+        }, 50);
+      });
+      hideListener = await Keyboard.addListener("keyboardDidHide", () => {
+        setKeyboardHeight(0);
+      });
+    })();
+    return () => {
+      showListener?.remove?.();
+      hideListener?.remove?.();
+    };
+  }, []);
 
   // Mark messages as read when conversation loads
   useEffect(() => {
@@ -182,7 +210,10 @@ export function ChatArea({
   }
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+    <div
+      className="flex flex-col flex-1 min-h-0 overflow-hidden"
+      style={keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : undefined}
+    >
       {/* Search bar */}
       {searchOpen && (
         <div className="flex items-center gap-2 px-4 py-2 border-b bg-muted/30">
