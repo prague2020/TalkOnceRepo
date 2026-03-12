@@ -9,7 +9,6 @@ import { CallModal } from "@/components/CallModal";
 import { LivestreamModal } from "@/components/LivestreamModal";
 import { GroupCallModal } from "@/components/GroupCallModal";
 import { WalletPanel } from "@/components/WalletPanel";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { ReportBugButton } from "@/components/ReportBugButton";
 import { CreateGroupDialog } from "@/components/CreateGroupDialog";
 import { NftMarketplace } from "@/components/NftMarketplace";
@@ -586,8 +585,6 @@ export default function Home() {
             <Wallet className="h-4 w-4" />
           </Button>
 
-          <ThemeToggle />
-
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" data-testid="button-more-menu">
@@ -595,9 +592,9 @@ export default function Home() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => setIsNetworkSettingsOpen(true)} data-testid="menu-network-settings">
+              <DropdownMenuItem onClick={() => setIsNetworkSettingsOpen(true)} data-testid="menu-settings">
                 <Settings className="h-4 w-4 mr-2" />
-                Network Settings
+                Settings
               </DropdownMenuItem>
               {/* DISABLED: Re-enable when advertising is ready to launch */}
               {/* <DropdownMenuItem onClick={() => { setIsMobileSidebarOpen(false); navigate("/advertiser"); }} data-testid="menu-advertiser">
