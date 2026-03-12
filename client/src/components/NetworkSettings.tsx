@@ -26,6 +26,12 @@ export function NetworkSettings({ open, onOpenChange }: NetworkSettingsProps) {
   const [proxyPort, setProxyPort] = useState(() => {
     return localStorage.getItem("proxyPort") || "";
   });
+  const [proxyUsername, setProxyUsername] = useState(() => {
+    return localStorage.getItem("proxyUsername") || "";
+  });
+  const [proxyPassword, setProxyPassword] = useState(() => {
+    return localStorage.getItem("proxyPassword") || "";
+  });
   const [lowDataMode, setLowDataMode] = useState(() => {
     return localStorage.getItem("lowDataMode") === "true";
   });
@@ -43,6 +49,16 @@ export function NetworkSettings({ open, onOpenChange }: NetworkSettingsProps) {
   const handleProxyPort = (value: string) => {
     setProxyPort(value);
     localStorage.setItem("proxyPort", value);
+  };
+
+  const handleProxyUsername = (value: string) => {
+    setProxyUsername(value);
+    localStorage.setItem("proxyUsername", value);
+  };
+
+  const handleProxyPassword = (value: string) => {
+    setProxyPassword(value);
+    localStorage.setItem("proxyPassword", value);
   };
 
   const handleLowDataMode = (checked: boolean) => {
@@ -98,6 +114,27 @@ export function NetworkSettings({ open, onOpenChange }: NetworkSettingsProps) {
                     value={proxyPort}
                     onChange={(e) => handleProxyPort(e.target.value)}
                     data-testid="input-proxy-port"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="proxy-username" className="text-xs text-muted-foreground">Username (optional)</Label>
+                  <Input
+                    id="proxy-username"
+                    placeholder="username"
+                    value={proxyUsername}
+                    onChange={(e) => handleProxyUsername(e.target.value)}
+                    data-testid="input-proxy-username"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="proxy-password" className="text-xs text-muted-foreground">Password (optional)</Label>
+                  <Input
+                    id="proxy-password"
+                    type="password"
+                    placeholder="password"
+                    value={proxyPassword}
+                    onChange={(e) => handleProxyPassword(e.target.value)}
+                    data-testid="input-proxy-password"
                   />
                 </div>
               </div>

@@ -4,7 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { isNative, initializeNative } from "@/lib/native";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import LandingPage from "@/pages/LandingPage";
 import Home from "@/pages/Home";
 import Admin from "@/pages/Admin";
@@ -15,18 +15,28 @@ import AdvertisingInfo from "@/pages/AdvertisingInfo";
 import NotFound from "@/pages/not-found";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 
-function NativeRedirect() {
+function RootRoute() {
+  const [isNativeApp, setIsNativeApp] = useState(false);
+  const [checked, setChecked] = useState(false);
   const [, setLocation] = useLocation();
-  useEffect(() => { setLocation("/app"); }, []);
-  return null;
+
+  useEffect(() => {
+    const native = isNative;
+    setIsNativeApp(native);
+    setChecked(true);
+    if (native) {
+      setLocation("/app");
+    }
+  }, []);
+
+  if (!checked || isNativeApp) return null;
+  return <LandingPage />;
 }
 
 function Router() {
   return (
     <Switch>
-      <Route path="/">
-        {isNative ? <NativeRedirect /> : <LandingPage />}
-      </Route>
+      <Route path="/" component={RootRoute} />
       <Route path="/app" component={Home} />
       <Route path="/admin" component={Admin} />
       <Route path="/admin/errors" component={AdminErrorReports} />
