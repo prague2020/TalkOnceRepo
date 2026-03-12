@@ -56,8 +56,10 @@ export function UserProfilePanel({ user, onClose, onSendMessage }: UserProfilePa
             <p className="text-sm text-muted-foreground">
               {user.isOnline ? (
                 <span className="text-status-online">Online</span>
+              ) : user.lastSeen ? (
+                `Last seen ${formatDistanceToNow(new Date(user.lastSeen), { addSuffix: true })}`
               ) : (
-                `Last seen ${formatDistanceToNow(new Date(user.lastSeen!), { addSuffix: true })}`
+                "Last seen recently"
               )}
             </p>
           </div>

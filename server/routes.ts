@@ -286,10 +286,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!query || query.trim().length < 2) {
         return res.json([]);
       }
+
+      const headerUserId = req.headers["x-user-id"] as string;
+      const requesterId = await resolveUserId(headerUserId);
       
-      const users = await storage.searchUsers(query.trim());
-      const usersWithoutPasswords = users.map(({ passwordHash, ...user }) => user);
-      res.json(usersWithoutPasswords);
+      const foundUsers = await storage.searchUsers(query.trim());
+      const result = await Promise.all(foundUsers.map(async ({ passwordHash, ...user }) => {
+        if (user.lastSeenVisibility === "nobody") {
+          return { ...user, lastSeen: null };
+        }
+        if (user.lastSeenVisibility === "contacts" && requesterId) {
+          const friends = await storage.areFriends(requesterId, user.id);
+          if (!friends) {
+            return { ...user, lastSeen: null };
+          }
+        }
+        return user;
+      }));
+      res.json(result);
     } catch (error) {
       console.error("Error searching users:", error);
       res.status(500).json({ error: "Failed to search users" });
@@ -424,8 +438,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!userId) {
         return res.json([]);
       }
-      const conversations = await storage.getUserConversations(userId);
-      res.json(conversations);
+      const convos = await storage.getUserConversations(userId);
+      const filtered = await Promise.all(convos.map(async (convo) => {
+        if (convo.otherUser && convo.otherUser.lastSeen) {
+          const vis = (convo.otherUser as any).lastSeenVisibility;
+          if (vis === "nobody") {
+            return { ...convo, otherUser: { ...convo.otherUser, lastSeen: null } };
+          }
+          if (vis === "contacts") {
+            const friends = await storage.areFriends(userId, convo.otherUser.id);
+            if (!friends) {
+              return { ...convo, otherUser: { ...convo.otherUser, lastSeen: null } };
+            }
+          }
+        }
+        return convo;
+      }));
+      res.json(filtered);
     } catch (error) {
       console.error("Error fetching conversations:", error);
       res.status(500).json({ error: "Failed to fetch conversations" });
