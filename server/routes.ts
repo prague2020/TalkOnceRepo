@@ -737,6 +737,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (conversation && !conversation.isGroup) {
         const senderId = conversation.user1Id === currentUserId ? conversation.user2Id : conversation.user1Id;
         if (senderId) {
+          const senderData = await storage.getUser(senderId);
+          if (senderData && senderData.readReceiptsEnabled === false) {
+            return res.json({ success: true });
+          }
           await storage.markMessagesAsRead(conversationId, senderId);
           wsService.sendToUser(senderId, { type: "messages_read", conversationId, readBy: currentUserId });
         }
