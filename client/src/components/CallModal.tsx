@@ -347,12 +347,18 @@ export function CallModal({
           autoGainControl: true,
         };
         
-        const videoConstraints = callType === "video" ? {
+        const isLowDataMode = localStorage.getItem("lowDataMode") === "true";
+        const videoConstraints = callType === "video" ? (isLowDataMode ? {
+          facingMode: "user",
+          width: { max: 320 },
+          height: { max: 240 },
+          frameRate: { max: 15 },
+        } : {
           facingMode: "user",
           width: { ideal: 640, max: 1280 },
           height: { ideal: 480, max: 720 },
           frameRate: { ideal: 24, max: 30 }
-        } : false;
+        }) : false;
 
         addDebugLog(`Requesting ${callType} media`);
         
@@ -557,6 +563,28 @@ export function CallModal({
           addDebugLog(`Adding local ${track.kind} track to peer connection`);
           peerConnection.addTrack(track, stream);
         });
+
+        if (isLowDataMode) {
+          addDebugLog("Low Data Mode: capping bitrates (video 150kbps, audio 16kbps)");
+          peerConnection.getSenders().forEach(async (sender) => {
+            if (!sender.track) return;
+            const params = sender.getParameters();
+            if (!params.encodings || params.encodings.length === 0) {
+              params.encodings = [{}];
+            }
+            if (sender.track.kind === "video") {
+              params.encodings[0].maxBitrate = 150_000;
+            } else if (sender.track.kind === "audio") {
+              params.encodings[0].maxBitrate = 16_000;
+            }
+            try {
+              await sender.setParameters(params);
+              addDebugLog(`Bitrate cap applied to ${sender.track.kind} sender`);
+            } catch (err) {
+              addDebugLog(`Failed to set bitrate cap for ${sender.track.kind}: ${err}`, 'error');
+            }
+          });
+        }
 
         // Handle incoming remote stream
         peerConnection.ontrack = (event) => {

@@ -199,7 +199,12 @@ export function NetworkSettings({ open, onOpenChange }: NetworkSettingsProps) {
                   <Switch
                     id="notifications-toggle"
                     checked={notificationsEnabled}
-                    onCheckedChange={toggle("notificationsEnabled", setNotificationsEnabled)}
+                    onCheckedChange={(checked) => {
+                      toggle("notificationsEnabled", setNotificationsEnabled)(checked);
+                      if (checked && typeof Notification !== "undefined" && Notification.permission === "default") {
+                        Notification.requestPermission();
+                      }
+                    }}
                     data-testid="switch-notifications"
                   />
                 </div>
@@ -354,6 +359,9 @@ export function NetworkSettings({ open, onOpenChange }: NetworkSettingsProps) {
                     data-testid="switch-proxy"
                   />
                 </div>
+                <p className="text-xs text-muted-foreground mt-1" data-testid="text-proxy-note">
+                  Proxy settings apply to native iOS/Android apps only. Browsers manage their own network settings.
+                </p>
 
                 {proxyEnabled && (
                   <div className="space-y-3 pt-2 border-t">

@@ -4,11 +4,34 @@ import { formatDistanceToNow } from "date-fns";
 import { useState, useMemo, useRef } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { encryptionService } from "@/lib/encryption";
-import { Lock, Check, CheckCheck, Reply, Pencil, Forward, Pin, FileText, Play, Pause, Smile } from "lucide-react";
+import { Lock, Check, CheckCheck, Reply, Pencil, Forward, Pin, FileText, Play, Pause, Smile, ImageIcon, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "👎"];
+
+const FONT_SIZE_MAP: Record<string, string> = {
+  small: "text-[13px]",
+  normal: "text-[15px]",
+  large: "text-lg",
+};
+
+function getConnectionType(): "wifi" | "mobile" | "unknown" {
+  const conn = (navigator as any).connection;
+  if (!conn) return "unknown";
+  if (conn.type === "wifi" || conn.type === "ethernet") return "wifi";
+  if (conn.type === "cellular") return "mobile";
+  if (conn.effectiveType) return "mobile";
+  return "unknown";
+}
+
+function shouldAutoDownload(): boolean {
+  const connType = getConnectionType();
+  if (connType === "wifi" || connType === "unknown") {
+    return localStorage.getItem("autoDownloadWifi") !== "false";
+  }
+  return localStorage.getItem("autoDownloadMobile") !== "false";
+}
 
 interface MessageBubbleProps {
   message: MessageWithSender;
@@ -116,6 +139,10 @@ export function MessageBubble({
   const [imageModalOpen, setImageModalOpen] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [localReactions, setLocalReactions] = useState(message.reactions || []);
+  const [imageLoaded, setImageLoaded] = useState(() => shouldAutoDownload());
+
+  const fontSize = localStorage.getItem("fontSize") || "normal";
+  const fontSizeClass = FONT_SIZE_MAP[fontSize] || FONT_SIZE_MAP.normal;
 
   const { decryptedContent, isEncrypted } = useMemo(() => {
     const contentToDecrypt = isOwnMessage
@@ -172,7 +199,6 @@ export function MessageBubble({
     ? (() => {
         const rt = message.replyTo;
         if (!rt.content && !rt.senderCopy) return rt.fileName || "Attachment";
-        // Try both copies — senderCopy is decryptable by the sender, content by the recipient
         for (const c of [rt.senderCopy, rt.content]) {
           if (!c) continue;
           if (!c.includes(":")) return c;
@@ -191,7 +217,6 @@ export function MessageBubble({
       )}
       data-testid={`message-${message.id}`}
     >
-      {/* Reply quote preview */}
       {message.replyTo && replyContent && (
         <div className={cn(
           "text-xs px-3 py-1.5 rounded-t-xl mb-0.5 max-w-xs border-l-2 opacity-80",
@@ -206,7 +231,6 @@ export function MessageBubble({
         </div>
       )}
 
-      {/* Hover action buttons */}
       <div className={cn(
         "flex items-center gap-1 mb-1 invisible group-hover:visible",
         isOwnMessage ? "flex-row-reverse" : "flex-row"
@@ -255,7 +279,6 @@ export function MessageBubble({
         </div>
       </div>
 
-      {/* Message bubble */}
       <div
         className={cn(
           "rounded-2xl overflow-hidden",
@@ -265,31 +288,44 @@ export function MessageBubble({
             : "bg-zinc-200 dark:bg-zinc-700 text-zinc-900 dark:text-zinc-100 rounded-bl-md"
         )}
       >
-        {/* Image content */}
         {isImage && message.imageUrl && (
           <>
-            <img
-              src={message.imageUrl}
-              alt="Shared image"
-              className="max-w-xs cursor-pointer hover-elevate"
-              onClick={() => setImageModalOpen(true)}
-              data-testid={`message-image-${message.id}`}
-            />
-            <Dialog open={imageModalOpen} onOpenChange={setImageModalOpen}>
-              <DialogContent className="max-w-4xl bg-black/90 border-none">
-                <DialogTitle className="sr-only">Image preview</DialogTitle>
-                <img src={message.imageUrl} alt="Full size image" className="w-full h-auto max-h-[90vh] object-contain" />
-              </DialogContent>
-            </Dialog>
+            {imageLoaded ? (
+              <>
+                <img
+                  src={message.imageUrl}
+                  alt="Shared image"
+                  className="max-w-xs cursor-pointer hover-elevate"
+                  onClick={() => setImageModalOpen(true)}
+                  data-testid={`message-image-${message.id}`}
+                />
+                <Dialog open={imageModalOpen} onOpenChange={setImageModalOpen}>
+                  <DialogContent className="max-w-4xl bg-black/90 border-none">
+                    <DialogTitle className="sr-only">Image preview</DialogTitle>
+                    <img src={message.imageUrl} alt="Full size image" className="w-full h-auto max-h-[90vh] object-contain" />
+                  </DialogContent>
+                </Dialog>
+              </>
+            ) : (
+              <div
+                className="flex flex-col items-center justify-center gap-2 p-6 cursor-pointer min-w-[160px]"
+                onClick={() => setImageLoaded(true)}
+                data-testid={`message-image-placeholder-${message.id}`}
+              >
+                <ImageIcon className="h-8 w-8 opacity-50" />
+                <div className="flex items-center gap-1 text-xs opacity-70">
+                  <Download className="h-3 w-3" />
+                  <span>Tap to load image</span>
+                </div>
+              </div>
+            )}
           </>
         )}
 
-        {/* Audio content */}
         {isAudio && message.imageUrl && (
           <AudioPlayer src={message.imageUrl} />
         )}
 
-        {/* File content */}
         {isFile && message.imageUrl && (
           <FileCard
             fileName={message.fileName || "File"}
@@ -300,15 +336,13 @@ export function MessageBubble({
           />
         )}
 
-        {/* Text content */}
         {decryptedContent && (
-          <p className="text-[15px] leading-relaxed whitespace-pre-wrap break-words">
+          <p className={cn(fontSizeClass, "leading-relaxed whitespace-pre-wrap break-words")}>
             {decryptedContent}
           </p>
         )}
       </div>
 
-      {/* Reactions */}
       {localReactions.length > 0 && (
         <div className={cn("flex flex-wrap gap-1 mt-1", isOwnMessage ? "justify-end" : "justify-start")}>
           {localReactions.map(r => (
@@ -330,7 +364,6 @@ export function MessageBubble({
         </div>
       )}
 
-      {/* Timestamp / status row */}
       <div className={cn("flex items-center gap-2 mt-1 px-1", isOwnMessage ? "flex-row-reverse" : "flex-row")}>
         {isEncrypted && (
           <div className="flex items-center gap-1 text-xs text-muted-foreground" title="End-to-end encrypted">

@@ -223,6 +223,44 @@ export default function Home() {
       message.type === "group_call_ice"
     ) {
       setGroupCallWsMessage(message);
+    } else if (message.type === "new_message" || message.type === "new_group_message") {
+      queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/messages", message.conversationId] });
+
+      const isFromSelf = message.senderId === currentUser?.id;
+      const isViewingConversation = message.conversationId === selectedConversationId;
+
+      if (!isFromSelf && !isViewingConversation) {
+        if (localStorage.getItem("notificationSounds") !== "false") {
+          try {
+            const audioCtx = new AudioContext();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = "sine";
+            osc.frequency.value = 880;
+            gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.1);
+          } catch {}
+        }
+
+        if (localStorage.getItem("notificationVibrate") !== "false" && navigator.vibrate) {
+          navigator.vibrate([150]);
+        }
+
+        if (
+          localStorage.getItem("notificationsEnabled") !== "false" &&
+          typeof Notification !== "undefined" &&
+          Notification.permission === "granted"
+        ) {
+          const senderName = message.senderName || message.message?.sender?.displayName || "Someone";
+          const preview = message.preview || message.message?.content?.slice(0, 80) || "sent a message";
+          new Notification(senderName, { body: preview, tag: `msg-${message.conversationId}` });
+        }
+      }
     } else if (message.type === "message_edited") {
       queryClient.invalidateQueries({ queryKey: ["/api/messages", message.conversationId] });
       queryClient.invalidateQueries({ queryKey: ["/api/messages", selectedConversationId] });
@@ -234,7 +272,7 @@ export default function Home() {
       queryClient.invalidateQueries({ queryKey: ["/api/messages", message.conversationId] });
       queryClient.invalidateQueries({ queryKey: ["/api/messages", selectedConversationId] });
     }
-  }, [toast, selectedConversationId]);
+  }, [toast, selectedConversationId, currentUser?.id]);
 
   // Initialize WebSocket connection
   const { send: sendWebSocketMessage } = useWebSocket({
