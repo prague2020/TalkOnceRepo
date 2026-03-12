@@ -1,4 +1,4 @@
-import { Switch, Route, Redirect } from "wouter";
+import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -15,12 +15,17 @@ import AdvertisingInfo from "@/pages/AdvertisingInfo";
 import NotFound from "@/pages/not-found";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 
+function NativeRedirect() {
+  const [, setLocation] = useLocation();
+  useEffect(() => { setLocation("/app"); }, []);
+  return null;
+}
+
 function Router() {
   return (
     <Switch>
-      {/* Native apps skip landing page, go directly to messaging */}
       <Route path="/">
-        {isNative ? <Redirect to="/app" /> : <LandingPage />}
+        {isNative ? <NativeRedirect /> : <LandingPage />}
       </Route>
       <Route path="/app" component={Home} />
       <Route path="/admin" component={Admin} />

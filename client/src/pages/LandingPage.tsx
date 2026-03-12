@@ -113,7 +113,7 @@ export default function LandingPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#0a0e1a] text-foreground">
+    <div className="min-h-screen bg-[#0a0e1a] text-foreground" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
       {/* Header */}
       <header className="fixed top-0 left-0 right-0 z-50 border-b border-white/10 bg-[#0a0e1a]/80 backdrop-blur-lg">
         <div className="container mx-auto px-4">
