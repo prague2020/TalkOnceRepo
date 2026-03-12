@@ -31,6 +31,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useWebSocket, WebSocketMessage } from "@/hooks/useWebSocket";
 import { encryptionService } from "@/lib/encryption";
 import { analyzeMessage, initializeInterestTracking } from "@/lib/interestClassifier";
+import { isNative } from "@/lib/native";
 
 // Extend Window interface for WebRTC callback handlers
 declare global {
@@ -53,7 +54,7 @@ export default function Home() {
   } | null>(null);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [selectedUserProfile, setSelectedUserProfile] = useState<User | null>(null);
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(isNative);
   const [, navigate] = useLocation();
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [callState, setCallState] = useState<{ 
@@ -402,6 +403,12 @@ export default function Home() {
   });
 
   const selectedConversation = conversations.find(c => c.id === selectedConversationId);
+
+  useEffect(() => {
+    if (isNative && !selectedConversationId) {
+      setIsMobileSidebarOpen(true);
+    }
+  }, [selectedConversationId, isNative]);
 
   const handleConversationDeleted = useCallback(() => {
     setSelectedConversationId(null);
