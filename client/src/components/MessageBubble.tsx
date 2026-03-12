@@ -186,8 +186,8 @@ export function MessageBubble({
   return (
     <div
       className={cn(
-        "flex flex-col max-w-lg mb-3 group relative",
-        isOwnMessage ? "ml-auto items-end" : "mr-auto items-start"
+        "flex flex-col max-w-[80%] mb-3 group relative",
+        isOwnMessage ? "ml-auto items-end pl-10" : "mr-auto items-start pr-10"
       )}
       data-testid={`message-${message.id}`}
     >
@@ -197,7 +197,7 @@ export function MessageBubble({
           "text-xs px-3 py-1.5 rounded-t-xl mb-0.5 max-w-xs border-l-2 opacity-80",
           isOwnMessage
             ? "bg-primary/80 text-primary-foreground border-primary-foreground/40 rounded-br-none"
-            : "bg-secondary text-foreground border-muted-foreground/40 rounded-bl-none"
+            : "bg-zinc-300 dark:bg-zinc-600 text-zinc-900 dark:text-zinc-100 border-zinc-400 dark:border-zinc-500 rounded-bl-none"
         )}>
           <span className="font-semibold block text-[11px] mb-0.5">
             {message.replyTo.sender.displayName}
@@ -262,7 +262,7 @@ export function MessageBubble({
           (isImage && message.imageUrl && !decryptedContent) ? "" : "p-3",
           isOwnMessage
             ? "bg-primary text-primary-foreground rounded-br-md"
-            : "bg-secondary text-foreground rounded-bl-md"
+            : "bg-zinc-200 dark:bg-zinc-700 text-zinc-900 dark:text-zinc-100 rounded-bl-md"
         )}
       >
         {/* Image content */}
