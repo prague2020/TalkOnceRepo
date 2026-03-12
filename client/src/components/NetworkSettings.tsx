@@ -456,7 +456,7 @@ export function NetworkSettings({ open, onOpenChange, currentUserId }: NetworkSe
                     <Info className="h-4 w-4 text-muted-foreground shrink-0" />
                     <Label className="font-medium">Version</Label>
                   </div>
-                  <span className="text-sm text-muted-foreground" data-testid="text-app-version">1.0.6 (39)</span>
+                  <span className="text-sm text-muted-foreground" data-testid="text-app-version">1.0.7 (39)</span>
                 </div>
 
                 <div className="pt-2 border-t">
