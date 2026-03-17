@@ -1,0 +1,8 @@
+{
+  "type": "QP_WALLET_EXPORT_V1",
+  "name": "AppReviewer Wallet",
+  "pubHex": "559b699a9d23d8745339fcc219ca46b8c951062b9b2ca90263caff8db1be7df7",
+  "pkcs8_b64": "MC4CAQAwBQYDK2VwBCIEIHrNkioZ0OUGA0WJdNMxXDBPxAYjYpXYAbGWmse2jsVg",
+  "shard_full_hex": "46438953b5b94e6ae68042eabda1e2ac4e34732ff8b71b6ea4fcc973d166949d",
+  "created_at_unix": 1773727668
+}
