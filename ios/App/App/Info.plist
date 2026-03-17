@@ -49,7 +49,6 @@
         <string>TalkOnce needs access to your microphone for voice and video calls.</string>
         <key>NSPhotoLibraryUsageDescription</key>
         <string>TalkOnce needs access to your photo library to share images in conversations.</string>
-        <key>ITSAppUsesNonExemptEncryption</key>
-        <false/>
+
 </dict>
 </plist>
