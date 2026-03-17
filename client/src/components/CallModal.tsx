@@ -1297,7 +1297,7 @@ export function CallModal({
     };
   }, [handleCallAnswered, handleIceCandidate, addDebugLog]);
 
-  // End call when app goes to background (native) or tab becomes hidden (web)
+  // End call when app goes to background (native iOS only)
   useEffect(() => {
     if (!open) return;
 
@@ -1308,14 +1308,6 @@ export function CallModal({
       ended = true;
       handleEndCall();
     };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        endCallOnce();
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     let nativeListenerHandle: { remove: () => Promise<void> } | undefined;
     let cancelled = false;
@@ -1340,7 +1332,6 @@ export function CallModal({
 
     return () => {
       cancelled = true;
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
       if (nativeListenerHandle) {
         nativeListenerHandle.remove();
       }
