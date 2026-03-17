@@ -338,10 +338,10 @@ export const NativeHaptics = {
  * App Lifecycle - Native only
  */
 export const NativeApp = {
-  addStateChangeListener(callback: (state: { isActive: boolean }) => void): void {
-    if (!isNative) return;
+  addStateChangeListener(callback: (state: { isActive: boolean }) => void): Promise<{ remove: () => Promise<void> }> | undefined {
+    if (!isNative) return undefined;
     
-    App.addListener('appStateChange', callback);
+    return App.addListener('appStateChange', callback);
   },
 
   addBackButtonListener(callback: () => void): void {

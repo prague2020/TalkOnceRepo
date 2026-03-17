@@ -6,6 +6,7 @@ import { Phone, PhoneOff, Mic, MicOff, Video, VideoOff, Bug, Wifi, WifiOff, Mini
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { errorCollector } from "@/lib/errorCollector";
+import { NativeApp } from "@/lib/native";
 
 interface CallModalProps {
   open: boolean;
@@ -1295,6 +1296,56 @@ export function CallModal({
       delete (window as any).handleIceCandidate;
     };
   }, [handleCallAnswered, handleIceCandidate, addDebugLog]);
+
+  // End call when app goes to background (native) or tab becomes hidden (web)
+  useEffect(() => {
+    if (!open) return;
+
+    let ended = false;
+
+    const endCallOnce = () => {
+      if (ended) return;
+      ended = true;
+      handleEndCall();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        endCallOnce();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    let nativeListenerHandle: { remove: () => Promise<void> } | undefined;
+    let cancelled = false;
+
+    const registerNativeListener = async () => {
+      const handle = NativeApp.addStateChangeListener((state) => {
+        if (!state.isActive) {
+          endCallOnce();
+        }
+      });
+      if (handle) {
+        const resolved = await handle;
+        if (cancelled) {
+          resolved.remove();
+        } else {
+          nativeListenerHandle = resolved;
+        }
+      }
+    };
+
+    registerNativeListener();
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (nativeListenerHandle) {
+        nativeListenerHandle.remove();
+      }
+    };
+  }, [open, handleEndCall]);
 
   // Cleanup when modal closes
   useEffect(() => {
