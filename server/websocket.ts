@@ -1,14 +1,10 @@
 import { Server as HTTPServer } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 
-interface ConnectedClient {
-  ws: WebSocket;
-  userId: string;
-}
-
 class WebSocketService {
   private wss: WebSocketServer | null = null;
-  private clients: Map<string, ConnectedClient> = new Map();
+  // Support multiple simultaneous connections per user (multi-tab / multi-device)
+  private clients: Map<string, Set<WebSocket>> = new Map();
 
   initialize(server: HTTPServer) {
     this.wss = new WebSocketServer({ server, path: "/ws" });
@@ -22,13 +18,16 @@ class WebSocketService {
 
           if (message.type === "auth" && message.userId) {
             clientId = message.userId;
-            this.clients.set(message.userId, { ws, userId: message.userId });
-            console.log(`[WebSocket] User authenticated: ${message.userId}, total clients: ${this.clients.size}`);
-            
+            if (!this.clients.has(clientId)) {
+              this.clients.set(clientId, new Set());
+            }
+            this.clients.get(clientId)!.add(ws);
+            console.log(`[WebSocket] User authenticated: ${clientId}, total users: ${this.clients.size}`);
+
             this.broadcast({
               type: "user_online",
-              userId: message.userId,
-            }, message.userId);
+              userId: clientId,
+            }, clientId);
           } else if (message.type === "typing" && clientId) {
             this.sendToUser(message.recipientId, {
               type: "user_typing",
@@ -41,12 +40,11 @@ class WebSocketService {
               userId: clientId,
               conversationId: message.conversationId,
             });
-          } 
+          }
           // WebRTC Signaling
           else if (message.type === "call_offer" && clientId) {
             console.log(`[WebSocket] Call offer from ${clientId} to ${message.recipientId}`);
-            console.log(`[WebSocket] Connected clients:`, Array.from(this.clients.keys()));
-            // Forward call offer to recipient
+            console.log(`[WebSocket] Connected users:`, Array.from(this.clients.keys()));
             this.sendToUser(message.recipientId, {
               type: "incoming_call",
               callerId: clientId,
@@ -56,31 +54,26 @@ class WebSocketService {
               offer: message.offer,
             });
           } else if (message.type === "call_answer" && clientId) {
-            // Forward answer back to caller
             this.sendToUser(message.callerId, {
               type: "call_answered",
               answer: message.answer,
             });
           } else if (message.type === "call_reject" && clientId) {
-            // Notify caller that call was rejected
             this.sendToUser(message.callerId, {
               type: "call_rejected",
             });
           } else if (message.type === "ice_candidate" && clientId) {
-            // Forward ICE candidate to the other peer
             this.sendToUser(message.recipientId, {
               type: "ice_candidate",
               candidate: message.candidate,
             });
           } else if (message.type === "call_end" && clientId) {
-            // Notify the other party that call ended
             this.sendToUser(message.recipientId, {
               type: "call_ended",
             });
           }
           // Livestream signaling
           else if (message.type === "stream_started" && clientId) {
-            // Broadcast to all group members that a stream has started
             this.broadcastToGroup(message.groupId, {
               type: "stream_started",
               streamId: message.streamId,
@@ -89,36 +82,30 @@ class WebSocketService {
               groupId: message.groupId,
             }, clientId);
           } else if (message.type === "stream_ended" && clientId) {
-            // Broadcast to all group members that the stream has ended
             this.broadcastToGroup(message.groupId, {
               type: "stream_ended",
               streamId: message.streamId,
               groupId: message.groupId,
             }, clientId);
           } else if (message.type === "stream_offer" && clientId) {
-            // Broadcaster sends offer to a specific viewer
             this.sendToUser(message.viewerId, {
               type: "stream_offer",
               streamerId: clientId,
               offer: message.offer,
             });
           } else if (message.type === "stream_answer" && clientId) {
-            // Viewer sends answer back to broadcaster
             this.sendToUser(message.streamerId, {
               type: "stream_answer",
               viewerId: clientId,
               answer: message.answer,
             });
           } else if (message.type === "stream_ice_candidate" && clientId) {
-            // Forward ICE candidate between broadcaster and viewer
-            const targetId = message.targetId;
-            this.sendToUser(targetId, {
+            this.sendToUser(message.targetId, {
               type: "stream_ice_candidate",
               fromId: clientId,
               candidate: message.candidate,
             });
           } else if (message.type === "request_stream" && clientId) {
-            // Viewer requests to join the stream - forward to broadcaster
             this.sendToUser(message.streamerId, {
               type: "viewer_joined",
               viewerId: clientId,
@@ -180,12 +167,17 @@ class WebSocketService {
 
       ws.on("close", () => {
         if (clientId) {
-          this.clients.delete(clientId);
-          
-          this.broadcast({
-            type: "user_offline",
-            userId: clientId,
-          }, clientId);
+          const sockets = this.clients.get(clientId);
+          if (sockets) {
+            sockets.delete(ws);
+            if (sockets.size === 0) {
+              this.clients.delete(clientId);
+              this.broadcast({
+                type: "user_offline",
+                userId: clientId,
+              }, clientId);
+            }
+          }
         }
       });
 
@@ -196,50 +188,55 @@ class WebSocketService {
   }
 
   sendToUser(userId: string, message: any) {
-    const client = this.clients.get(userId);
-    if (client && client.ws.readyState === WebSocket.OPEN) {
-      console.log(`[WebSocket] Sending ${message.type} to user ${userId}`);
-      client.ws.send(JSON.stringify(message));
-    } else {
-      console.log(`[WebSocket] Failed to send ${message.type} to user ${userId} - client ${client ? 'exists but not open' : 'not found'}`);
+    const sockets = this.clients.get(userId);
+    if (!sockets || sockets.size === 0) {
+      console.log(`[WebSocket] No connections for user ${userId} (${message.type})`);
+      return;
     }
+    const payload = JSON.stringify(message);
+    sockets.forEach(ws => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(payload);
+      }
+    });
   }
 
   broadcast(message: any, excludeUserId?: string) {
-    this.clients.forEach((client, userId) => {
-      if (userId !== excludeUserId && client.ws.readyState === WebSocket.OPEN) {
-        client.ws.send(JSON.stringify(message));
-      }
+    const payload = JSON.stringify(message);
+    this.clients.forEach((sockets, userId) => {
+      if (userId === excludeUserId) return;
+      sockets.forEach(ws => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(payload);
+        }
+      });
     });
   }
 
+  // DM: attempt delivery to both recipient AND sender (for sender's other open tabs/devices)
   notifyNewMessage(conversationId: string, senderId: string, recipientId: string, message: any) {
-    this.sendToUser(recipientId, {
-      type: "new_message",
-      conversationId,
-      senderId,
-      message,
-    });
+    const payload = { type: "new_message", conversationId, senderId, message };
+    this.sendToUser(recipientId, payload);
+    this.sendToUser(senderId, payload);
   }
 
+  // Group: attempt delivery to all members with open connections
   notifyGroupMessage(conversationId: string, senderId: string, memberIds: string[], message: any) {
+    const payload = { type: "new_message", conversationId, senderId, message };
     memberIds.forEach(memberId => {
-      if (memberId !== senderId) {
-        this.sendToUser(memberId, {
-          type: "new_message",
-          conversationId,
-          senderId,
-          message,
-        });
-      }
+      this.sendToUser(memberId, payload);
     });
   }
 
   broadcastToGroup(groupId: string, message: any, excludeUserId?: string) {
-    this.clients.forEach((client, userId) => {
-      if (userId !== excludeUserId && client.ws.readyState === WebSocket.OPEN) {
-        client.ws.send(JSON.stringify(message));
-      }
+    const payload = JSON.stringify(message);
+    this.clients.forEach((sockets, userId) => {
+      if (userId === excludeUserId) return;
+      sockets.forEach(ws => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(payload);
+        }
+      });
     });
   }
 }
