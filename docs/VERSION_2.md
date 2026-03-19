@@ -40,7 +40,6 @@
 ---
 
 ## Calls & Media
-- **Group video calls** — multi-party WebRTC (currently 1-to-1 only)
 - **Screen sharing** — share screen during a call
 - **Background blur** — AI-powered camera background during video calls
 - **In-call chat** — send messages without ending the call

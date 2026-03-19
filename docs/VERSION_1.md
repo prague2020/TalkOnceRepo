@@ -41,7 +41,8 @@ TalkOnce is a secure, anonymous messaging platform for iOS. No phone number, no 
 ---
 
 ## Video & Voice Calls
-- **WebRTC peer-to-peer calls** — video and voice
+- **WebRTC peer-to-peer calls** — video and voice (1-to-1 and group)
+- **Group video/voice calls** — multi-party WebRTC calls in group conversations
 - **TURN server** (Metered) for NAT traversal — credentials authenticated server-side
 - **In-call controls** — mute, camera toggle, end call
 - **Call notifications** — in-app alerts when call arrives (app must be open)
