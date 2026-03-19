@@ -254,7 +254,7 @@ export function MessageInput({
         </div>
       )}
 
-      <div className="px-3 py-2.5 flex items-end gap-1.5">
+      <div className="px-1 py-1 flex items-end gap-1">
         {/* Image uploader */}
         {!isRecording && !editMessage && (
           <ObjectUploader
