@@ -437,6 +437,8 @@ export async function initializeNative(): Promise<void> {
       NativeSplash.hide();
     }, 500);
 
+    // Make status bar overlay the WebView (edge-to-edge on iOS)
+    await StatusBar.setOverlaysWebView({ overlay: true });
     // Set status bar style (light icons on dark background)
     await NativeStatusBar.setLightIcons();
 
