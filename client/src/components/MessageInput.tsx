@@ -1,7 +1,7 @@
 import { useState, KeyboardEvent, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ImagePlus, Send, Mic, StopCircle, Paperclip, X, ChevronDown } from "lucide-react";
+import { ImagePlus, Send, Mic, StopCircle, X } from "lucide-react";
 import { ObjectUploader } from "./ObjectUploader";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -269,14 +269,6 @@ export function MessageInput({
           </ObjectUploader>
         )}
 
-        {/* File uploader (non-image) */}
-        {!isRecording && !editMessage && (
-          <FileUploader
-            onGetUploadParameters={handleGetUploadParameters}
-            onComplete={handleFileUploadComplete}
-            onUploadStart={() => setIsUploading(true)}
-          />
-        )}
 
         {isUploading && (
           <span className="text-sm text-muted-foreground">Uploading...</span>
@@ -307,23 +299,13 @@ export function MessageInput({
             }}
             onBlur={() => setIsFocused(false)}
             placeholder={editMessage ? "Edit your message..." : "Type a message..."}
-            className="resize-none min-h-[56px] max-h-40 text-[15px] flex-1 leading-relaxed"
+            className="resize-none min-h-[72px] max-h-40 text-[15px] flex-1 leading-relaxed"
             rows={1}
             disabled={disabled || isUploading}
             data-testid="input-message"
           />
         )}
 
-        {/* Keyboard dismiss button — always visible on mobile, tap to hide keyboard */}
-        <Button
-          size="icon"
-          variant="ghost"
-          className="shrink-0 md:hidden"
-          onPointerDown={(e) => { e.preventDefault(); textareaRef.current?.blur(); (document.activeElement as HTMLElement)?.blur(); }}
-          data-testid="button-dismiss-keyboard"
-        >
-          <ChevronDown className="h-6 w-6" />
-        </Button>
 
         {isRecording ? (
           <Button

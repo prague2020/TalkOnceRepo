@@ -594,7 +594,7 @@ export default function Home() {
 
   const sidebar = (
     <div className="h-full flex flex-col bg-secondary border-r">
-      <div className="p-3 border-b flex items-center gap-1">
+      <div className="border-b flex items-center gap-1 px-3 pb-3" style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 12px)" }}>
         <button
           onClick={() => setIsNftMarketplaceOpen(true)}
           className="hover-elevate active-elevate-2 rounded-full transition-all cursor-pointer flex-shrink-0"
@@ -617,7 +617,7 @@ export default function Home() {
             data-testid="button-create-group"
             title="New Group"
           >
-            <Users className="h-5 w-5" />
+            <Users className="h-6 w-6" />
           </Button>
 
           <Button
@@ -627,7 +627,7 @@ export default function Home() {
             data-testid="button-wallet"
             title="Wallet"
           >
-            <Wallet className="h-5 w-5" />
+            <Wallet className="h-6 w-6" />
           </Button>
 
           <Button
@@ -637,7 +637,7 @@ export default function Home() {
             data-testid="button-more-menu"
             title="Settings"
           >
-            <Settings className="h-5 w-5" />
+            <Settings className="h-6 w-6" />
           </Button>
 
           {currentUser.isAnonymous ? (
@@ -648,7 +648,7 @@ export default function Home() {
               data-testid="menu-sign-in"
               title="Sign In"
             >
-              <UserIcon className="h-5 w-5" />
+              <UserIcon className="h-6 w-6" />
             </Button>
           ) : (
             <Button
@@ -658,12 +658,12 @@ export default function Home() {
               data-testid="menu-logout"
               title="Log Out"
             >
-              <LogOut className="h-5 w-5" />
+              <LogOut className="h-6 w-6" />
             </Button>
           )}
 
           <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setIsMobileSidebarOpen(false)} data-testid="button-close-sidebar">
-            <X className="h-5 w-5" />
+            <X className="h-6 w-6" />
           </Button>
         </div>
       </div>
@@ -752,9 +752,8 @@ export default function Home() {
                       <div className="flex items-center gap-2">
                         <h3 className="font-semibold">{selectedConversation.otherUser.displayName}</h3>
                         {selectedConversation.otherUser.publicKey && encryptionService.loadKeyPair() && (
-                          <Badge variant="secondary" className="text-xs flex items-center gap-1" title="End-to-end encrypted">
+                          <Badge variant="secondary" className="flex items-center p-1" title="End-to-end encrypted">
                             <Lock className="w-3 h-3" />
-                            E2EE
                           </Badge>
                         )}
                       </div>
