@@ -1,0 +1,53 @@
+
+== Gathering artifacts ==
+
+== Publishing artifacts ==
+
+Publishing artifact App.ipa
+Publishing artifact App.app.dSYM.zip
+Publishing artifact Capacitor.framework.dSYM.zip
+Publishing artifact CapacitorApp.framework.dSYM.zip
+Publishing artifact Cordova.framework.dSYM.zip
+Publishing artifact CapacitorHaptics.framework.dSYM.zip
+Publishing artifact CapacitorKeyboard.framework.dSYM.zip
+Publishing artifact CapacitorPreferences.framework.dSYM.zip
+Publishing artifact CapacitorPushNotifications.framework.dSYM.zip
+Publishing artifact CapacitorSplashScreen.framework.dSYM.zip
+Publishing artifact CapacitorStatusBar.framework.dSYM.zip
+Publishing artifact TalkOnceRepo_54_artifacts.zip
+Publishing App.ipa to App Store Connect
+> app-store-connect publish --path /Users/builder/clone/build/ios/ipa/App.ipa
+
+Publish "/Users/builder/clone/build/ios/ipa/App.ipa" to App Store Connect
+App name: TalkOnce
+Bundle identifier: com.talkonce.app
+Certificate expires: 2027-01-19T11:50:19.000+0000
+Distribution type: App Store
+Min OS version: 15.0
+Provisioned devices: N/A
+Provisions all devices: No
+Supported platforms: iPhoneOS
+Version code: 42
+Version: 1.0.7
+
+Upload "/Users/builder/clone/build/ios/ipa/App.ipa" to App Store Connect
+Running altool at path '/Applications/Xcode-16.2.app/Contents/SharedFrameworks/ContentDeliveryServices.framework/Frameworks/AppStoreService.framework/Support/altool'...
+Running altool at path '/Applications/Xcode-16.2.app/Contents/SharedFrameworks/ContentDeliveryServices.framework/Frameworks/AppStoreService.framework/Support/altool'...
+2026-03-19 03:58:22.145 *** Error: [ContentDelivery.Uploader.6000003EC180] The provided entity includes an attribute with a value that has already been used (-19232) The bundle version must be higher than the previously uploaded version: ‘42’. (ID: d3868314-49e9-46d7-8190-9614ed43bb19)
+{"tool-version":"8.003.16003","tool-path":"\/Applications\/Xcode-16.2.app\/Contents\/SharedFrameworks\/ContentDeliveryServices.framework\/Versions\/A\/Frameworks\/AppStoreService.framework","os-version":"15.2.0","product-errors":[{"message":"The provided entity includes an attribute with a value that has already been used","userInfo":{"NSUnderlyingError":"Error Domain=IrisAPI Code=-19241 \"The provided entity includes an attribute with a value that has already been used\" UserInfo={status=409, detail=The bundle version must be higher than the previously uploaded version., source={\n    pointer = \"\/data\/attributes\/cfBundleVersion\";\n}, id=d3868314-49e9-46d7-8190-9614ed43bb19, code=ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE, title=The provided entity includes an attribute with a value that has already been used, meta={\n    previousBundleVersion = 42;\n}, NSLocalizedDescription=The provided entity includes an attribute with a value that has already been used, NSLocalizedFailureReason=The bundle version must be higher than the previously uploaded version.}","NSLocalizedDescription":"The provided entity includes an attribute with a value that has already been used","previousBundleVersion":"42","iris-code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","NSLocalizedFailureReason":"The bundle version must be higher than the previously uploaded version: ‘42’. (ID: d3868314-49e9-46d7-8190-9614ed43bb19)"},"code":-19232}]}
+
+
+Failed to upload archive at "/Users/builder/clone/build/ios/ipa/App.ipa":
+The provided entity includes an attribute with a value that has already been used
+Failed to publish /Users/builder/clone/build/ios/ipa/App.ipa
+
+Failed to publish App.ipa to App Store Connect.
+
+Build failed :|
+
+
+Publishing failed :|
+Failed to publish App.ipa to App Store Connect.
+
+
+Cleaning up
