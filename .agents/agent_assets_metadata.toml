@@ -1,0 +1,14 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "ls-4qt2sG0vToi3Hf9lVH"
+uri = "file://docs/VERSION_1.md"
+type = "text"
+title = "Version 1 — Everything Built"
+
+[[outputs]]
+id = "iQgwxZgGkPTqrVlSE0R2R"
+uri = "file://docs/VERSION_2.md"
+type = "text"
+title = "Version 2 — Roadmap"
