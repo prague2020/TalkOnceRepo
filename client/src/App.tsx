@@ -10,6 +10,7 @@ import Home from "@/pages/Home";
 import Admin from "@/pages/Admin";
 import AdminErrorReports from "@/pages/AdminErrorReports";
 import Privacy from "@/pages/Privacy";
+import Support from "@/pages/Support";
 import AdvertiserPortal from "@/pages/AdvertiserPortal";
 import AdvertisingInfo from "@/pages/AdvertisingInfo";
 import NotFound from "@/pages/not-found";
@@ -30,6 +31,7 @@ function Router() {
       <Route path="/admin" component={Admin} />
       <Route path="/admin/errors" component={AdminErrorReports} />
       <Route path="/privacy" component={Privacy} />
+      <Route path="/support" component={Support} />
       {/* DISABLED: Re-enable when advertising is ready to launch */}
       {/* <Route path="/advertiser" component={AdvertiserPortal} /> */}
       {/* <Route path="/advertising-info" component={AdvertisingInfo} /> */}
