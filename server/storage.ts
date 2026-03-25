@@ -229,152 +229,153 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteUser(userId: string): Promise<void> {
-    // Step 1: Null out any advertiser account links (optional FK — preserve billing history)
-    await db.update(advertisers).set({ userId: null }).where(eq(advertisers.userId, userId));
+    await db.transaction(async (tx) => {
+      // Step 1: Null out any advertiser account links (optional FK — preserve billing history)
+      await tx.update(advertisers).set({ userId: null }).where(eq(advertisers.userId, userId));
 
-    // Step 2: Delete ALL message reactions by this user across every conversation type.
-    // This must happen before messages are deleted to avoid orphaned FK references.
-    await db.delete(messageReactions).where(eq(messageReactions.userId, userId));
+      // Step 2: Delete ALL message reactions by this user across every conversation type.
+      // This must happen before messages are deleted to avoid orphaned FK references.
+      await tx.delete(messageReactions).where(eq(messageReactions.userId, userId));
 
-    // Step 3: Handle groups created by this user.
-    // groups.creatorId is NOT NULL, so we must reassign or delete before removing the user row.
-    const createdGroupRows = await db
-      .select({ id: groups.id })
-      .from(groups)
-      .where(eq(groups.creatorId, userId));
-    for (const group of createdGroupRows) {
-      // Find another non-banned member (excluding the departing user) to promote to creator
-      const otherMember = await db
-        .select({ userId: groupMembers.userId })
-        .from(groupMembers)
-        .where(
-          and(
-            eq(groupMembers.groupId, group.id),
-            ne(groupMembers.userId, userId),
-            eq(groupMembers.isBanned, false)
+      // Step 3: Handle groups created by this user.
+      // groups.creatorId is NOT NULL, so we must reassign or delete before removing the user row.
+      const createdGroupRows = await tx
+        .select({ id: groups.id })
+        .from(groups)
+        .where(eq(groups.creatorId, userId));
+      for (const group of createdGroupRows) {
+        // Find another non-banned member (excluding the departing user) to promote to creator
+        const otherMember = await tx
+          .select({ userId: groupMembers.userId })
+          .from(groupMembers)
+          .where(
+            and(
+              eq(groupMembers.groupId, group.id),
+              ne(groupMembers.userId, userId),
+              eq(groupMembers.isBanned, false)
+            )
           )
-        )
-        .limit(1);
-      const nextCreatorId = otherMember[0]?.userId;
-      if (nextCreatorId) {
-        // Hand ownership off to that member
-        await db.update(groups).set({ creatorId: nextCreatorId }).where(eq(groups.id, group.id));
-      } else {
-        // No remaining members — tear down the whole group
-        // Group conversations → their messages → reactions → muted/favorite/reports → convos
-        const groupConvoRows = await db
-          .select({ id: conversations.id })
-          .from(conversations)
-          .where(eq(conversations.groupId, group.id));
-        if (groupConvoRows.length > 0) {
-          const gcIds = groupConvoRows.map((c) => c.id);
-          await db.delete(mutedConversations).where(inArray(mutedConversations.conversationId, gcIds));
-          await db.delete(favoriteConversations).where(inArray(favoriteConversations.conversationId, gcIds));
-          await db.delete(userReports).where(inArray(userReports.conversationId, gcIds));
-          const gcMsgRows = await db
-            .select({ id: messages.id })
-            .from(messages)
-            .where(inArray(messages.conversationId, gcIds));
-          if (gcMsgRows.length > 0) {
-            const gcMsgIds = gcMsgRows.map((m) => m.id);
-            await db.delete(messageReactions).where(inArray(messageReactions.messageId, gcMsgIds));
-            await db.delete(messages).where(inArray(messages.id, gcMsgIds));
+          .limit(1);
+        const nextCreatorId = otherMember[0]?.userId;
+        if (nextCreatorId) {
+          // Hand ownership off to that member
+          await tx.update(groups).set({ creatorId: nextCreatorId }).where(eq(groups.id, group.id));
+        } else {
+          // No remaining members — tear down the whole group
+          const groupConvoRows = await tx
+            .select({ id: conversations.id })
+            .from(conversations)
+            .where(eq(conversations.groupId, group.id));
+          if (groupConvoRows.length > 0) {
+            const gcIds = groupConvoRows.map((c) => c.id);
+            await tx.delete(mutedConversations).where(inArray(mutedConversations.conversationId, gcIds));
+            await tx.delete(favoriteConversations).where(inArray(favoriteConversations.conversationId, gcIds));
+            await tx.delete(userReports).where(inArray(userReports.conversationId, gcIds));
+            const gcMsgRows = await tx
+              .select({ id: messages.id })
+              .from(messages)
+              .where(inArray(messages.conversationId, gcIds));
+            if (gcMsgRows.length > 0) {
+              const gcMsgIds = gcMsgRows.map((m) => m.id);
+              await tx.delete(messageReactions).where(inArray(messageReactions.messageId, gcMsgIds));
+              await tx.delete(messages).where(inArray(messages.id, gcMsgIds));
+            }
+            await tx.delete(conversations).where(inArray(conversations.id, gcIds));
           }
-          await db.delete(conversations).where(inArray(conversations.id, gcIds));
+          await tx.delete(groupKeys).where(eq(groupKeys.groupId, group.id));
+          await tx.delete(groupMembers).where(eq(groupMembers.groupId, group.id));
+          await tx.delete(livestreams).where(eq(livestreams.groupId, group.id));
+          await tx.delete(groups).where(eq(groups.id, group.id));
         }
-        await db.delete(groupKeys).where(eq(groupKeys.groupId, group.id));
-        await db.delete(groupMembers).where(eq(groupMembers.groupId, group.id));
-        await db.delete(livestreams).where(eq(livestreams.groupId, group.id));
-        await db.delete(groups).where(eq(groups.id, group.id));
       }
-    }
 
-    // Step 4: Delete leaf-level user records (no remaining children that reference them)
-    await db.delete(adImpressions).where(eq(adImpressions.userId, userId));
-    await db.delete(userAdPreferences).where(eq(userAdPreferences.userId, userId));
-    await db.delete(userSessions).where(eq(userSessions.userId, userId));
-    await db.delete(userInterests).where(eq(userInterests.userId, userId));
-    await db.delete(errorReports).where(eq(errorReports.userId, userId));
-    await db.delete(blockedUsers).where(
-      or(eq(blockedUsers.blockerId, userId), eq(blockedUsers.blockedId, userId))
-    );
-    await db.delete(userReports).where(
-      or(eq(userReports.reporterId, userId), eq(userReports.reportedUserId, userId))
-    );
-    await db.delete(qpWithdrawals).where(eq(qpWithdrawals.userId, userId));
-    await db.delete(qpTransactions).where(
-      or(eq(qpTransactions.fromUserId, userId), eq(qpTransactions.toUserId, userId))
-    );
-    await db.delete(wallets).where(eq(wallets.userId, userId));
-    await db.delete(trustBadges).where(eq(trustBadges.userId, userId));
-    await db.delete(userRatings).where(
-      or(eq(userRatings.targetUserId, userId), eq(userRatings.raterUserId, userId))
-    );
-    await db.delete(promoterStats).where(eq(promoterStats.userId, userId));
-    await db.delete(userNftOwnership).where(eq(userNftOwnership.userId, userId));
-    await db.delete(groupKeys).where(eq(groupKeys.userId, userId));
-    await db.delete(groupMembers).where(eq(groupMembers.userId, userId));
-    await db.delete(livestreams).where(eq(livestreams.streamerId, userId));
-    await db.delete(payments).where(
-      or(eq(payments.fromUserId, userId), eq(payments.toUserId, userId))
-    );
-    await db.delete(friendRequests).where(
-      or(eq(friendRequests.senderId, userId), eq(friendRequests.receiverId, userId))
-    );
-
-    // Step 5: Stories — delete story views first, then the stories themselves
-    const userStoryRows = await db
-      .select({ id: stories.id })
-      .from(stories)
-      .where(eq(stories.userId, userId));
-    if (userStoryRows.length > 0) {
-      const storyIds = userStoryRows.map((s) => s.id);
-      await db.delete(storyViews).where(inArray(storyViews.storyId, storyIds));
-    }
-    await db.delete(storyViews).where(eq(storyViews.viewerId, userId));
-    await db.delete(stories).where(eq(stories.userId, userId));
-
-    // Step 6: Direct 1-to-1 conversations and all their content
-    const directConvoRows = await db
-      .select({ id: conversations.id })
-      .from(conversations)
-      .where(
-        or(eq(conversations.user1Id, userId), eq(conversations.user2Id, userId))
+      // Step 4: Delete leaf-level user records (no remaining children that reference them)
+      await tx.delete(adImpressions).where(eq(adImpressions.userId, userId));
+      await tx.delete(userAdPreferences).where(eq(userAdPreferences.userId, userId));
+      await tx.delete(userSessions).where(eq(userSessions.userId, userId));
+      await tx.delete(userInterests).where(eq(userInterests.userId, userId));
+      await tx.delete(errorReports).where(eq(errorReports.userId, userId));
+      await tx.delete(blockedUsers).where(
+        or(eq(blockedUsers.blockerId, userId), eq(blockedUsers.blockedId, userId))
       );
-    if (directConvoRows.length > 0) {
-      const convoIds = directConvoRows.map((c) => c.id);
-      await db.delete(mutedConversations).where(inArray(mutedConversations.conversationId, convoIds));
-      await db.delete(favoriteConversations).where(inArray(favoriteConversations.conversationId, convoIds));
-      await db.delete(userReports).where(inArray(userReports.conversationId, convoIds));
-      const msgRows = await db
+      await tx.delete(userReports).where(
+        or(eq(userReports.reporterId, userId), eq(userReports.reportedUserId, userId))
+      );
+      await tx.delete(qpWithdrawals).where(eq(qpWithdrawals.userId, userId));
+      await tx.delete(qpTransactions).where(
+        or(eq(qpTransactions.fromUserId, userId), eq(qpTransactions.toUserId, userId))
+      );
+      await tx.delete(wallets).where(eq(wallets.userId, userId));
+      await tx.delete(trustBadges).where(eq(trustBadges.userId, userId));
+      await tx.delete(userRatings).where(
+        or(eq(userRatings.targetUserId, userId), eq(userRatings.raterUserId, userId))
+      );
+      await tx.delete(promoterStats).where(eq(promoterStats.userId, userId));
+      await tx.delete(userNftOwnership).where(eq(userNftOwnership.userId, userId));
+      await tx.delete(groupKeys).where(eq(groupKeys.userId, userId));
+      await tx.delete(groupMembers).where(eq(groupMembers.userId, userId));
+      await tx.delete(livestreams).where(eq(livestreams.streamerId, userId));
+      await tx.delete(payments).where(
+        or(eq(payments.fromUserId, userId), eq(payments.toUserId, userId))
+      );
+      await tx.delete(friendRequests).where(
+        or(eq(friendRequests.senderId, userId), eq(friendRequests.receiverId, userId))
+      );
+
+      // Step 5: Stories — delete story views first, then the stories themselves
+      const userStoryRows = await tx
+        .select({ id: stories.id })
+        .from(stories)
+        .where(eq(stories.userId, userId));
+      if (userStoryRows.length > 0) {
+        const storyIds = userStoryRows.map((s) => s.id);
+        await tx.delete(storyViews).where(inArray(storyViews.storyId, storyIds));
+      }
+      await tx.delete(storyViews).where(eq(storyViews.viewerId, userId));
+      await tx.delete(stories).where(eq(stories.userId, userId));
+
+      // Step 6: Direct 1-to-1 conversations and all their content
+      const directConvoRows = await tx
+        .select({ id: conversations.id })
+        .from(conversations)
+        .where(
+          or(eq(conversations.user1Id, userId), eq(conversations.user2Id, userId))
+        );
+      if (directConvoRows.length > 0) {
+        const convoIds = directConvoRows.map((c) => c.id);
+        await tx.delete(mutedConversations).where(inArray(mutedConversations.conversationId, convoIds));
+        await tx.delete(favoriteConversations).where(inArray(favoriteConversations.conversationId, convoIds));
+        await tx.delete(userReports).where(inArray(userReports.conversationId, convoIds));
+        const msgRows = await tx
+          .select({ id: messages.id })
+          .from(messages)
+          .where(inArray(messages.conversationId, convoIds));
+        if (msgRows.length > 0) {
+          const msgIds = msgRows.map((m) => m.id);
+          await tx.delete(messageReactions).where(inArray(messageReactions.messageId, msgIds));
+          await tx.delete(messages).where(inArray(messages.id, msgIds));
+        }
+        await tx.delete(conversations).where(inArray(conversations.id, convoIds));
+      }
+
+      // Step 7: User's remaining messages in surviving group conversations
+      const remainingMsgRows = await tx
         .select({ id: messages.id })
         .from(messages)
-        .where(inArray(messages.conversationId, convoIds));
-      if (msgRows.length > 0) {
-        const msgIds = msgRows.map((m) => m.id);
-        await db.delete(messageReactions).where(inArray(messageReactions.messageId, msgIds));
-        await db.delete(messages).where(inArray(messages.id, msgIds));
+        .where(eq(messages.senderId, userId));
+      if (remainingMsgRows.length > 0) {
+        const msgIds = remainingMsgRows.map((m) => m.id);
+        await tx.delete(messageReactions).where(inArray(messageReactions.messageId, msgIds));
+        await tx.delete(messages).where(inArray(messages.id, msgIds));
       }
-      await db.delete(conversations).where(inArray(conversations.id, convoIds));
-    }
 
-    // Step 7: User's remaining messages in surviving group conversations
-    const remainingMsgRows = await db
-      .select({ id: messages.id })
-      .from(messages)
-      .where(eq(messages.senderId, userId));
-    if (remainingMsgRows.length > 0) {
-      const msgIds = remainingMsgRows.map((m) => m.id);
-      await db.delete(messageReactions).where(inArray(messageReactions.messageId, msgIds));
-      await db.delete(messages).where(inArray(messages.id, msgIds));
-    }
+      // Step 8: Clean up remaining per-user conversation preferences
+      await tx.delete(mutedConversations).where(eq(mutedConversations.userId, userId));
+      await tx.delete(favoriteConversations).where(eq(favoriteConversations.userId, userId));
 
-    // Step 8: Clean up remaining per-user conversation preferences
-    await db.delete(mutedConversations).where(eq(mutedConversations.userId, userId));
-    await db.delete(favoriteConversations).where(eq(favoriteConversations.userId, userId));
-
-    // Step 9: Remove the user row itself
-    await db.delete(users).where(eq(users.id, userId));
+      // Step 9: Remove the user row itself
+      await tx.delete(users).where(eq(users.id, userId));
+    });
   }
 
   async getConversation(id: string): Promise<Conversation | undefined> {
