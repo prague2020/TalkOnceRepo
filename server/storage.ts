@@ -268,6 +268,7 @@ export class DatabaseStorage implements IStorage {
             .where(eq(conversations.groupId, group.id));
           if (groupConvoRows.length > 0) {
             const gcIds = groupConvoRows.map((c) => c.id);
+            await tx.delete(adImpressions).where(inArray(adImpressions.conversationId, gcIds));
             await tx.delete(mutedConversations).where(inArray(mutedConversations.conversationId, gcIds));
             await tx.delete(favoriteConversations).where(inArray(favoriteConversations.conversationId, gcIds));
             await tx.delete(userReports).where(inArray(userReports.conversationId, gcIds));
@@ -343,6 +344,7 @@ export class DatabaseStorage implements IStorage {
         );
       if (directConvoRows.length > 0) {
         const convoIds = directConvoRows.map((c) => c.id);
+        await tx.delete(adImpressions).where(inArray(adImpressions.conversationId, convoIds));
         await tx.delete(mutedConversations).where(inArray(mutedConversations.conversationId, convoIds));
         await tx.delete(favoriteConversations).where(inArray(favoriteConversations.conversationId, convoIds));
         await tx.delete(userReports).where(inArray(userReports.conversationId, convoIds));
