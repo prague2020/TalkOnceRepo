@@ -11,7 +11,6 @@ import { GroupCallModal } from "@/components/GroupCallModal";
 import { WalletPanel } from "@/components/WalletPanel";
 import { ReportBugButton } from "@/components/ReportBugButton";
 import { CreateGroupDialog } from "@/components/CreateGroupDialog";
-import { NftMarketplace } from "@/components/NftMarketplace";
 import { PaymentModal } from "@/components/PaymentModal";
 import { GroupAdminPanel } from "@/components/GroupAdminPanel";
 import { Button } from "@/components/ui/button";
@@ -70,7 +69,6 @@ export default function Home() {
   });
   const [isWalletOpen, setIsWalletOpen] = useState(false);
   const [isCreateGroupOpen, setIsCreateGroupOpen] = useState(false);
-  const [isNftMarketplaceOpen, setIsNftMarketplaceOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isGroupAdminPanelOpen, setIsGroupAdminPanelOpen] = useState(false);
   const [isNetworkSettingsOpen, setIsNetworkSettingsOpen] = useState(false);
@@ -595,10 +593,9 @@ export default function Home() {
   const sidebar = (
     <div className="h-full flex flex-col bg-secondary border-r">
       <div className="border-b flex items-center gap-1 px-3 pb-3" style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 12px)" }}>
-        <button
-          onClick={() => setIsNftMarketplaceOpen(true)}
-          className="hover-elevate active-elevate-2 rounded-full transition-all cursor-pointer flex-shrink-0"
-          data-testid="button-open-profile"
+        <div
+          className="rounded-full flex-shrink-0"
+          data-testid="display-profile-avatar"
         >
           <UserAvatar
             displayName={currentUser.displayName}
@@ -607,7 +604,7 @@ export default function Home() {
             size="sm"
             isOnline={true}
           />
-        </button>
+        </div>
 
         <div className="flex items-center gap-1 ml-auto">
           <Button
@@ -944,13 +941,6 @@ export default function Home() {
         currentUserId={currentUser.id}
       />
 
-      <NftMarketplace
-        open={isNftMarketplaceOpen}
-        onClose={() => setIsNftMarketplaceOpen(false)}
-        currentUserId={currentUser.id}
-        displayName={currentUser.displayName}
-        onNftEquipped={refetchCurrentUser}
-      />
 
       {selectedConversation && selectedConversation.otherUser && (
         <PaymentModal
