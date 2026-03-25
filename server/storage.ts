@@ -229,10 +229,66 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteUser(userId: string): Promise<void> {
-    // Step 1: Null out any advertiser account links (advertisers table has optional FK to users)
+    // Step 1: Null out any advertiser account links (optional FK — preserve billing history)
     await db.update(advertisers).set({ userId: null }).where(eq(advertisers.userId, userId));
 
-    // Step 2: Delete leaf-level user records (no children that reference them)
+    // Step 2: Delete ALL message reactions by this user across every conversation type.
+    // This must happen before messages are deleted to avoid orphaned FK references.
+    await db.delete(messageReactions).where(eq(messageReactions.userId, userId));
+
+    // Step 3: Handle groups created by this user.
+    // groups.creatorId is NOT NULL, so we must reassign or delete before removing the user row.
+    const createdGroupRows = await db
+      .select({ id: groups.id })
+      .from(groups)
+      .where(eq(groups.creatorId, userId));
+    for (const group of createdGroupRows) {
+      // Find another non-banned member to promote to creator
+      const otherMember = await db
+        .select({ userId: groupMembers.userId })
+        .from(groupMembers)
+        .where(
+          and(
+            eq(groupMembers.groupId, group.id),
+            eq(groupMembers.isBanned, false)
+          )
+        )
+        .limit(1);
+      const nextCreatorId = otherMember[0]?.userId;
+      if (nextCreatorId && nextCreatorId !== userId) {
+        // Hand ownership off to that member
+        await db.update(groups).set({ creatorId: nextCreatorId }).where(eq(groups.id, group.id));
+      } else {
+        // No remaining members — tear down the whole group
+        // Group conversations → their messages → reactions → muted/favorite/reports → convos
+        const groupConvoRows = await db
+          .select({ id: conversations.id })
+          .from(conversations)
+          .where(eq(conversations.groupId, group.id));
+        if (groupConvoRows.length > 0) {
+          const gcIds = groupConvoRows.map((c) => c.id);
+          await db.delete(mutedConversations).where(inArray(mutedConversations.conversationId, gcIds));
+          await db.delete(favoriteConversations).where(inArray(favoriteConversations.conversationId, gcIds));
+          await db.delete(userReports).where(inArray(userReports.conversationId, gcIds));
+          const gcMsgRows = await db
+            .select({ id: messages.id })
+            .from(messages)
+            .where(inArray(messages.conversationId, gcIds));
+          if (gcMsgRows.length > 0) {
+            const gcMsgIds = gcMsgRows.map((m) => m.id);
+            await db.delete(messageReactions).where(inArray(messageReactions.messageId, gcMsgIds));
+            await db.delete(messages).where(inArray(messages.id, gcMsgIds));
+          }
+          await db.delete(conversations).where(inArray(conversations.id, gcIds));
+        }
+        await db.delete(groupKeys).where(eq(groupKeys.groupId, group.id));
+        await db.delete(groupMembers).where(eq(groupMembers.groupId, group.id));
+        await db.delete(livestreams).where(eq(livestreams.groupId, group.id));
+        await db.delete(groups).where(eq(groups.id, group.id));
+      }
+    }
+
+    // Step 4: Delete leaf-level user records (no remaining children that reference them)
     await db.delete(adImpressions).where(eq(adImpressions.userId, userId));
     await db.delete(userAdPreferences).where(eq(userAdPreferences.userId, userId));
     await db.delete(userSessions).where(eq(userSessions.userId, userId));
@@ -265,7 +321,7 @@ export class DatabaseStorage implements IStorage {
       or(eq(friendRequests.senderId, userId), eq(friendRequests.receiverId, userId))
     );
 
-    // Step 3: Stories — delete story views first, then the stories themselves
+    // Step 5: Stories — delete story views first, then the stories themselves
     const userStoryRows = await db
       .select({ id: stories.id })
       .from(stories)
@@ -274,11 +330,10 @@ export class DatabaseStorage implements IStorage {
       const storyIds = userStoryRows.map((s) => s.id);
       await db.delete(storyViews).where(inArray(storyViews.storyId, storyIds));
     }
-    // Also remove any views the user placed on other people's stories
     await db.delete(storyViews).where(eq(storyViews.viewerId, userId));
     await db.delete(stories).where(eq(stories.userId, userId));
 
-    // Step 4: Direct 1-to-1 conversations and all their content
+    // Step 6: Direct 1-to-1 conversations and all their content
     const directConvoRows = await db
       .select({ id: conversations.id })
       .from(conversations)
@@ -287,11 +342,9 @@ export class DatabaseStorage implements IStorage {
       );
     if (directConvoRows.length > 0) {
       const convoIds = directConvoRows.map((c) => c.id);
-      // Dependent rows on the conversation itself
       await db.delete(mutedConversations).where(inArray(mutedConversations.conversationId, convoIds));
       await db.delete(favoriteConversations).where(inArray(favoriteConversations.conversationId, convoIds));
       await db.delete(userReports).where(inArray(userReports.conversationId, convoIds));
-      // Messages and their reactions inside those conversations
       const msgRows = await db
         .select({ id: messages.id })
         .from(messages)
@@ -299,27 +352,27 @@ export class DatabaseStorage implements IStorage {
       if (msgRows.length > 0) {
         const msgIds = msgRows.map((m) => m.id);
         await db.delete(messageReactions).where(inArray(messageReactions.messageId, msgIds));
+        await db.delete(messages).where(inArray(messages.id, msgIds));
       }
-      await db.delete(messages).where(inArray(messages.conversationId, convoIds));
       await db.delete(conversations).where(inArray(conversations.id, convoIds));
     }
 
-    // Step 5: User's messages in group conversations (group chat stays, but their messages go)
-    const groupMsgRows = await db
+    // Step 7: User's remaining messages in surviving group conversations
+    const remainingMsgRows = await db
       .select({ id: messages.id })
       .from(messages)
       .where(eq(messages.senderId, userId));
-    if (groupMsgRows.length > 0) {
-      const msgIds = groupMsgRows.map((m) => m.id);
+    if (remainingMsgRows.length > 0) {
+      const msgIds = remainingMsgRows.map((m) => m.id);
       await db.delete(messageReactions).where(inArray(messageReactions.messageId, msgIds));
       await db.delete(messages).where(inArray(messages.id, msgIds));
     }
 
-    // Step 6: Clean up any remaining per-user conversation preferences
+    // Step 8: Clean up remaining per-user conversation preferences
     await db.delete(mutedConversations).where(eq(mutedConversations.userId, userId));
     await db.delete(favoriteConversations).where(eq(favoriteConversations.userId, userId));
 
-    // Step 7: Finally remove the user row itself
+    // Step 9: Remove the user row itself
     await db.delete(users).where(eq(users.id, userId));
   }
 
