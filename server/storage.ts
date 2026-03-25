@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { users, conversations, messages, messageReactions, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, groupKeys, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats, qpWithdrawals, stories, storyViews, livestreams, errorReports, blockedUsers, mutedConversations, favoriteConversations, userReports, adTopics, userInterests, userSessions, advertisers, adCampaigns, adImpressions, adPayments, userAdPreferences } from "@shared/schema";
 import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, MessageReactionGroup, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings, QpWithdrawal, InsertQpWithdrawal, UserWithNft, Story, InsertStory, StoryView, InsertStoryView, StoryWithUser, Livestream, InsertLivestream, ErrorReport, InsertErrorReport, GroupKey, AdTopic, InsertAdTopic, UserInterest, InsertUserInterest, Advertiser, InsertAdvertiser, AdCampaign, InsertAdCampaign, AdImpression, InsertAdImpression, AdPayment, InsertAdPayment, UserAdPreference, AdCampaignWithStats } from "@shared/schema";
-import { eq, and, or, desc, inArray, avg, count, sql as drizzleSql, lt, ilike } from "drizzle-orm";
+import { eq, ne, and, or, desc, inArray, avg, count, sql as drizzleSql, lt, ilike } from "drizzle-orm";
 import crypto from "crypto";
 
 export interface IStorage {
@@ -243,19 +243,20 @@ export class DatabaseStorage implements IStorage {
       .from(groups)
       .where(eq(groups.creatorId, userId));
     for (const group of createdGroupRows) {
-      // Find another non-banned member to promote to creator
+      // Find another non-banned member (excluding the departing user) to promote to creator
       const otherMember = await db
         .select({ userId: groupMembers.userId })
         .from(groupMembers)
         .where(
           and(
             eq(groupMembers.groupId, group.id),
+            ne(groupMembers.userId, userId),
             eq(groupMembers.isBanned, false)
           )
         )
         .limit(1);
       const nextCreatorId = otherMember[0]?.userId;
-      if (nextCreatorId && nextCreatorId !== userId) {
+      if (nextCreatorId) {
         // Hand ownership off to that member
         await db.update(groups).set({ creatorId: nextCreatorId }).where(eq(groups.id, group.id));
       } else {
