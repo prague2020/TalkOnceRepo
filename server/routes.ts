@@ -308,6 +308,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Permanent account deletion for authenticated (email) users — Apple Guideline 5.1.1(v)
+  app.delete("/api/user", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const userId = await resolveUserId(headerUserId);
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      if (user.isAnonymous) {
+        return res.status(400).json({ error: "Use the anonymous delete endpoint instead" });
+      }
+
+      await storage.deleteUser(userId);
+      userIdToLocalId.delete(userId);
+      localIdToUserId.delete(headerUserId);
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting account:", error);
+      res.status(500).json({ error: "Failed to delete account" });
+    }
+  });
+
   app.delete("/api/users/anonymous", async (req, res) => {
     try {
       const headerUserId = req.headers["x-user-id"] as string;

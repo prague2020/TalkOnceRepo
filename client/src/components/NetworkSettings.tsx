@@ -3,6 +3,7 @@ import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -16,6 +17,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   Settings,
   Sun,
@@ -34,16 +45,23 @@ import {
   ExternalLink,
   Type,
   Shield,
+  Trash2,
 } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 interface NetworkSettingsProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   currentUserId: string | null;
+  isAnonymous?: boolean;
+  onDeleteAccount?: () => void;
 }
 
-export function NetworkSettings({ open, onOpenChange, currentUserId }: NetworkSettingsProps) {
+export function NetworkSettings({ open, onOpenChange, currentUserId, isAnonymous, onDeleteAccount }: NetworkSettingsProps) {
+  const { toast } = useToast();
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     return (localStorage.getItem("theme") as "light" | "dark") || "dark";
   });
@@ -159,7 +177,28 @@ export function NetworkSettings({ open, onOpenChange, currentUserId }: NetworkSe
     localStorage.setItem(key, value);
   };
 
+  const handleDeleteAccount = async () => {
+    if (!currentUserId) return;
+    setIsDeleting(true);
+    try {
+      await apiRequest("DELETE", "/api/user");
+      setDeleteConfirmOpen(false);
+      onOpenChange(false);
+      onDeleteAccount?.();
+    } catch (error) {
+      console.error("Failed to delete account:", error);
+      toast({
+        title: "Error",
+        description: "Failed to delete account. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md max-h-[85vh] p-0 flex flex-col">
         <DialogHeader className="px-6 pt-6 pb-2">
@@ -447,6 +486,25 @@ export function NetworkSettings({ open, onOpenChange, currentUserId }: NetworkSe
               </Card>
             </div>
 
+            {!isAnonymous && (
+              <div>
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Account</p>
+                <Card className="p-4">
+                  <button
+                    onClick={() => setDeleteConfirmOpen(true)}
+                    className="flex items-center gap-3 w-full text-left py-1 hover-elevate rounded-md px-1 -mx-1"
+                    data-testid="button-delete-account"
+                  >
+                    <Trash2 className="h-4 w-4 text-destructive shrink-0" />
+                    <div className="space-y-0.5 min-w-0">
+                      <p className="font-medium text-destructive text-sm">Delete Account</p>
+                      <p className="text-xs text-muted-foreground">Permanently delete your account and all data</p>
+                    </div>
+                  </button>
+                </Card>
+              </div>
+            )}
+
             <div>
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">About</p>
               <Card className="p-4 space-y-3">
@@ -496,5 +554,28 @@ export function NetworkSettings({ open, onOpenChange, currentUserId }: NetworkSe
         </div>
       </DialogContent>
     </Dialog>
+
+    <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete Account</AlertDialogTitle>
+          <AlertDialogDescription>
+            This action is permanent and cannot be undone. Your account, all messages, conversations, friends, and data will be deleted immediately. You will be signed out.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={isDeleting} data-testid="button-delete-cancel">Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={handleDeleteAccount}
+            disabled={isDeleting}
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            data-testid="button-delete-confirm"
+          >
+            {isDeleting ? "Deleting…" : "Delete My Account"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }

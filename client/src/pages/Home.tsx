@@ -1048,6 +1048,15 @@ export default function Home() {
         open={isNetworkSettingsOpen}
         onOpenChange={setIsNetworkSettingsOpen}
         currentUserId={currentUser?.id || null}
+        isAnonymous={currentUser?.isAnonymous}
+        onDeleteAccount={() => {
+          localStorage.removeItem("authUser");
+          localStorage.removeItem("anonymousUser");
+          setCurrentUser(null);
+          setSelectedConversationId(null);
+          queryClient.clear();
+          setIsAuthModalOpen(true);
+        }}
       />
     </div>
   );
