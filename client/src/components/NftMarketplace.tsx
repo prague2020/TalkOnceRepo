@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sparkles, ShoppingCart, Check, Lock, User, Shield, DollarSign, Plus, ImageIcon } from "lucide-react";
@@ -307,7 +306,7 @@ export function NftMarketplace({ open, onClose, currentUserId, displayName, onNf
             </TabsList>
 
             <TabsContent value="profile" className="mt-4">
-              <ScrollArea className="h-[60vh]">
+              <div className="h-[60vh] overflow-y-auto" style={{ WebkitOverflowScrolling: "touch" }}>
                 <div className="max-w-2xl mx-auto p-4 space-y-6">
                   {displayName && (
                     <div className="flex items-center gap-3 p-4 rounded-md bg-muted">
@@ -359,11 +358,11 @@ export function NftMarketplace({ open, onClose, currentUserId, displayName, onNf
                     isOwnProfile={true} 
                   />
                 </div>
-              </ScrollArea>
+              </div>
             </TabsContent>
 
             <TabsContent value="marketplace" className="mt-4">
-              <ScrollArea className="h-[60vh]">
+              <div className="h-[60vh] overflow-y-auto" style={{ WebkitOverflowScrolling: "touch" }}>
                 {isLoading ? (
                   <div className="text-center py-8 text-muted-foreground">Loading NFTs...</div>
                 ) : allNfts.length === 0 ? (
@@ -375,11 +374,11 @@ export function NftMarketplace({ open, onClose, currentUserId, displayName, onNf
                     {allNfts.map((nft) => renderNftCard(nft, false))}
                   </div>
                 )}
-              </ScrollArea>
+              </div>
             </TabsContent>
 
             <TabsContent value="owned" className="mt-4">
-              <ScrollArea className="h-[60vh]">
+              <div className="h-[60vh] overflow-y-auto" style={{ WebkitOverflowScrolling: "touch" }}>
                 {ownedNfts.length === 0 ? (
                   <div className="text-center py-8 text-muted-foreground">
                     You don't own any NFTs yet. Visit the marketplace to purchase!
@@ -389,7 +388,7 @@ export function NftMarketplace({ open, onClose, currentUserId, displayName, onNf
                     {ownedNfts.map((nft: any) => renderNftCard(nft, true))}
                   </div>
                 )}
-              </ScrollArea>
+              </div>
             </TabsContent>
           </Tabs>
         </DialogContent>

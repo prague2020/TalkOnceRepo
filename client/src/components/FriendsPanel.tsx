@@ -8,7 +8,6 @@ import { useToast } from "@/hooks/use-toast";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Check, X, UserPlus } from "lucide-react";
 import type { User } from "@shared/schema";
 
@@ -119,7 +118,7 @@ export function FriendsPanel({ currentUserId, onSelectFriend }: FriendsPanelProp
         )}
       </div>
 
-      <ScrollArea className="flex-1">
+      <div className="flex-1 overflow-y-auto" style={{ WebkitOverflowScrolling: "touch" }}>
         {(friendsLoading && requestsLoading) ? (
           <div className="p-4 text-center text-muted-foreground">
             Loading...
@@ -211,7 +210,7 @@ export function FriendsPanel({ currentUserId, onSelectFriend }: FriendsPanelProp
             )}
           </div>
         )}
-      </ScrollArea>
+      </div>
     </div>
   );
 }

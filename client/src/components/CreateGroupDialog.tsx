@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { UserAvatar } from "@/components/UserAvatar";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { User } from "@shared/schema";
@@ -179,7 +178,7 @@ export function CreateGroupDialog({ open, onOpenChange, currentUserId }: CreateG
 
           <div className="space-y-2">
             <Label>Select Friends</Label>
-            <ScrollArea className="h-64 rounded-md border p-4 bg-background">
+            <div className="h-64 overflow-y-auto rounded-md border p-4 bg-background" style={{ WebkitOverflowScrolling: "touch" }}>
               {friends.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
                   <Users className="h-12 w-12 mb-2" />
@@ -210,7 +209,7 @@ export function CreateGroupDialog({ open, onOpenChange, currentUserId }: CreateG
                   ))}
                 </div>
               )}
-            </ScrollArea>
+            </div>
           </div>
           <div className="flex justify-end space-x-2">
             <Button

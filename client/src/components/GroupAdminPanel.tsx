@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Shield, Ban, Volume2, VolumeX, UserMinus, Crown, UserPlus, Search, Loader2 } from "lucide-react";
@@ -315,7 +314,7 @@ export function GroupAdminPanel({
             </div>
           )}
 
-          <ScrollArea className="h-[400px] pr-4">
+          <div className="h-[400px] overflow-y-auto pr-4" style={{ WebkitOverflowScrolling: "touch" }}>
             <div className="space-y-2">
               {members.map((member) => {
                 const isAdmin = member.memberData?.isAdmin || false;
@@ -443,7 +442,7 @@ export function GroupAdminPanel({
                 );
               })}
             </div>
-          </ScrollArea>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

@@ -1,7 +1,6 @@
 import { UserAvatar } from "./UserAvatar";
 import { ChatContextMenu } from "./ChatContextMenu";
 import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import type { ConversationWithUser } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
@@ -48,7 +47,7 @@ export function ConversationList({
   });
 
   return (
-    <ScrollArea className="h-full">
+    <div className="h-full overflow-y-auto" style={{ WebkitOverflowScrolling: "touch" }}>
       <div className="flex flex-col">
         {sortedConversations.map((conversation) => {
         const isActive = selectedConversationId === conversation.id;
@@ -144,6 +143,6 @@ export function ConversationList({
         );
       })}
       </div>
-    </ScrollArea>
+    </div>
   );
 }

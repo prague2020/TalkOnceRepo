@@ -3,7 +3,6 @@ import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
@@ -170,7 +169,7 @@ export function NetworkSettings({ open, onOpenChange, currentUserId }: NetworkSe
           </DialogTitle>
         </DialogHeader>
 
-        <ScrollArea className="flex-1 px-6 pb-6">
+        <div className="flex-1 overflow-y-auto px-6 pb-6" style={{ WebkitOverflowScrolling: "touch" }}>
           <div className="space-y-6">
 
             <div>
@@ -494,7 +493,7 @@ export function NetworkSettings({ open, onOpenChange, currentUserId }: NetworkSe
             </div>
 
           </div>
-        </ScrollArea>
+        </div>
       </DialogContent>
     </Dialog>
   );

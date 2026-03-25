@@ -1,0 +1,79 @@
+iOS Submission
+Resubmit to App Review
+Unresolved Issues
+
+Your app version was rejected and no other items submitted can be accepted or approved. You can make edits to your app version below.
+
+Items Submitted (1)
+You can review and make edits to your items below, or communicate with Apple. Accepted items won't be available for release until all items with issues are resubmitted and accepted. You can also remove those items and resubmit them later.
+Item
+Type
+Review Status
+Action
+iOS App 1.0
+
+1.0.7 (61)
+
+App Version
+Rejected
+4.0.0 Design: Preamble
+
+Screenshot-0323-130301.pngDownload
+Screenshot-0323-130306.pngDownload
+Edit
+
+Messages (2)
+
+AppleYesterday 1:19 PM
+Hello, 
+
+Thank you for submitting the new app, TalkOnce App, for review. We noticed some issues that require your attention. Please see below for additional information.
+
+If you have any questions, we are here to help. Reply to this message in App Store Connect and let us know.
+
+Review Environment
+Submission ID: 0f1fd82b-f3ac-4435-8a1c-3a309bc20bdd
+Review date: March 23, 2026
+Review Device: iPad Pro (11-inch) (2nd generation) and iPhone 17 Pro Max
+Version reviewed: 1.0
+
+
+Guideline 4 - Design
+
+Issue Description
+
+Parts of the app's user interface were crowded, laid out, or displayed in a way that made it difficult to use the app when reviewed on iPad Pro (11-inch) (2nd generation) and iPhone 17 Pro Max running iPadOS 26.3.1 and iOS 26.3.1.
+
+Specifically, we were unable to scroll down the app screen to view the full menu.
+
+Next Steps
+
+To resolve this issue, revise the app to ensure that the content and controls on the screen are easy to read and interact with.
+
+Note that users expect apps they download to function on all the devices where they are available. For example, apps that may be downloaded onto iPad devices should function as expected for iPad users. Learn more about supporting apps on compatible devices.
+
+Resources
+
+- Learn foundational design principles from Apple designers and the developer community.
+- See documentation for the UIKit framework.
+- Learn more about design requirements in guideline 4.
+
+Support
+- Reply to this message in your preferred language if you need assistance. If you need additional support, use the Contact Us module.
+- Consult with fellow developers and Apple engineers on the Apple Developer Forums.
+- Provide feedback on this message and your review experience by completing a short survey.
+
+
+Matthew SmithYesterday 2:02 PM
+Thanks for the review. We are trying to release on iPhone only. We will look over the app and make sure that we are applying correctly and address the crowding and other issues you noticed on iPhone.
+Reply to App Review
+
+Date Submitted
+Mar 19, 2026 at 1:31 AM
+Submission ID
+0f1fd82b-f3ac-4435-8a1c-3a309bc20bdd
+Submitted By
+Matthew Smith
+Last Updated By
+Apple
+Cancel Submission
