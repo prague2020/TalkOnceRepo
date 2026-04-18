@@ -298,10 +298,10 @@ export default function LandingPage() {
           <div className="max-w-6xl mx-auto">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
               <div className="space-y-6">
-                <span className="text-sm font-medium tracking-wide uppercase text-purple-400">Why Trust TalkOnce?</span>
+                <span className="text-sm font-medium tracking-wide uppercase text-purple-400">About TalkOnce Corp.</span>
                 <h2 className="text-4xl font-bold tracking-tight">Transparency and Trust Built In</h2>
                 <p className="text-lg text-muted-foreground leading-relaxed">
-                  We believe in radical transparency. Our encryption protocols are open for audit, we never sell your data, and our zero-knowledge architecture means we can't access your messages even if we wanted to.
+                  TalkOnce Corp. believes in radical transparency. Our encryption protocols are open for audit, we never sell your data, and our zero-knowledge architecture means we can't access your messages even if we wanted to.
                 </p>
                 <div className="grid grid-cols-2 gap-4 pt-4">
                   {[
@@ -403,7 +403,7 @@ export default function LandingPage() {
             </div>
           </div>
           <div className="pt-8 border-t border-white/10 text-center text-sm text-muted-foreground">
-            <p>© 2025 TalkOnce. All rights reserved. Quantum-resistant security for everyone.</p>
+            <p>© 2026 TalkOnce Corp. All rights reserved. Quantum-resistant security for everyone.</p>
           </div>
         </div>
       </footer>
