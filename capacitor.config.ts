@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.talkonce.app',
+  appId: 'com.talkonce.io',
   appName: 'TalkOnce',
   webDir: 'dist/public',
   server: {

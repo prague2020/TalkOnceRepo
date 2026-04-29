@@ -13,7 +13,7 @@ workflows:
       groups:
         - google_play
       vars:
-        PACKAGE_NAME: "com.talkonce.app"
+        PACKAGE_NAME: "com.talkonce.io"
       node: 20
       java: 17
       
@@ -70,13 +70,13 @@ workflows:
     environment:
       ios_signing:
         distribution_type: app_store
-        bundle_identifier: com.talkonce.app
+        bundle_identifier: com.talkonce.io
       groups:
         - app_store_credentials
       vars:
         XCODE_WORKSPACE: "ios/App/App.xcworkspace"
         XCODE_SCHEME: "App"
-        APP_STORE_CONNECT_BUNDLE_ID: "com.talkonce.app"
+        APP_STORE_CONNECT_BUNDLE_ID: "com.talkonce.io"
       xcode: 16.2
       node: 20
       cocoapods: default
@@ -145,7 +145,7 @@ workflows:
     
     environment:
       vars:
-        PACKAGE_NAME: "com.talkonce.app"
+        PACKAGE_NAME: "com.talkonce.io"
       node: 20
       java: 17
       
