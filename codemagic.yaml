@@ -140,13 +140,12 @@ workflows:
             exit 1
           fi
           echo "Found profile at: $PROFILE"
-          PROFILE_UUID=$(python3 -c "import re; data=open('$PROFILE','rb').read(); m=re.search(b'<key>UUID</key>\s*<string>([^<]+)</string>',data); print(m.group(1).decode() if m else '')")
+          PROFILE_UUID=$(python3 -c "import re; data=open('$PROFILE','rb').read(); m=re.search(b'<key>UUID</key>\\s*<string>([^<]+)</string>',data); print(m.group(1).decode() if m else '')")
           echo "Using profile UUID: $PROFILE_UUID"
           xcode-project build-ipa \
             --workspace "$XCODE_WORKSPACE" \
             --scheme "$XCODE_SCHEME" \
-            --team-id "$APPLE_TEAM_ID" \
-            --archive-flags "PROVISIONING_PROFILE_SPECIFIER=$PROFILE_UUID CODE_SIGN_IDENTITY='Apple Distribution: TalkOnce Corp (8BMN59ZGKD)'"
+            --archive-flags "DEVELOPMENT_TEAM=$APPLE_TEAM_ID PROVISIONING_PROFILE_SPECIFIER=$PROFILE_UUID CODE_SIGN_IDENTITY='Apple Distribution: TalkOnce Corp (8BMN59ZGKD)'"
             
     artifacts:
       - build/ios/ipa/*.ipa
