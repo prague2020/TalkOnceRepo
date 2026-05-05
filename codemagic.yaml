@@ -115,17 +115,14 @@ workflows:
       - name: Set up code signing
         script: |
           keychain initialize
-          echo "Fetching signing files (team: $APPLE_TEAM_ID, bundle: $APP_STORE_CONNECT_BUNDLE_ID)"
-          app-store-connect fetch-signing-files "$APP_STORE_CONNECT_BUNDLE_ID" \
-            --type IOS_APP_STORE \
-            --create \
-          && echo "fetch-signing-files succeeded" \
-          || { echo "fetch-signing-files FAILED (check API key role in App Store Connect)"; exit 1; }
-          echo "--- Downloaded certificates ---"
-          ls -la "$CM_CERTIFICATE_DIR" 2>/dev/null || echo "No certificates dir found"
-          echo "--- Downloaded profiles ---"
-          ls -la "$HOME/Library/MobileDevice/Provisioning Profiles/" 2>/dev/null || echo "No profiles dir found"
-          keychain add-certificates
+          # Decode and install the distribution certificate
+          echo "$CM_CERTIFICATE" | base64 --decode > /tmp/distribution.p12
+          keychain add-certificates --certificate /tmp/distribution.p12 --certificate-password "$CM_CERTIFICATE_PASSWORD"
+          # Install provisioning profile
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          echo "$CM_PROVISIONING_PROFILE" | base64 --decode > "$HOME/Library/MobileDevice/Provisioning Profiles/TalkOnce.mobileprovision"
+          echo "--- Installed profiles ---"
+          ls -la "$HOME/Library/MobileDevice/Provisioning Profiles/"
           xcode-project use-profiles
 
       - name: Build iOS app
