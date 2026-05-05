@@ -1,0 +1,33 @@
+how command
+Found profile at: /Users/builder/Library/Developer/Xcode/UserData/Provisioning Profiles/IOS_APP_STORE_J9KN9H7C3V_hhl7mi99.mobileprovision
+<string>:1: SyntaxWarning: invalid escape sequence '\s'
+Using profile UUID: 42f50bd0-474a-4c22-84da-6d1cd1ef030b
+Using Xcode 26.0.1 (17A400)
+Check App.xcworkspace build settings
+Execute "xcodebuild -workspace ios/App/App.xcworkspace -scheme App -showBuildSettings"
+
+Archive App.xcworkspace
+Execute "xcodebuild -workspace ios/App/App.xcworkspace -scheme App DEVELOPMENT_TEAM=8BMN59ZGKD PROVISIONING_PROFILE_SPECIFIER=42f50bd0-474a-4c22-84da-6d1cd1ef030b 'CODE_SIGN_IDENTITY=Apple Distribution: TalkOnce Corp (8BMN59ZGKD)' -archivePath /Users/builder/clone/build/ios/xcarchive/App_3uukni3x.xcarchive archive COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGN_STYLE=Manual"
+
+    Run script build phase '[CP] Embed Pods Frameworks' will be run during every build because it does not specify any outputs. To address this issue, either add output dependencies to the script phase, or configure it to run in every build by unchecking "Based on dependency analysis" in the script phase. (in target 'App' from project 'App')
+Failed to archive ios/App/App.xcworkspace
+Found profile at: /Users/builder/Library/Developer/Xcode/UserData/Provisioning Profiles/IOS_APP_STORE_J9KN9H7C3V_hhl7mi99.mobileprovision
+<string>:1: SyntaxWarning: invalid escape sequence '\s'
+Using profile UUID: 42f50bd0-474a-4c22-84da-6d1cd1ef030b
+Using Xcode 26.0.1 (17A400)
+Check App.xcworkspace build settings
+Execute "xcodebuild -workspace ios/App/App.xcworkspace -scheme App -showBuildSettings"
+
+Archive App.xcworkspace
+Execute "xcodebuild -workspace ios/App/App.xcworkspace -scheme App DEVELOPMENT_TEAM=8BMN59ZGKD PROVISIONING_PROFILE_SPECIFIER=42f50bd0-474a-4c22-84da-6d1cd1ef030b 'CODE_SIGN_IDENTITY=Apple Distribution: TalkOnce Corp (8BMN59ZGKD)' -archivePath /Users/builder/clone/build/ios/xcarchive/App_3uukni3x.xcarchive archive COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGN_STYLE=Manual"
+
+    Run script build phase '[CP] Embed Pods Frameworks' will be run during every build because it does not specify any outputs. To address this issue, either add output dependencies to the script phase, or configure it to run in every build by unchecking "Based on dependency analysis" in the script phase. (in target 'App' from project 'App')
+Failed to archive ios/App/App.xcworkspace
+
+
+Build failed :|
+Step 8 script `Build iOS app` exited with status code 65
+
+
+Build failed :|
+Step 8 script `Build iOS app` exited with status code 65
