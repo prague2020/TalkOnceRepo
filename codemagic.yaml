@@ -68,9 +68,6 @@ workflows:
       app_store_connect: TalkOnceApp
       
     environment:
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.talkonce.io
       groups:
         - app_store_credentials
       vars:
