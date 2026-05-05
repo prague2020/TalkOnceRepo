@@ -116,25 +116,30 @@ workflows:
       - name: Set up code signing
         script: |
           keychain initialize
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
           app-store-connect fetch-signing-files "$APP_STORE_CONNECT_BUNDLE_ID" \
             --type IOS_APP_STORE \
             --create \
             --certificate-key @env:CERTIFICATE_PRIVATE_KEY \
           && echo "fetch-signing-files succeeded" \
           || { echo "fetch-signing-files FAILED with exit code $?"; exit 1; }
-          echo "--- Downloaded profiles ---"
-          ls -la "$HOME/Library/MobileDevice/Provisioning Profiles/" 2>/dev/null || echo "No profiles found"
+          echo "--- Profiles in default dir ---"
+          ls -la "$HOME/Library/MobileDevice/Provisioning Profiles/" 2>/dev/null || echo "none"
+          echo "--- Searching all .mobileprovision files ---"
+          find "$HOME" -name "*.mobileprovision" 2>/dev/null || echo "none found"
+          echo "--- Certificates ---"
+          find "$HOME" -name "*.p12" -o -name "*.cer" 2>/dev/null | head -10
           keychain add-certificates
           xcode-project use-profiles
 
       - name: Build iOS app
         script: |
-          PROFILES_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
-          PROFILE=$(ls "$PROFILES_DIR"/*.mobileprovision 2>/dev/null | head -1)
+          PROFILE=$(find "$HOME" -name "*.mobileprovision" 2>/dev/null | head -1)
           if [ -z "$PROFILE" ]; then
             echo "ERROR: No provisioning profile found after fetch step"
             exit 1
           fi
+          echo "Found profile at: $PROFILE"
           PROFILE_UUID=$(python3 -c "import re; data=open('$PROFILE','rb').read(); m=re.search(b'<key>UUID</key>\s*<string>([^<]+)</string>',data); print(m.group(1).decode() if m else '')")
           echo "Using profile UUID: $PROFILE_UUID"
           xcode-project build-ipa \
