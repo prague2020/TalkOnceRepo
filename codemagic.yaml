@@ -70,6 +70,7 @@ workflows:
     environment:
       groups:
         - app_store_credentials
+        - CERTIFICATE_PRIVATE_KEY
       vars:
         XCODE_WORKSPACE: "ios/App/App.xcworkspace"
         XCODE_SCHEME: "App"
