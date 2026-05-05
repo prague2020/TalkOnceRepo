@@ -115,13 +115,18 @@ workflows:
       - name: Set up code signing
         script: |
           keychain initialize
+          echo "Fetching signing files (team: $APPLE_TEAM_ID, bundle: $APP_STORE_CONNECT_BUNDLE_ID)"
           app-store-connect fetch-signing-files "$APP_STORE_CONNECT_BUNDLE_ID" \
             --type IOS_APP_STORE \
-            --create
+            --create \
+          && echo "fetch-signing-files succeeded" \
+          || { echo "fetch-signing-files FAILED (check API key role in App Store Connect)"; exit 1; }
+          echo "--- Downloaded certificates ---"
+          ls -la "$CM_CERTIFICATE_DIR" 2>/dev/null || echo "No certificates dir found"
+          echo "--- Downloaded profiles ---"
+          ls -la "$HOME/Library/MobileDevice/Provisioning Profiles/" 2>/dev/null || echo "No profiles dir found"
           keychain add-certificates
           xcode-project use-profiles
-          echo "--- Installed profiles ---"
-          ls -la "$HOME/Library/MobileDevice/Provisioning Profiles/" 2>/dev/null || echo "No profiles found"
 
       - name: Build iOS app
         script: |
