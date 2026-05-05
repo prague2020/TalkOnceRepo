@@ -65,7 +65,7 @@ workflows:
     instance_type: mac_mini_m2
     
     integrations:
-      app_store_connect: TalkOnceCorp
+      app_store_connect: TalkOnceApp
       
     environment:
       ios_signing:
