@@ -1,0 +1,49 @@
+Showing the last 50 lines. Click this button to load the full log
+Publishing artifact App.app.dSYM.zip
+Publishing artifact Capacitor.framework.dSYM.zip
+Publishing artifact CapacitorApp.framework.dSYM.zip
+Publishing artifact Cordova.framework.dSYM.zip
+Publishing artifact CapacitorHaptics.framework.dSYM.zip
+Publishing artifact CapacitorKeyboard.framework.dSYM.zip
+Publishing artifact CapacitorPreferences.framework.dSYM.zip
+Publishing artifact CapacitorPushNotifications.framework.dSYM.zip
+Publishing artifact CapacitorSplashScreen.framework.dSYM.zip
+Publishing artifact CapacitorStatusBar.framework.dSYM.zip
+Publishing artifact TalkOnceRepo_65_artifacts.zip
+Publishing App.ipa to App Store Connect
+> app-store-connect publish --path /Users/builder/clone/build/ios/ipa/App.ipa
+
+Publish "/Users/builder/clone/build/ios/ipa/App.ipa" to App Store Connect
+App name: TalkOnce
+Bundle identifier: com.talkonce.app
+Certificate expires: 2027-01-19T11:50:19.000+0000
+Distribution type: App Store
+Min OS version: 15.0
+Provisioned devices: N/A
+Provisions all devices: No
+Supported platforms: iPhoneOS
+Version code: 65
+Version: 1.0.7
+
+Upload "/Users/builder/clone/build/ios/ipa/App.ipa" to App Store Connect
+Running altool at path '/Applications/Xcode-16.2.app/Contents/SharedFrameworks/ContentDeliveryServices.framework/Frameworks/AppStoreService.framework/Support/altool'...
+Running altool at path '/Applications/Xcode-16.2.app/Contents/SharedFrameworks/ContentDeliveryServices.framework/Frameworks/AppStoreService.framework/Support/altool'...
+2026-05-05 02:07:24.518 *** Error: [ContentDelivery.Uploader.60000398C180] Validation failed (409) SDK version issue. This app was built with the iOS 18.2 SDK. All iOS and iPadOS apps must be built with the iOS 26 SDK or later, included in Xcode 26 or later, in order to be uploaded to App Store Connect or submitted for distribution. (ID: 0017b530-5a58-4ed7-ab8e-d29e58e8e2dd)
+2026-05-05 02:07:41.573 [ContentDelivery.Uploader.60000398C180] 
+=============
+UPLOAD FAILED with 1 error.
+=============
+{"tool-version":"8.003.16003","tool-path":"\/Applications\/Xcode-16.2.app\/Contents\/SharedFrameworks\/ContentDeliveryServices.framework\/Versions\/A\/Frameworks\/AppStoreService.framework","os-version":"15.2.0","product-errors":[{"message":"Validation failed","userInfo":{"NSUnderlyingError":"Error Domain=IrisAPI Code=-19241 \"Validation failed\" UserInfo={status=409, detail=SDK version issue. This app was built with the iOS 18.2 SDK. All iOS and iPadOS apps must be built with the iOS 26 SDK or later, included in Xcode 26 or later, in order to be uploaded to App Store Connect or submitted for distribution., id=0017b530-5a58-4ed7-ab8e-d29e58e8e2dd, code=STATE_ERROR.VALIDATION_ERROR, title=Validation failed, NSLocalizedFailureReason=SDK version issue. This app was built with the iOS 18.2 SDK. All iOS and iPadOS apps must be built with the iOS 26 SDK or later, included in Xcode 26 or later, in order to be uploaded to App Store Connect or submitted for distribution., NSLocalizedDescription=Validation failed}","NSLocalizedDescription":"Validation failed","iris-code":"STATE_ERROR.VALIDATION_ERROR","NSLocalizedFailureReason":"SDK version issue. This app was built with the iOS 18.2 SDK. All iOS and iPadOS apps must be built with the iOS 26 SDK or later, included in Xcode 26 or later, in order to be uploaded to App Store Connect or submitted for distribution. (ID: 0017b530-5a58-4ed7-ab8e-d29e58e8e2dd)"},"code":409}]}
+
+
+Failed to upload archive at "/Users/builder/clone/build/ios/ipa/App.ipa":
+Validation failed
+Failed to publish /Users/builder/clone/build/ios/ipa/App.ipa
+
+Failed to publish App.ipa to App Store Connect.
+
+Build failed :|
+
+
+Publishing failed :|
+Failed to publish App.ipa to App Store Connect.
