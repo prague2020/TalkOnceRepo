@@ -131,12 +131,7 @@ workflows:
             echo "ERROR: No provisioning profile found after fetch step"
             exit 1
           fi
-          PROFILE_UUID=$(python3 -c "
-import re
-data = open('$PROFILE', 'rb').read()
-m = re.search(b'<key>UUID</key>\\s*<string>([^<]+)</string>', data)
-print(m.group(1).decode() if m else '')
-")
+          PROFILE_UUID=$(python3 -c "import re; data=open('$PROFILE','rb').read(); m=re.search(b'<key>UUID</key>\s*<string>([^<]+)</string>',data); print(m.group(1).decode() if m else '')")
           echo "Using profile UUID: $PROFILE_UUID"
           xcode-project build-ipa \
             --workspace "$XCODE_WORKSPACE" \
