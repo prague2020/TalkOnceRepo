@@ -68,9 +68,6 @@ workflows:
       app_store_connect: TalkOnceApp
       
     environment:
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.talkonce.io
       groups:
         - app_store_credentials
       vars:
@@ -118,18 +115,34 @@ workflows:
       - name: Set up code signing
         script: |
           keychain initialize
-          app-store-connect fetch-signing-files com.talkonce.io \
+          app-store-connect fetch-signing-files "$APP_STORE_CONNECT_BUNDLE_ID" \
             --type IOS_APP_STORE \
             --create
           keychain add-certificates
           xcode-project use-profiles
-          
+          echo "--- Installed profiles ---"
+          ls -la "$HOME/Library/MobileDevice/Provisioning Profiles/" 2>/dev/null || echo "No profiles found"
+
       - name: Build iOS app
         script: |
+          PROFILES_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
+          PROFILE=$(ls "$PROFILES_DIR"/*.mobileprovision 2>/dev/null | head -1)
+          if [ -z "$PROFILE" ]; then
+            echo "ERROR: No provisioning profile found after fetch step"
+            exit 1
+          fi
+          PROFILE_UUID=$(python3 -c "
+import re
+data = open('$PROFILE', 'rb').read()
+m = re.search(b'<key>UUID</key>\\s*<string>([^<]+)</string>', data)
+print(m.group(1).decode() if m else '')
+")
+          echo "Using profile UUID: $PROFILE_UUID"
           xcode-project build-ipa \
             --workspace "$XCODE_WORKSPACE" \
             --scheme "$XCODE_SCHEME" \
-            --team-id "$APPLE_TEAM_ID"
+            --team-id "$APPLE_TEAM_ID" \
+            --archive-flags "PROVISIONING_PROFILE_SPECIFIER=$PROFILE_UUID CODE_SIGN_IDENTITY='Apple Distribution: TalkOnce Corp (8BMN59ZGKD)'"
             
     artifacts:
       - build/ios/ipa/*.ipa
