@@ -12,3 +12,75 @@ id = "iQgwxZgGkPTqrVlSE0R2R"
 uri = "file://docs/VERSION_2.md"
 type = "text"
 title = "Version 2 — Roadmap"
+
+[[outputs]]
+id = "l3fXWGAKQm3g3gpMHNsA7"
+uri = "file://attached_assets/image_1760953539381.png"
+type = "image"
+title = "TalkOnce Screenshot 1"
+
+[[outputs]]
+id = "q-j3OuJCiy2BvIoUTKC0G"
+uri = "file://attached_assets/image_1760955432294.png"
+type = "image"
+title = "TalkOnce Screenshot 2"
+
+[[outputs]]
+id = "dyS7ra5qkLP-XeoIBqPJj"
+uri = "file://attached_assets/image_1760955601289.png"
+type = "image"
+title = "TalkOnce Screenshot 3"
+
+[[outputs]]
+id = "lAKocfxBk-E0IvM2AK77S"
+uri = "file://attached_assets/image_1760955747746.png"
+type = "image"
+title = "TalkOnce Screenshot 4"
+
+[[outputs]]
+id = "X4MIqMVKh8ajAEyQtSTIz"
+uri = "file://attached_assets/image_1760987527679.png"
+type = "image"
+title = "TalkOnce Screenshot 5"
+
+[[outputs]]
+id = "6JpsEUPklP4PTKQ_fPjS4"
+uri = "file://attached_assets/image_1760997490949.png"
+type = "image"
+title = "TalkOnce Screenshot 6"
+
+[[outputs]]
+id = "q86AIkv5pFBmXieaXf5hs"
+uri = "file://attached_assets/image_1760997579248.png"
+type = "image"
+title = "TalkOnce Screenshot 7"
+
+[[outputs]]
+id = "baTMxXU2yx09qmkXxNlVl"
+uri = "file://attached_assets/image_1761001859010.png"
+type = "image"
+title = "TalkOnce Screenshot 8"
+
+[[outputs]]
+id = "BVYdm22rIjILWJ8OX4Ceh"
+uri = "file://attached_assets/image_1761008457690.png"
+type = "image"
+title = "TalkOnce Screenshot 9"
+
+[[outputs]]
+id = "-_wjsTD4Yt1Dlbse4SV4g"
+uri = "file://attached_assets/image_1761093891385.png"
+type = "image"
+title = "TalkOnce Screenshot 10"
+
+[[outputs]]
+id = "6tQPMkFH4_d30VvGvFTrC"
+uri = "file://attached_assets/image_1761099270689.png"
+type = "image"
+title = "TalkOnce Screenshot 11"
+
+[[outputs]]
+id = "_0pdAeJx1B8ivEvXtvlEP"
+uri = "file://attached_assets/image_1761103153454.png"
+type = "image"
+title = "TalkOnce Screenshot 12"
