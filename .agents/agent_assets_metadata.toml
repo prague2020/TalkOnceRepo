@@ -84,3 +84,51 @@ id = "_0pdAeJx1B8ivEvXtvlEP"
 uri = "file://attached_assets/image_1761103153454.png"
 type = "image"
 title = "TalkOnce Screenshot 12"
+
+[[outputs]]
+id = "ASGigaeErG0T244-TQLa5"
+uri = "file://app-store-screenshots/6.5inch/01-welcome.png"
+type = "image"
+title = "6.5\" — Welcome"
+
+[[outputs]]
+id = "pD-XiT5gIy7TDcPa0iKXb"
+uri = "file://app-store-screenshots/6.5inch/02-conversations.png"
+type = "image"
+title = "6.5\" — Conversations"
+
+[[outputs]]
+id = "Tk20PphOnbSiRawrNXnwX"
+uri = "file://app-store-screenshots/6.5inch/03-chat.png"
+type = "image"
+title = "6.5\" — Chat"
+
+[[outputs]]
+id = "8LoXvDei8HM12owzcuRRH"
+uri = "file://app-store-screenshots/6.5inch/05-chat.png"
+type = "image"
+title = "6.5\" — Chat (2)"
+
+[[outputs]]
+id = "Gb_IVShYkdIbhoV7K5pni"
+uri = "file://app-store-screenshots/5.5inch/01-welcome.png"
+type = "image"
+title = "5.5\" — Welcome"
+
+[[outputs]]
+id = "GrQ5_ct_kAiztqt_yl101"
+uri = "file://app-store-screenshots/5.5inch/02-conversations.png"
+type = "image"
+title = "5.5\" — Conversations"
+
+[[outputs]]
+id = "lNnHfRXY71SML5R4m6XZw"
+uri = "file://app-store-screenshots/5.5inch/03-chat.png"
+type = "image"
+title = "5.5\" — Chat"
+
+[[outputs]]
+id = "IzaLo8g3ZfcYghVRMG9t6"
+uri = "file://app-store-screenshots/5.5inch/05-chat.png"
+type = "image"
+title = "5.5\" — Chat (2)"
