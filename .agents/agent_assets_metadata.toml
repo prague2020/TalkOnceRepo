@@ -1,5 +1,10 @@
 uploads = []
-generated = []
+
+[[generated]]
+id = "uloOvsQms7vZ4k7wKVO2c"
+uri = "file://ios-chaos/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
+type = "image"
+title = "chaos lorenz attractor app icon"
 
 [[outputs]]
 id = "ls-4qt2sG0vToi3Hf9lVH"
@@ -132,3 +137,9 @@ id = "IzaLo8g3ZfcYghVRMG9t6"
 uri = "file://app-store-screenshots/5.5inch/05-chat.png"
 type = "image"
 title = "5.5\" — Chat (2)"
+
+[[outputs]]
+id = "nMJqmL2cI4OL7iTjW39dn"
+uri = "file://ios-chaos/App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
+type = "image"
+title = "Chaos App Icon — Lorenz Attractor"

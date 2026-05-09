@@ -159,6 +159,102 @@ workflows:
         submit_to_app_store: false
 
   # ============================================
+  # CHAOS iOS WORKFLOW (personal Apple account)
+  # ============================================
+  ios-chaos:
+    name: Chaos iOS Build
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+
+    integrations:
+      app_store_connect: ChaosApp
+
+    environment:
+      groups:
+        - chaos_app_store_credentials
+        - CHAOS_CERTIFICATE_PRIVATE_KEY
+      vars:
+        XCODE_WORKSPACE: "ios-chaos/App.xcworkspace"
+        XCODE_SCHEME: "App"
+        APP_STORE_CONNECT_BUNDLE_ID: "com.chaos.app"
+        APPLE_TEAM_ID: "$CHAOS_APPLE_TEAM_ID"
+      xcode: 26
+      node: 20
+      cocoapods: default
+
+    triggering:
+      events:
+        - push
+        - tag
+      branch_patterns:
+        - pattern: 'chaos'
+          include: true
+          source: true
+
+    scripts:
+      - name: Install npm dependencies
+        script: |
+          npm ci
+
+      - name: Build web assets
+        script: |
+          npm run build
+
+      - name: Copy web assets to Chaos iOS
+        script: |
+          rm -rf ios-chaos/App/public
+          cp -r dist/public ios-chaos/App/public
+
+      - name: Install CocoaPods dependencies
+        script: |
+          cd ios-chaos
+          pod install
+
+      - name: Set build number
+        script: |
+          cd ios-chaos
+          agvtool new-version -all $BUILD_NUMBER
+
+      - name: Set up code signing
+        script: |
+          keychain initialize
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          app-store-connect fetch-signing-files "$APP_STORE_CONNECT_BUNDLE_ID" \
+            --type IOS_APP_STORE \
+            --create \
+            --certificate-key @env:CHAOS_CERTIFICATE_PRIVATE_KEY \
+          && echo "fetch-signing-files succeeded" \
+          || { echo "fetch-signing-files FAILED with exit code $?"; exit 1; }
+          keychain add-certificates
+          xcode-project use-profiles
+
+      - name: Build Chaos iOS app
+        script: |
+          PROFILE=$(find "$HOME" -name "*.mobileprovision" 2>/dev/null | head -1)
+          if [ -z "$PROFILE" ]; then
+            echo "ERROR: No provisioning profile found after fetch step"
+            exit 1
+          fi
+          echo "Found profile at: $PROFILE"
+          PROFILE_UUID=$(python3 -c "import re; data=open('$PROFILE','rb').read(); m=re.search(b'<key>UUID</key>\\s*<string>([^<]+)</string>',data); print(m.group(1).decode() if m else '')")
+          echo "Using profile UUID: $PROFILE_UUID"
+          xcode-project build-ipa \
+            --workspace "$XCODE_WORKSPACE" \
+            --scheme "$XCODE_SCHEME" \
+            --archive-flags "DEVELOPMENT_TEAM=$APPLE_TEAM_ID PROVISIONING_PROFILE_SPECIFIER=$PROFILE_UUID CODE_SIGN_IDENTITY='Apple Distribution'"
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        submit_to_app_store: false
+
+  # ============================================
   # DEVELOPMENT BUILD (Debug APK only)
   # ============================================
   android-debug:

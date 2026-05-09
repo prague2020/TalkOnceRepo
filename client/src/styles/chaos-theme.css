@@ -1,0 +1,38 @@
+.chaos-theme {
+  --background: 0 0% 0%;
+  --foreground: 0 0% 95%;
+
+  --card: 0 0% 3%;
+  --card-foreground: 0 0% 95%;
+
+  --popover: 0 0% 3%;
+  --popover-foreground: 0 0% 95%;
+
+  --primary: 263 100% 60%;
+  --primary-foreground: 0 0% 100%;
+
+  --secondary: 0 0% 8%;
+  --secondary-foreground: 0 0% 80%;
+
+  --muted: 0 0% 6%;
+  --muted-foreground: 0 0% 50%;
+
+  --accent: 186 100% 50%;
+  --accent-foreground: 0 0% 0%;
+
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 0 0% 100%;
+
+  --border: 0 0% 10%;
+  --input: 0 0% 10%;
+  --ring: 263 100% 60%;
+
+  --sidebar-background: 0 0% 0%;
+  --sidebar-foreground: 0 0% 90%;
+  --sidebar-primary: 263 100% 60%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 0 0% 8%;
+  --sidebar-accent-foreground: 0 0% 90%;
+  --sidebar-border: 0 0% 8%;
+  --sidebar-ring: 263 100% 60%;
+}
