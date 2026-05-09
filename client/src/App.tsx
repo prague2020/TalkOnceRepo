@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { isNative, initializeNative } from "@/lib/native";
 import { useEffect } from "react";
+import "@/styles/chaos-theme.css";
 import LandingPage from "@/pages/LandingPage";
 import Home from "@/pages/Home";
 import Admin from "@/pages/Admin";
@@ -41,6 +42,13 @@ function Router() {
 }
 
 function App() {
+  // Apply Chaos theme when built with VITE_APP_VARIANT=chaos
+  useEffect(() => {
+    if (import.meta.env.VITE_APP_VARIANT === "chaos") {
+      document.documentElement.classList.add("chaos-theme");
+    }
+  }, []);
+
   // Initialize native features when running as native app
   useEffect(() => {
     if (isNative) {
