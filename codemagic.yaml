@@ -175,8 +175,8 @@ workflows:
         - CHAOS_CERTIFICATE_PRIVATE_KEY
       vars:
         XCODE_WORKSPACE: "ios-chaos/App.xcworkspace"
-        XCODE_SCHEME: "App"
-        APP_STORE_CONNECT_BUNDLE_ID: "com.chaos.app"
+        XCODE_SCHEME: "Chaos"
+        APP_STORE_CONNECT_BUNDLE_ID: $CHAOS_BUNDLE_ID
       xcode: 26
       node: 20
       cocoapods: default
