@@ -200,7 +200,15 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
                     <FormItem>
                       <FormLabel>Username</FormLabel>
                       <FormControl>
-                        <Input placeholder="johndoe" {...field} data-testid="input-login-username" />
+                        <Input
+                          placeholder="johndoe"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          autoComplete="username"
+                          spellCheck={false}
+                          {...field}
+                          data-testid="input-login-username"
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
