@@ -158,12 +158,6 @@ workflows:
         auth: integration
         submit_to_testflight: true
         submit_to_app_store: false
-        beta_build_localizations:
-          - locale: en-US
-            whats_new: |
-              Anonymous messaging app with end-to-end encryption.
-              TEST ACCOUNT: Username: $TEST_USERNAME | Password: $TEST_PASSWORD
-              Anonymous login is also available — tap "Continue Anonymously" on the login screen.
 
   # ============================================
   # CHAOS iOS WORKFLOW (personal Apple account)
@@ -260,12 +254,6 @@ workflows:
         auth: integration
         submit_to_testflight: true
         submit_to_app_store: false
-        beta_build_localizations:
-          - locale: en-US
-            whats_new: |
-              Anonymous messaging app with end-to-end encryption.
-              TEST ACCOUNT: Username: $TEST_USERNAME | Password: $TEST_PASSWORD
-              Anonymous login is also available — tap "Continue Anonymously" on the login screen.
 
   # ============================================
   # DEVELOPMENT BUILD (Debug APK only)
