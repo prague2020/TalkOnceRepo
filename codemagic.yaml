@@ -71,7 +71,6 @@ workflows:
       groups:
         - app_store_credentials
         - CERTIFICATE_PRIVATE_KEY
-        - test_credentials
       vars:
         XCODE_WORKSPACE: "ios/App/App.xcworkspace"
         XCODE_SCHEME: "App"
@@ -174,7 +173,6 @@ workflows:
       groups:
         - chaos_app_store_credentials
         - CHAOS_CERTIFICATE_PRIVATE_KEY
-        - test_credentials
       vars:
         XCODE_WORKSPACE: "ios-chaos/App.xcworkspace"
         XCODE_SCHEME: "Chaos"
