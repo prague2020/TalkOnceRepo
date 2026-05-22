@@ -6,6 +6,12 @@ uri = "file://ios-chaos/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.
 type = "image"
 title = "chaos lorenz attractor app icon"
 
+[[generated]]
+id = "2nodkVYDODxLAbIeJM1JS"
+uri = "file://attached_assets/talkonce_icon_new.png"
+type = "image"
+title = "talkonce app icon T glow"
+
 [[outputs]]
 id = "ls-4qt2sG0vToi3Hf9lVH"
 uri = "file://docs/VERSION_1.md"
