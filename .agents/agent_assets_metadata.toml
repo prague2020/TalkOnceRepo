@@ -149,3 +149,21 @@ id = "nMJqmL2cI4OL7iTjW39dn"
 uri = "file://ios-chaos/App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
 type = "image"
 title = "Chaos App Icon — Lorenz Attractor"
+
+[[outputs]]
+id = "uAaNJcj5dmNyprzQwSU-f"
+uri = "file://attached_assets/screenshots/screenshot_conversations.png"
+type = "image"
+title = "Screenshot 1 — Conversations list"
+
+[[outputs]]
+id = "nIYjK2MdZ2MxPtlOtnDGd"
+uri = "file://attached_assets/screenshots/screenshot_chat.png"
+type = "image"
+title = "Screenshot 2 — Chat view"
+
+[[outputs]]
+id = "ZG05NqNSW09pOzsBWgOsw"
+uri = "file://attached_assets/screenshots/screenshot_send_qp.png"
+type = "image"
+title = "Screenshot 3 — Send QP payment"

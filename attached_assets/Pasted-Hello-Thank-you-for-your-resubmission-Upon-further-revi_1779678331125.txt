@@ -1,0 +1,64 @@
+Hello,
+
+Thank you for your resubmission. Upon further review, we identified additional issues that need your attention. See below for more information.
+
+If you have any questions, we are here to help. Reply to this message in App Store Connect and let us know.
+
+Review Environment
+Submission ID: c593fd0b-2534-45ba-b194-2a26b8e356a8
+Review date: May 24, 2026
+Review Device: iPhone 17 Pro Max
+Version reviewed: 1.0 (89)
+
+Guideline 2.3.3 - Performance - Accurate Metadata
+Issue Description
+
+The 6.5-inch iPhone screenshots only display a login screen. Screenshots should highlight the app's core concept to help users understand the app’s functionality and value. 
+
+Next Steps
+
+Upload new screenshots that resolve the issues identified above and accurately reflect the app in use on each of the supported devices.
+
+Note some screenshots may only be viewed and updated by selecting "View All Sizes in Media Manager" in the Previews and Screenshots section of App Store Connect.
+
+Resources
+
+Follow these general requirements when adding or updating screenshots:
+
+- Marketing or promotional materials that do not reflect the UI of the app are not appropriate for screenshots.
+- The majority of the screenshots should highlight the app's main features and functionality. Note that splash and login screens are generally not considered to show the app in use.
+
+Learn more about creating great screenshots for your product page on the App Store or how to upload screenshots in App Store Connect.
+Guideline 2.1 - Information Needed
+
+We were unable to sign in with the following demo account credentials you provided in App Store Connect:
+
+User name: reviewer@talkonce.io
+Password: Review2024
+
+
+
+To avoid delays, it is essential to provide access to the app's full features and functionality with every submission.
+
+Next Steps
+
+Provide the username and password for a valid demo account in App Store Connect that provides full access to the app's features and functionality or include a demonstration mode that shows all of the features and functionality available in the app. Note that we cannot use a demo video showing the app in use to continue the review.
+
+Resources
+
+Learn how to share information when submitting an app for review.
+Guideline 2.1 - Information Needed
+
+We need more information to continue the review.
+
+Next Steps
+
+Provide detailed answers to the following questions:
+
+Please include features in the chat feature that allow for the review of user-generated content, with appropriate safety measures and moderation protocols in place.
+
+
+Support
+- Reply to this message in your preferred language if you need assistance. If you need additional support, use the Contact Us module.
+- Consult with fellow developers and Apple engineers on the Apple Developer Forums.
+- Provide feedback on this message and your review experience by completing a short survey.
