@@ -154,16 +154,16 @@ title = "Chaos App Icon — Lorenz Attractor"
 id = "uAaNJcj5dmNyprzQwSU-f"
 uri = "file://attached_assets/screenshots/screenshot_conversations.png"
 type = "image"
-title = "Screenshot 1 — Conversations list"
+title = "screenshot_conversations.png"
 
 [[outputs]]
 id = "nIYjK2MdZ2MxPtlOtnDGd"
 uri = "file://attached_assets/screenshots/screenshot_chat.png"
 type = "image"
-title = "Screenshot 2 — Chat view"
+title = "screenshot_chat.png"
 
 [[outputs]]
 id = "ZG05NqNSW09pOzsBWgOsw"
 uri = "file://attached_assets/screenshots/screenshot_send_qp.png"
 type = "image"
-title = "Screenshot 3 — Send QP payment"
+title = "screenshot_send_qp.png"
