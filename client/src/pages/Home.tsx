@@ -885,10 +885,18 @@ export default function Home() {
                 {sidebar}
               </SheetContent>
             </Sheet>
-            
-            <div className="text-muted-foreground space-y-2">
-              <p className="font-medium text-lg">Welcome to TalkOnce</p>
-              <p className="text-sm">Select a conversation to start messaging</p>
+
+            <div className="text-muted-foreground space-y-3 max-w-sm">
+              <div className="w-16 h-16 rounded-2xl bg-muted flex items-center justify-center mx-auto">
+                <MessageSquare className="w-8 h-8 text-muted-foreground" />
+              </div>
+              <p className="font-semibold text-xl text-foreground">TalkOnce</p>
+              <p className="text-sm leading-relaxed">
+                Select a conversation from the sidebar to start messaging, or find a friend to chat with.
+              </p>
+              <p className="text-xs opacity-60">
+                End-to-end encrypted · Messages vanish after 3 days
+              </p>
             </div>
           </div>
         )}

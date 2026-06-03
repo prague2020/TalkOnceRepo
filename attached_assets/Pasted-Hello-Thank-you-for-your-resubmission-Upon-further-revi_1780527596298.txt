@@ -1,0 +1,64 @@
+Hello,
+
+Thank you for your resubmission. Upon further review, we identified additional issues that need your attention. See below for more information.
+
+If you have any questions, we are here to help. Reply to this message in App Store Connect and let us know.
+
+Review Environment
+
+Submission ID: c593fd0b-2534-45ba-b194-2a26b8e356a8
+Review date: June 03, 2026
+Review Device: iPad Air 11-inch (M3)
+Version reviewed: 1.0 (89)
+
+Guideline 4 - Design
+
+Issue Description
+
+There are issues with the app's user interface that contribute to a lower-quality user experience than App Store users expect. Specifically, the app is not optimized to support all screen sizes or resolutions.
+
+Next Steps
+
+Revise the app to address all instances of the issues identified above.
+
+Note that users expect apps they download to function on all the devices where they are available. For example, apps that may be downloaded onto iPad devices should function as expected for iPad users. Learn more about supporting apps on compatible devices.
+
+Resources
+
+- Learn more about App Store design requirements in guideline 4. 
+- Learn foundational design principles from Apple designers and the developer community.
+- Visit Accessibility on iOS to learn more about delivering a superior mobile experience to every customer.
+
+Guideline 2.1 - Information Needed
+
+We’re looking forward to completing our review, but we need additional information about the app's cryptocurrency exchange services. This information is required to review the app for compliance with App Review Guideline 3.1.5(iii), which requires both centralized and decentralized exchange services only be offered in countries or regions where the app has appropriate licensing and permissions to provide a cryptocurrency exchange.
+
+Next Steps
+
+If you have not partnered with a third-party to provide exchange services, provide the following information and/or documentation: 
+
+- Confirm in which specific countries or regions you intend to make the app's cryptocurrency exchange services available. 
+- Provide documentary evidence of the licensing and permissions for the cryptocurrency exchange services in the app for all of the countries or regions where the app is available. The documentation you provide should indicate where you intend to distribute the app. 
+- Provide links to government websites that display the licenses you've secured to provide exchange services in all the countries or regions where the app is available.
+- Do the cryptocurrency exchange transactions occur between the users and the exchange(s) or do you, as the developer, handle the transaction requests with the exchange(s) directly?
+- Are the cryptocurrency exchange features provided in the app decentralized, centralized, or a mix of decentralized and centralized exchange features?
+- Does the app offer new or exclusive tokens or cryptocurrency to users? If so, which ones and on which exchanges can users obtain the currency? 
+- Explain the precautions you've taken to comply with anti-money laundering ("AML") and Know Your Customer ("KYC") requirements. 
+- If you intend to distribute the app in the United States, provide a copy of your Money Services Business (MSB) registration. Additionally, confirm that you will restrict the app's availability to the states listed on your MSB registration. 
+
+If you have partnered with a third-party exchange or implemented third-party exchange APIs to provide exchange services, provide all of the following information and/or documentation: 
+
+- Documentation detailing the partnership between you and the third-party exchange provider (such documentation must specify which third-party exchange you partner with) and/or information detailing the third-party exchange APIs that the app connects to, including links to public APIs.
+- A written statement affirming that the app's distribution has been limited to the countries or regions where the third-party exchange services can legally operate.
+- Documentation demonstrating that you, the developer, are in compliance with the United Kingdom's Financial Conduct Authority's (FCA) policy on crypto asset promotions.
+
+Resources 
+
+For more information on requirements for apps with centralized and decentralized cryptocurrency exchange services, see App Review Guideline 3.1.5.
+
+Support
+
+- Reply to this message in your preferred language if you need assistance. If you need additional support, use the Contact Us module.
+- Consult with fellow developers and Apple engineers on the Apple Developer Forums.
+- Request an App Review Appointment at Meet with Apple to discuss your app's review. Appointments subject to availability during your local business hours on Tuesdays and Thursdays.
+- Provide feedback on this message and your review experience by completing a short survey.
