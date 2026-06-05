@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Wallet, Plus, Send, Clock, Network, ArrowDownToLine, Lock, Unlock, Key, Copy, Eye, EyeOff, RefreshCw, Download, Upload, Settings, Bug, Coins, TrendingUp, TrendingDown, ArrowRightLeft, ChevronDown } from "lucide-react";
+import { Wallet, Plus, Send, Clock, Network, ArrowDownToLine, Lock, Unlock, Key, Copy, Eye, EyeOff, RefreshCw, Download, Upload, Settings, Bug, Coins, TrendingUp, TrendingDown, ArrowRightLeft, ChevronDown, ExternalLink } from "lucide-react";
 import { SiEthereum } from "react-icons/si";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -1477,8 +1477,21 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
             </Button>
           </div>
 
-          {/* Buy QP — collapsible section */}
-          <div className="border rounded-md">
+          {/* Get QP — external link to qqp.io */}
+          <a
+            href="https://qqp.io"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="link-get-qp"
+          >
+            <Button variant="outline" className="w-full">
+              <ExternalLink className="w-4 h-4 mr-2" />
+              Get QP at qqp.io
+            </Button>
+          </a>
+
+          {/* Buy QP in-app — hidden pending App Store approval; code preserved for later */}
+          {false && <div className="border rounded-md">
             <button
               className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium rounded-md hover-elevate"
               onClick={() => {
@@ -1708,7 +1721,7 @@ export function WalletPanel({ open, onClose }: WalletPanelProps) {
                 )}
               </div>
             )}
-          </div>
+          </div>}
         </TabsContent>
 
         <TabsContent value="withdraw" className="space-y-4">
