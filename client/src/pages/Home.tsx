@@ -617,6 +617,8 @@ export default function Home() {
             <Users className="h-6 w-6" />
           </Button>
 
+          {/* Wallet button — hidden pending App Store approval; code preserved */}
+          {false && (
           <Button
             variant="ghost"
             size="icon"
@@ -626,6 +628,7 @@ export default function Home() {
           >
             <Wallet className="h-6 w-6" />
           </Button>
+          )}
 
           <Button
             variant="ghost"
