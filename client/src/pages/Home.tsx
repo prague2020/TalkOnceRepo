@@ -825,6 +825,8 @@ export default function Home() {
                     >
                       <Video className="h-5 w-5" />
                     </Button>
+                    {/* Payment button — hidden pending App Store approval; code preserved */}
+                    {false && (
                     <Button
                       variant="ghost"
                       size="icon"
@@ -833,6 +835,7 @@ export default function Home() {
                     >
                       <DollarSign className="h-5 w-5" />
                     </Button>
+                    )}
                   </>
                 )}
                 <Button
