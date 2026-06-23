@@ -1,0 +1,23 @@
+
+Initialize new keychain to store code signing certificates at /Users/builder/Library/codemagic-cli-tools/keychains/23-06-26_r2b4eedr.keychain-db
+Create keychain /Users/builder/Library/codemagic-cli-tools/keychains/23-06-26_r2b4eedr.keychain-db
+Set keychain /Users/builder/Library/codemagic-cli-tools/keychains/23-06-26_r2b4eedr.keychain-db timeout to "no timeout"
+Set keychain /Users/builder/Library/codemagic-cli-tools/keychains/23-06-26_r2b4eedr.keychain-db to system default keychain
+Unlock keychain /Users/builder/Library/codemagic-cli-tools/keychains/23-06-26_r2b4eedr.keychain-db
+GET https://api.appstoreconnect.apple.com/v1/bundleIds?limit=100&sort=name&filter%5Bidentifier%5D=com.talkonce.io&filter%5Bplatform%5D=IOS returned 403: A required agreement is missing or has expired. - This request requires an in-effect agreement that has not been signed or has expired.
+fetch-signing-files FAILED with exit code 1
+
+
+Build failed :|
+Step 7 script `Set up code signing` exited with status code 1
+Initialize new keychain to store code signing certificates at /Users/builder/Library/codemagic-cli-tools/keychains/23-06-26_r2b4eedr.keychain-db
+Create keychain /Users/builder/Library/codemagic-cli-tools/keychains/23-06-26_r2b4eedr.keychain-db
+Set keychain /Users/builder/Library/codemagic-cli-tools/keychains/23-06-26_r2b4eedr.keychain-db timeout to "no timeout"
+Set keychain /Users/builder/Library/codemagic-cli-tools/keychains/23-06-26_r2b4eedr.keychain-db to system default keychain
+Unlock keychain /Users/builder/Library/codemagic-cli-tools/keychains/23-06-26_r2b4eedr.keychain-db
+GET https://api.appstoreconnect.apple.com/v1/bundleIds?limit=100&sort=name&filter%5Bidentifier%5D=com.talkonce.io&filter%5Bplatform%5D=IOS returned 403: A required agreement is missing or has expired. - This request requires an in-effect agreement that has not been signed or has expired.
+fetch-signing-files FAILED with exit code 1
+
+
+Build failed :|
+Step 7 script `Set up code signing` exited with status code 1
