@@ -4,9 +4,18 @@ import { formatDistanceToNow } from "date-fns";
 import { useState, useMemo, useRef, useSyncExternalStore } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { encryptionService } from "@/lib/encryption";
-import { Lock, Check, CheckCheck, Reply, Pencil, Forward, Pin, FileText, Play, Pause, Smile, ImageIcon, Download } from "lucide-react";
+import { Lock, Check, CheckCheck, Reply, Pencil, Forward, Pin, FileText, Play, Pause, Smile, ImageIcon, Download, Flag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import {
+  Dialog as ReportDialog,
+  DialogContent as ReportDialogContent,
+  DialogHeader as ReportDialogHeader,
+  DialogTitle as ReportDialogTitle,
+} from "@/components/ui/dialog";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "👎"];
 
@@ -177,6 +186,25 @@ export function MessageBubble({
   const [localReactions, setLocalReactions] = useState(message.reactions || []);
   const autoDownloadEnabled = useSyncExternalStore(subscribeAutoDownload, getAutoDownloadSnapshot) === "true";
   const [imageManuallyLoaded, setImageManuallyLoaded] = useState(false);
+  const [showReportDialog, setShowReportDialog] = useState(false);
+  const [reportReason, setReportReason] = useState("");
+  const [isReporting, setIsReporting] = useState(false);
+  const { toast } = useToast();
+
+  const handleReportMessage = async () => {
+    if (!reportReason) return;
+    setIsReporting(true);
+    try {
+      await apiRequest("POST", `/api/messages/${message.id}/report`, { reason: reportReason });
+      toast({ title: "Message reported", description: "Thank you. Our team will review this." });
+      setShowReportDialog(false);
+      setReportReason("");
+    } catch {
+      toast({ title: "Failed to submit report", variant: "destructive" });
+    } finally {
+      setIsReporting(false);
+    }
+  };
   const imageLoaded = autoDownloadEnabled || imageManuallyLoaded;
 
   const fontSize = useSyncExternalStore(subscribeFontSize, getFontSizeSnapshot);
@@ -291,6 +319,11 @@ export function MessageBubble({
         {onPin && (
           <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => onPin(message.id)} data-testid={`button-pin-${message.id}`}>
             <Pin className="h-3 w-3" />
+          </Button>
+        )}
+        {!isOwnMessage && (
+          <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => setShowReportDialog(true)} data-testid={`button-report-${message.id}`}>
+            <Flag className="h-3 w-3" />
           </Button>
         )}
         <div className="relative">
@@ -424,6 +457,36 @@ export function MessageBubble({
           </span>
         )}
       </div>
+
+      <ReportDialog open={showReportDialog} onOpenChange={setShowReportDialog}>
+        <ReportDialogContent className="sm:max-w-sm" data-testid="dialog-report-message">
+          <ReportDialogHeader>
+            <ReportDialogTitle>Report message</ReportDialogTitle>
+          </ReportDialogHeader>
+          <p className="text-sm text-muted-foreground">Why are you reporting this message? Our team reviews all reports.</p>
+          <RadioGroup value={reportReason} onValueChange={setReportReason} className="space-y-2" data-testid="report-reason-group">
+            {[
+              { value: "spam", label: "Spam or scam" },
+              { value: "harassment", label: "Harassment or bullying" },
+              { value: "hate_speech", label: "Hate speech" },
+              { value: "violence", label: "Violence or threats" },
+              { value: "illegal_content", label: "Illegal content" },
+              { value: "other", label: "Other" },
+            ].map(({ value, label }) => (
+              <div key={value} className="flex items-center gap-2">
+                <RadioGroupItem value={value} id={`report-msg-${value}`} data-testid={`report-msg-reason-${value}`} />
+                <Label htmlFor={`report-msg-${value}`} className="cursor-pointer">{label}</Label>
+              </div>
+            ))}
+          </RadioGroup>
+          <div className="flex gap-2 pt-2">
+            <Button variant="outline" className="flex-1" onClick={() => setShowReportDialog(false)} data-testid="button-cancel-report-message">Cancel</Button>
+            <Button className="flex-1" disabled={!reportReason || isReporting} onClick={handleReportMessage} data-testid="button-submit-report-message">
+              {isReporting ? "Submitting..." : "Report"}
+            </Button>
+          </div>
+        </ReportDialogContent>
+      </ReportDialog>
     </div>
   );
 }

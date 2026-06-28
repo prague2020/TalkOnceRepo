@@ -703,6 +703,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Report a specific message
+  app.post("/api/messages/:messageId/report", async (req, res) => {
+    try {
+      const headerUserId = req.headers["x-user-id"] as string;
+      const currentUserId = await resolveUserId(headerUserId);
+      if (!currentUserId) return res.status(401).json({ error: "Unauthorized" });
+      const { messageId } = req.params;
+      const { reason } = req.body;
+      if (!reason) return res.status(400).json({ error: "Reason is required" });
+      const msg = await storage.getMessage(messageId);
+      if (!msg) return res.status(404).json({ error: "Message not found" });
+      await storage.createUserReport(currentUserId, msg.senderId, reason, `Reported message ID: ${messageId}`, msg.conversationId);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to report message" });
+    }
+  });
+
   // Pin / unpin a message in a conversation
   app.put("/api/conversations/:conversationId/pin", async (req, res) => {
     try {

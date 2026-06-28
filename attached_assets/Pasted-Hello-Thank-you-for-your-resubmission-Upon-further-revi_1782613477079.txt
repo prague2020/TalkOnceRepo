@@ -1,0 +1,38 @@
+Hello,
+
+Thank you for your resubmission. Upon further review, we identified additional issues that need your attention. See below for more information.
+
+If you have any questions, we are here to help. Reply to this message in App Store Connect and let us know.
+
+Review Environment
+Submission ID: 9d598b51-0cf0-4b44-9762-b2fc15b64072
+Review date: June 24, 2026
+Review Device: iPhone 17 Pro Max
+Version reviewed: 1.0 (96)
+
+Guideline 1.2 - Safety - User-Generated Content
+
+Issue Description
+
+We found in our review that the app includes user-generated content but does not have all the required precautions. Apps with user-generated content must take specific steps to moderate content and prevent abusive behavior.
+
+Next Steps
+
+To resolve this issue, revise the app to implement the following precautions: a mechanism for users to flag objectionable content and a mechanism for users to block abusive users (blocking should also notify the developer of the inappropriate content and should remove it from the user's feed instantly).
+
+Once the required precautions have been implemented, or if they are already in place, reply to this message with a screen recording captured on a physical device that demonstrates:
+
+- The EULA or terms of use agreement presented to users before registering or logging in
+- The mechanism for users to flag objectionable content
+- The mechanism for users to block abusive users
+
+Include the recording in the Notes field of the App Review Information section in App Store Connect for future submissions.
+
+Resources
+
+Learn more about our policies for user-generated content in guideline 1.2.
+Support
+- Reply to this message in your preferred language if you need assistance. If you need additional support, use the Contact Us module.
+- Consult with fellow developers and Apple engineers on the Apple Developer Forums.
+- Request an App Review Appointment at Meet with Apple to discuss your app's review. Appointments subject to availability during your local business hours on Tuesdays and Thursdays.
+- Provide feedback on this message and your review experience by completing a short survey.

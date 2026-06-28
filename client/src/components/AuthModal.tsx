@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useLocation } from "wouter";
+import { useLocation, Link } from "wouter";
 import {
   Dialog,
   DialogContent,
@@ -230,6 +230,12 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
                 <Button type="submit" className="w-full" disabled={isLoading} data-testid="button-login-submit">
                   {isLoading ? "Logging in..." : "Login"}
                 </Button>
+                <p className="text-xs text-muted-foreground text-center pt-1">
+                  By continuing you agree to our{" "}
+                  <a href="/terms" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground" data-testid="link-terms-login">Terms of Service</a>
+                  {" "}and{" "}
+                  <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground" data-testid="link-privacy-login">Privacy Policy</a>.
+                </p>
               </form>
             </Form>
           </TabsContent>
@@ -279,6 +285,13 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
                 <Button type="submit" className="w-full" disabled={isLoading} data-testid="button-signup-submit">
                   {isLoading ? "Creating account..." : "Sign Up"}
                 </Button>
+                <p className="text-xs text-muted-foreground text-center pt-1">
+                  By creating an account you agree to our{" "}
+                  <a href="/terms" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground" data-testid="link-terms-signup">Terms of Service</a>
+                  {" "}and{" "}
+                  <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground" data-testid="link-privacy-signup">Privacy Policy</a>.
+                  TalkOnce prohibits illegal content, harassment, and abuse.
+                </p>
               </form>
             </Form>
           </TabsContent>
