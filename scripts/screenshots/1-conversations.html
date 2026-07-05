@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="_shared.css" />
+<style>
+  .header {
+    padding: 150px 56px 30px 56px;
+  }
+  .header h1 { font-size: 60px; font-weight: 800; }
+  .search {
+    margin: 30px 56px 10px 56px;
+    background: #16161f;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 20px;
+    height: 96px;
+    display: flex;
+    align-items: center;
+    padding: 0 32px;
+    color: #6b7280;
+    font-size: 32px;
+  }
+  .list { flex: 1; overflow: hidden; padding-top: 20px; }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    padding: 30px 56px;
+    border-left: 6px solid transparent;
+  }
+  .row.active { border-left-color: #3b82f6; background: rgba(59,130,246,0.08); }
+  .avatar {
+    width: 110px; height: 110px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 42px; font-weight: 700; color: white; flex-shrink: 0;
+    position: relative;
+  }
+  .online-dot {
+    position: absolute; bottom: 4px; right: 4px;
+    width: 26px; height: 26px; border-radius: 50%;
+    background: #22c55e; border: 4px solid #0a0a0f;
+  }
+  .row-content { flex: 1; min-width: 0; }
+  .row-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .name { font-size: 38px; font-weight: 600; }
+  .time { font-size: 28px; color: #6b7280; }
+  .preview { font-size: 32px; color: #9ca3af; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 780px; }
+  .preview.unread { color: #e5e7eb; font-weight: 500; }
+  .unread-badge {
+    background: #3b82f6; color: white; font-size: 26px; font-weight: 700;
+    min-width: 48px; height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; padding: 0 14px;
+  }
+  .group-icon { font-size: 26px; color: #9ca3af; margin-right: 8px; }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="statusbar">
+    <span>9:41</span>
+    <span>TalkOnce</span>
+  </div>
+
+  <div class="caption-overlay top">
+    <div class="badge">QUANTUM-ENCRYPTED</div>
+    <div class="caption-headline">All your chats.<br/><span class="accent">Zero data collected.</span></div>
+  </div>
+
+  <div class="header" style="padding-top:340px;">
+    <h1>Messages</h1>
+  </div>
+  <div class="search">Search conversations</div>
+
+  <div class="list">
+    <div class="row active">
+      <div class="avatar" style="background:#3b82f6;">M<span class="online-dot"></span></div>
+      <div class="row-content">
+        <div class="row-top"><span class="name">Maya Chen</span><span class="time">2m ago</span></div>
+        <div class="preview unread">Did you see the new wallet update?</div>
+      </div>
+      <div class="unread-badge">3</div>
+    </div>
+    <div class="row">
+      <div class="avatar" style="background:#8b5cf6;">👥</div>
+      <div class="row-content">
+        <div class="row-top"><span class="name"><span class="group-icon">GROUP</span>Weekend Crew</span><span class="time">14m ago</span></div>
+        <div class="preview">Alex: Let's meet at 7pm tonight</div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="avatar" style="background:#f59e0b;">J<span class="online-dot"></span></div>
+      <div class="row-content">
+        <div class="row-top"><span class="name">Jordan Lee</span><span class="time">1h ago</span></div>
+        <div class="preview">Sent you 25 QP</div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="avatar" style="background:#ec4899;">S</div>
+      <div class="row-content">
+        <div class="row-top"><span class="name">Sam Rivera</span><span class="time">3h ago</span></div>
+        <div class="preview">Thanks for the anonymous tip 🔒</div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="avatar" style="background:#10b981;">A<span class="online-dot"></span></div>
+      <div class="row-content">
+        <div class="row-top"><span class="name">Anonymous_7x2q</span><span class="time">5h ago</span></div>
+        <div class="preview">Image</div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="avatar" style="background:#6366f1;">R</div>
+      <div class="row-content">
+        <div class="row-top"><span class="name">Riley Park</span><span class="time">Yesterday</span></div>
+        <div class="preview">This message disappears in 3 days</div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="avatar" style="background:#ef4444;">N</div>
+      <div class="row-content">
+        <div class="row-top"><span class="name">Noah Kim</span><span class="time">2d ago</span></div>
+        <div class="preview">Got it, see you then!</div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

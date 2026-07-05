@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="_shared.css" />
+<style>
+  .header { padding: 150px 56px 20px 56px; }
+  .header h1 { font-size: 60px; font-weight: 800; }
+  .balance-card {
+    margin: 30px 56px; padding: 48px; border-radius: 36px;
+    background: linear-gradient(135deg, #1d4ed8, #0f172a);
+    border: 1px solid rgba(56,189,248,0.25);
+  }
+  .balance-card .label { font-size: 28px; color: #bfdbfe; font-weight: 600; }
+  .balance-card .amount { font-size: 88px; font-weight: 800; margin-top: 14px; }
+  .balance-card .amount .unit { font-size: 40px; color: #93c5fd; margin-left: 12px; }
+  .balance-card .usd { font-size: 30px; color: #93c5fd; margin-top: 10px; }
+  .actions { display: flex; gap: 24px; padding: 0 56px 20px 56px; }
+  .action-btn {
+    flex: 1; height: 120px; border-radius: 24px; background: #16161f;
+    border: 1px solid rgba(255,255,255,0.08);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  }
+  .action-btn .icon { font-size: 36px; }
+  .action-btn .label { font-size: 24px; color: #e5e7eb; font-weight: 600; }
+  .section-title { padding: 30px 56px 10px 56px; font-size: 32px; font-weight: 700; }
+  .tx-row {
+    display: flex; align-items: center; gap: 26px; padding: 26px 56px;
+  }
+  .tx-icon {
+    width: 92px; height: 92px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 34px; flex-shrink: 0;
+  }
+  .tx-info { flex: 1; }
+  .tx-info .name { font-size: 32px; font-weight: 600; }
+  .tx-info .time { font-size: 24px; color: #6b7280; margin-top: 4px; }
+  .tx-amount { font-size: 32px; font-weight: 700; }
+  .tx-amount.pos { color: #22c55e; }
+  .tx-amount.neg { color: #f87171; }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="statusbar"><span>9:41</span><span>TalkOnce</span></div>
+
+  <div class="caption-overlay top">
+    <div class="badge">BUILT-IN CRYPTO WALLET</div>
+    <div class="caption-headline">Send money as easily<br/>as sending a <span class="accent">message.</span></div>
+  </div>
+
+  <div class="header" style="margin-top:300px;">
+    <h1>Wallet</h1>
+  </div>
+
+  <div class="balance-card">
+    <div class="label">Total Balance</div>
+    <div class="amount">1,248.50<span class="unit">QP</span></div>
+    <div class="usd">≈ $2,496.10 USD</div>
+  </div>
+
+  <div class="actions">
+    <div class="action-btn"><div class="icon">↑</div><div class="label">Send</div></div>
+    <div class="action-btn"><div class="icon">↓</div><div class="label">Receive</div></div>
+    <div class="action-btn"><div class="icon">⇄</div><div class="label">Trade</div></div>
+  </div>
+
+  <div class="section-title">Recent Activity</div>
+  <div class="tx-row">
+    <div class="tx-icon" style="background:rgba(34,197,94,0.15); color:#22c55e;">↓</div>
+    <div class="tx-info"><div class="name">Received from Jordan Lee</div><div class="time">2 hours ago</div></div>
+    <div class="tx-amount pos">+25.00</div>
+  </div>
+  <div class="tx-row">
+    <div class="tx-icon" style="background:rgba(248,113,113,0.15); color:#f87171;">↑</div>
+    <div class="tx-info"><div class="name">Sent to Maya Chen</div><div class="time">Yesterday</div></div>
+    <div class="tx-amount neg">-25.00</div>
+  </div>
+  <div class="tx-row">
+    <div class="tx-icon" style="background:rgba(59,130,246,0.15); color:#3b82f6;">⇄</div>
+    <div class="tx-info"><div class="name">DEX trade · QP → USD</div><div class="time">2 days ago</div></div>
+    <div class="tx-amount neg">-100.00</div>
+  </div>
+  <div class="tx-row">
+    <div class="tx-icon" style="background:rgba(34,197,94,0.15); color:#22c55e;">↓</div>
+    <div class="tx-info"><div class="name">Received from Sam Rivera</div><div class="time">3 days ago</div></div>
+    <div class="tx-amount pos">+50.00</div>
+  </div>
+</div>
+</body>
+</html>
