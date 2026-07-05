@@ -30,6 +30,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const userIdToLocalId = new Map<string, string>();
   const localIdToUserId = new Map<string, string>();
 
+  // Enforce account bans across the API (moderation - Apple Guideline 2.1)
+  app.use("/api", async (req, res, next) => {
+    if (req.path.startsWith("/admin") || req.path === "/health" || req.path.startsWith("/auth/")) {
+      return next();
+    }
+    const headerUserId = req.headers["x-user-id"] as string | undefined;
+    if (!headerUserId) return next();
+    try {
+      const mappedId = localIdToUserId.get(headerUserId) || headerUserId;
+      const user = await storage.getUser(mappedId);
+      if (user?.isBanned) {
+        return res.status(403).json({ error: "This account has been suspended for violating our community guidelines." });
+      }
+    } catch {
+      // If lookup fails, don't block the request here - individual routes will handle auth
+    }
+    next();
+  });
+
   // Helper to resolve user ID from header (handles both local IDs and database IDs)
   async function resolveUserId(headerUserId: string | undefined): Promise<string | null> {
     if (!headerUserId) return null;
@@ -251,6 +270,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const isValidPassword = await bcrypt.compare(password, user.passwordHash);
       if (!isValidPassword) {
         return res.status(401).json({ error: "Invalid username or password" });
+      }
+
+      if (user.isBanned) {
+        return res.status(403).json({ error: "This account has been suspended for violating our community guidelines." });
       }
 
       const localUserId = req.headers["x-user-id"] as string;
@@ -2033,6 +2056,57 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error kicking group member:", error);
       res.status(500).json({ error: "Failed to kick member" });
+    }
+  });
+
+  // Admin: Get all moderation reports
+  app.get("/api/admin/reports", async (_req, res) => {
+    try {
+      const reports = await storage.getAllUserReports();
+      res.json(reports);
+    } catch (error) {
+      console.error("Error fetching reports:", error);
+      res.status(500).json({ error: "Failed to fetch reports" });
+    }
+  });
+
+  // Admin: Take moderation action on a report (dismiss, warn, ban)
+  app.post("/api/admin/reports/:reportId/action", async (req, res) => {
+    try {
+      const { reportId } = req.params;
+      const { action, reportedUserId } = req.body;
+
+      if (!["dismiss", "warn", "ban"].includes(action)) {
+        return res.status(400).json({ error: "Invalid action" });
+      }
+
+      if (action === "dismiss") {
+        await storage.updateUserReportStatus(reportId, "dismissed");
+      } else if (action === "warn") {
+        if (!reportedUserId) {
+          return res.status(400).json({ error: "reportedUserId is required for warn action" });
+        }
+        await storage.updateUserReportStatus(reportId, "resolved");
+        wsService.sendToUser(reportedUserId, {
+          type: "moderation_warning",
+          message: "You have received a warning for violating our community guidelines. Further violations may result in a permanent ban.",
+        });
+      } else if (action === "ban") {
+        if (!reportedUserId) {
+          return res.status(400).json({ error: "reportedUserId is required for ban action" });
+        }
+        await storage.banUser(reportedUserId);
+        await storage.updateUserReportStatus(reportId, "resolved");
+        wsService.sendToUser(reportedUserId, {
+          type: "moderation_banned",
+          message: "Your account has been suspended for violating our community guidelines.",
+        });
+      }
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error taking moderation action:", error);
+      res.status(500).json({ error: "Failed to take moderation action" });
     }
   });
 

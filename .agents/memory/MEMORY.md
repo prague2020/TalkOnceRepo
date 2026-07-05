@@ -1,0 +1,1 @@
+- [Moderation & ban enforcement](moderation-ban-enforcement.md) — how account bans are enforced app-wide (Apple 2.1 content moderation)

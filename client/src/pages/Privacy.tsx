@@ -171,6 +171,18 @@ export default function Privacy() {
           </section>
 
           <section className="space-y-4">
+            <div className="flex items-center gap-2">
+              <Shield className="w-6 h-6 text-blue-500" />
+              <h2 className="text-2xl font-semibold">Content Moderation</h2>
+            </div>
+            <p className="text-muted-foreground leading-relaxed">
+              While message content is end-to-end encrypted and unreadable by us, users can report abusive
+              messages or accounts directly in the app; our moderation team reviews these reports and may
+              warn or permanently suspend accounts that violate our community guidelines.
+            </p>
+          </section>
+
+          <section className="space-y-4">
             <h2 className="text-2xl font-semibold">Contact Us</h2>
             <p className="text-muted-foreground leading-relaxed">
               If you have questions about this privacy policy or our privacy practices, 

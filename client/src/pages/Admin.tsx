@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Database, RefreshCw, Trash2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Loader2, Database, RefreshCw, Trash2, Flag, ShieldOff, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
 
 interface DbStatus {
   totalUsers: number;
@@ -21,13 +23,80 @@ interface DbStatus {
   }>;
 }
 
+interface UserReportItem {
+  id: string;
+  reporterId: string;
+  reportedUserId: string;
+  reporterName: string;
+  reportedUserName: string;
+  conversationId: string | null;
+  reason: string;
+  description: string | null;
+  status: string;
+  createdAt: string;
+}
+
 export default function Admin() {
   const [isSeeding, setIsSeeding] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [isLoadingStatus, setIsLoadingStatus] = useState(false);
   const [seedLogs, setSeedLogs] = useState<string[]>([]);
   const [dbStatus, setDbStatus] = useState<DbStatus | null>(null);
+  const [reports, setReports] = useState<UserReportItem[]>([]);
+  const [isLoadingReports, setIsLoadingReports] = useState(false);
+  const [actioningId, setActioningId] = useState<string | null>(null);
   const { toast } = useToast();
+
+  const loadReports = async () => {
+    setIsLoadingReports(true);
+    try {
+      const data = await apiRequest("GET", "/api/admin/reports");
+      setReports(data);
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Failed to load reports",
+        description: String(error),
+      });
+    } finally {
+      setIsLoadingReports(false);
+    }
+  };
+
+  useEffect(() => {
+    loadReports();
+  }, []);
+
+  const handleReportAction = async (report: UserReportItem, action: "dismiss" | "warn" | "ban") => {
+    setActioningId(report.id);
+    try {
+      await apiRequest("POST", `/api/admin/reports/${report.id}/action`, {
+        action,
+        reportedUserId: report.reportedUserId,
+      });
+      toast({
+        title:
+          action === "dismiss"
+            ? "Report dismissed"
+            : action === "warn"
+            ? "User warned"
+            : "User banned",
+        description:
+          action === "ban"
+            ? `${report.reportedUserName} can no longer sign in.`
+            : undefined,
+      });
+      await loadReports();
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Action failed",
+        description: String(error),
+      });
+    } finally {
+      setActioningId(null);
+    }
+  };
 
   const handleReset = async () => {
     setIsResetting(true);
@@ -133,6 +202,113 @@ export default function Admin() {
             <p className="text-muted-foreground">Manual control over database seeding and inspection</p>
           </div>
         </div>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Flag className="h-5 w-5" />
+                Moderation Reports
+              </CardTitle>
+              <CardDescription>
+                Review reported users and messages. Dismiss, warn, or ban violators.
+              </CardDescription>
+            </div>
+            <Button
+              onClick={loadReports}
+              disabled={isLoadingReports}
+              variant="outline"
+              data-testid="button-refresh-reports"
+            >
+              {isLoadingReports ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <RefreshCw className="mr-2 h-4 w-4" />
+              )}
+              Refresh
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {reports.length === 0 ? (
+              <p className="text-sm text-muted-foreground" data-testid="text-no-reports">
+                No reports have been filed.
+              </p>
+            ) : (
+              <div className="space-y-3" data-testid="list-reports">
+                {reports.map((report) => (
+                  <div
+                    key={report.id}
+                    className="rounded-md border p-4 space-y-3"
+                    data-testid={`card-report-${report.id}`}
+                  >
+                    <div className="flex items-start justify-between gap-4 flex-wrap">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-medium" data-testid={`text-reported-${report.id}`}>
+                            {report.reportedUserName}
+                          </span>
+                          <span className="text-sm text-muted-foreground">reported by</span>
+                          <span className="text-sm" data-testid={`text-reporter-${report.id}`}>
+                            {report.reporterName}
+                          </span>
+                          <Badge variant="secondary" data-testid={`badge-reason-${report.id}`}>
+                            {report.reason.replace(/_/g, " ")}
+                          </Badge>
+                          <Badge
+                            variant={report.status === "pending" ? "default" : "outline"}
+                            data-testid={`badge-status-${report.id}`}
+                          >
+                            {report.status}
+                          </Badge>
+                        </div>
+                        {report.description && (
+                          <p className="text-sm text-muted-foreground" data-testid={`text-description-${report.id}`}>
+                            "{report.description}"
+                          </p>
+                        )}
+                        <p className="text-xs text-muted-foreground">
+                          {new Date(report.createdAt).toLocaleString()}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={actioningId === report.id || report.status !== "pending"}
+                          onClick={() => handleReportAction(report, "dismiss")}
+                          data-testid={`button-dismiss-${report.id}`}
+                        >
+                          <ShieldCheck className="mr-2 h-4 w-4" />
+                          Dismiss
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={actioningId === report.id || report.status !== "pending"}
+                          onClick={() => handleReportAction(report, "warn")}
+                          data-testid={`button-warn-${report.id}`}
+                        >
+                          <ShieldAlert className="mr-2 h-4 w-4" />
+                          Warn
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          disabled={actioningId === report.id || report.status !== "pending"}
+                          onClick={() => handleReportAction(report, "ban")}
+                          data-testid={`button-ban-${report.id}`}
+                        >
+                          <ShieldOff className="mr-2 h-4 w-4" />
+                          Ban
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         <div className="grid gap-6 md:grid-cols-2">
           <Card>

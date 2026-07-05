@@ -18,6 +18,7 @@ export const users = pgTable("users", {
   isOnline: boolean("is_online").default(false),
   lastSeenVisibility: varchar("last_seen_visibility", { length: 20 }).default("everyone"),
   readReceiptsEnabled: boolean("read_receipts_enabled").default(true),
+  isBanned: boolean("is_banned").default(false).notNull(), // Suspended for moderation violations
   createdAt: timestamp("created_at").defaultNow(),
 });
 

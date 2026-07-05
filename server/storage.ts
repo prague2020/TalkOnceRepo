@@ -1,7 +1,8 @@
 import { db } from "./db";
 import { users, conversations, messages, messageReactions, payments, friendRequests, wallets, qpTransactions, groups, groupMembers, groupKeys, nftProfilePictures, userNftOwnership, trustBadges, userRatings, promoterStats, qpWithdrawals, stories, storyViews, livestreams, errorReports, blockedUsers, mutedConversations, favoriteConversations, userReports, adTopics, userInterests, userSessions, advertisers, adCampaigns, adImpressions, adPayments, userAdPreferences } from "@shared/schema";
-import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, MessageReactionGroup, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings, QpWithdrawal, InsertQpWithdrawal, UserWithNft, Story, InsertStory, StoryView, InsertStoryView, StoryWithUser, Livestream, InsertLivestream, ErrorReport, InsertErrorReport, GroupKey, AdTopic, InsertAdTopic, UserInterest, InsertUserInterest, Advertiser, InsertAdvertiser, AdCampaign, InsertAdCampaign, AdImpression, InsertAdImpression, AdPayment, InsertAdPayment, UserAdPreference, AdCampaignWithStats } from "@shared/schema";
+import type { User, InsertUser, Conversation, InsertConversation, Message, InsertMessage, Payment, InsertPayment, ConversationWithUser, MessageWithSender, MessageReactionGroup, FriendRequest, InsertFriendRequest, Wallet, InsertWallet, QpTransaction, InsertQpTransaction, QpTransactionWithUsers, Group, InsertGroup, GroupMember, InsertGroupMember, GroupWithMembers, NftProfilePicture, InsertNftProfilePicture, UserNftOwnership, InsertUserNftOwnership, NftProfilePictureWithOwnership, TrustBadge, InsertTrustBadge, UserRating, InsertUserRating, PromoterStats, InsertPromoterStats, TrustBadgeWithRatings, QpWithdrawal, InsertQpWithdrawal, UserWithNft, Story, InsertStory, StoryView, InsertStoryView, StoryWithUser, Livestream, InsertLivestream, ErrorReport, InsertErrorReport, GroupKey, AdTopic, InsertAdTopic, UserInterest, InsertUserInterest, Advertiser, InsertAdvertiser, AdCampaign, InsertAdCampaign, AdImpression, InsertAdImpression, AdPayment, InsertAdPayment, UserAdPreference, AdCampaignWithStats, UserReport } from "@shared/schema";
 import { eq, ne, and, or, desc, inArray, avg, count, sql as drizzleSql, lt, ilike } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import crypto from "crypto";
 
 export interface IStorage {
@@ -128,6 +129,9 @@ export interface IStorage {
   deleteConversation(conversationId: string): Promise<void>;
   
   createUserReport(reporterId: string, reportedUserId: string, reason: string, description?: string, conversationId?: string): Promise<void>;
+  getAllUserReports(): Promise<Array<import("@shared/schema").UserReport & { reporterName: string; reportedUserName: string }>>;
+  updateUserReportStatus(reportId: string, status: string): Promise<void>;
+  banUser(userId: string): Promise<void>;
   
   getConversationSettings(userId: string, conversationId: string): Promise<{ isMuted: boolean; isFavorite: boolean; mutedUntil: Date | null }>;
 }
@@ -1587,6 +1591,35 @@ export class DatabaseStorage implements IStorage {
       description: description || null,
       conversationId: conversationId || null,
     });
+  }
+
+  async getAllUserReports(): Promise<Array<UserReport & { reporterName: string; reportedUserName: string }>> {
+    const reporterAlias = alias(users, "reporter");
+    const reportedAlias = alias(users, "reported");
+    const result = await db
+      .select({
+        report: userReports,
+        reporterName: reporterAlias.displayName,
+        reportedUserName: reportedAlias.displayName,
+      })
+      .from(userReports)
+      .leftJoin(reporterAlias, eq(userReports.reporterId, reporterAlias.id))
+      .leftJoin(reportedAlias, eq(userReports.reportedUserId, reportedAlias.id))
+      .orderBy(desc(userReports.createdAt));
+
+    return result.map((r) => ({
+      ...r.report,
+      reporterName: r.reporterName || "Unknown",
+      reportedUserName: r.reportedUserName || "Unknown",
+    }));
+  }
+
+  async updateUserReportStatus(reportId: string, status: string): Promise<void> {
+    await db.update(userReports).set({ status }).where(eq(userReports.id, reportId));
+  }
+
+  async banUser(userId: string): Promise<void> {
+    await db.update(users).set({ isBanned: true }).where(eq(users.id, userId));
   }
 
   async getConversationSettings(

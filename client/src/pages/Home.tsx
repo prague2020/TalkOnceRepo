@@ -269,6 +269,20 @@ export default function Home() {
     } else if (message.type === "messages_read") {
       queryClient.invalidateQueries({ queryKey: ["/api/messages", message.conversationId] });
       queryClient.invalidateQueries({ queryKey: ["/api/messages", selectedConversationId] });
+    } else if (message.type === "moderation_warning") {
+      toast({
+        title: "Community Guidelines Warning",
+        description: message.message || "You have received a warning for violating our community guidelines.",
+        variant: "destructive",
+      });
+    } else if (message.type === "moderation_banned") {
+      toast({
+        title: "Account Suspended",
+        description: message.message || "Your account has been suspended for violating our community guidelines.",
+        variant: "destructive",
+      });
+      localStorage.removeItem("authUser");
+      setTimeout(() => window.location.reload(), 2000);
     }
   }, [toast, selectedConversationId, currentUser?.id]);
 
