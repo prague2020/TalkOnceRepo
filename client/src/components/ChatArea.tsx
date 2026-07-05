@@ -34,6 +34,7 @@ interface ChatAreaProps {
   onOpenForward?: (message: MessageWithSender) => void;
   searchOpen?: boolean;
   onSearchClose?: () => void;
+  isOtherUserBlocked?: boolean;
 }
 
 export function ChatArea({
@@ -49,6 +50,7 @@ export function ChatArea({
   onOpenForward,
   searchOpen: externalSearchOpen,
   onSearchClose,
+  isOtherUserBlocked,
 }: ChatAreaProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messageRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -67,10 +69,15 @@ export function ChatArea({
   const [pinnedDismissed, setPinnedDismissed] = useState(false);
   const [localMessages, setLocalMessages] = useState<MessageWithSender[]>(messages);
 
-  // Keep local messages in sync with props
+  // Keep local messages in sync with props. If the other user is blocked,
+  // instantly hide their messages from the feed (Apple Guideline 1.2).
   useEffect(() => {
-    setLocalMessages(messages);
-  }, [messages]);
+    setLocalMessages(
+      isOtherUserBlocked
+        ? messages.filter((m) => m.senderId === currentUserId)
+        : messages
+    );
+  }, [messages, isOtherUserBlocked, currentUserId]);
 
   // Reset state when conversation changes
   useEffect(() => {

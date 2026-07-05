@@ -50,7 +50,10 @@ export default function Home() {
     equippedNftId?: string | null;
     nftImageUrl?: string | null;
   } | null>(null);
-  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("conversation") || null;
+  });
   const [selectedUserProfile, setSelectedUserProfile] = useState<User | null>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(isNative);
   const [, navigate] = useLocation();
@@ -885,6 +888,7 @@ export default function Home() {
                   : selectedConversation.otherUser?.displayName || "User"
               }
               otherUserPublicKey={selectedConversation.otherUser?.publicKey || undefined}
+              isOtherUserBlocked={conversationSettings[selectedConversation.id]?.isBlocked}
               onSendMessage={handleSendMessage}
               isLoading={messagesLoading}
               onOpenForward={setForwardMessage}

@@ -1476,6 +1476,14 @@ export class DatabaseStorage implements IStorage {
     
     if (existing.length === 0) {
       await db.insert(blockedUsers).values({ blockerId, blockedId });
+      // Apple Guideline 1.2: blocking a user must also notify the developer
+      // of the potentially inappropriate content, not just silence them.
+      await this.createUserReport(
+        blockerId,
+        blockedId,
+        "blocked_user",
+        "Automatically reported: user was blocked by another user."
+      );
     }
   }
 

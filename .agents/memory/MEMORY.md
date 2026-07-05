@@ -1,1 +1,2 @@
 - [Moderation & ban enforcement](moderation-ban-enforcement.md) — how account bans are enforced app-wide (Apple 2.1 content moderation)
+- [Admin panel authentication](admin-panel-auth.md) — /admin routes/UI gated by ADMIN_SECRET header, fails closed if unset

@@ -12,6 +12,7 @@ export async function apiRequest<T = any>(
   method: string,
   url: string,
   data?: unknown | undefined,
+  extraHeaders?: Record<string, string>,
 ): Promise<T> {
   const userId = getCurrentUserId();
   
@@ -22,6 +23,7 @@ export async function apiRequest<T = any>(
       headers: {
         ...(data ? { "Content-Type": "application/json" } : {}),
         ...(userId ? { "x-user-id": userId } : {}),
+        ...(extraHeaders || {}),
       },
       body: data ? JSON.stringify(data) : undefined,
       credentials: "include",

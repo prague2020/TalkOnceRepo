@@ -30,6 +30,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const userIdToLocalId = new Map<string, string>();
   const localIdToUserId = new Map<string, string>();
 
+  // Protect all moderation/admin endpoints with a shared secret header.
+  // If ADMIN_SECRET is not configured, deny access by default (fail closed).
+  app.use("/api/admin", (req, res, next) => {
+    const providedSecret = req.headers["x-admin-secret"] as string | undefined;
+    const expectedSecret = process.env.ADMIN_SECRET;
+    if (!expectedSecret || !providedSecret || providedSecret !== expectedSecret) {
+      return res.status(403).json({ error: "Admin authentication required" });
+    }
+    next();
+  });
+
   // Enforce account bans across the API (moderation - Apple Guideline 2.1)
   app.use("/api", async (req, res, next) => {
     if (req.path.startsWith("/admin") || req.path === "/health" || req.path.startsWith("/auth/")) {
@@ -153,6 +164,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userWithNft = await storage.getUserWithNft(userId);
       if (!userWithNft) {
         return res.status(404).json({ error: "User not found" });
+      }
+
+      if (userWithNft.isBanned) {
+        return res.status(403).json({ error: "This account has been suspended for violating our community guidelines." });
       }
 
       // Update online status and last seen

@@ -2,9 +2,12 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Database, RefreshCw, Trash2, Flag, ShieldOff, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Loader2, Database, RefreshCw, Trash2, Flag, ShieldOff, ShieldAlert, ShieldCheck, Lock, MessageSquare } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+
+const ADMIN_SECRET_STORAGE_KEY = "adminSecret";
 
 interface DbStatus {
   totalUsers: number;
@@ -45,18 +48,31 @@ export default function Admin() {
   const [reports, setReports] = useState<UserReportItem[]>([]);
   const [isLoadingReports, setIsLoadingReports] = useState(false);
   const [actioningId, setActioningId] = useState<string | null>(null);
+  const [adminSecret, setAdminSecret] = useState<string>(
+    () => sessionStorage.getItem(ADMIN_SECRET_STORAGE_KEY) || ""
+  );
+  const [secretInput, setSecretInput] = useState("");
   const { toast } = useToast();
 
+  const adminHeaders = () => ({ "x-admin-secret": adminSecret });
+
+  const handleUnlock = () => {
+    if (!secretInput.trim()) return;
+    sessionStorage.setItem(ADMIN_SECRET_STORAGE_KEY, secretInput.trim());
+    setAdminSecret(secretInput.trim());
+  };
+
   const loadReports = async () => {
+    if (!adminSecret) return;
     setIsLoadingReports(true);
     try {
-      const data = await apiRequest("GET", "/api/admin/reports");
+      const data = await apiRequest("GET", "/api/admin/reports", undefined, adminHeaders());
       setReports(data);
     } catch (error) {
       toast({
         variant: "destructive",
         title: "Failed to load reports",
-        description: String(error),
+        description: "Check that your admin secret is correct.",
       });
     } finally {
       setIsLoadingReports(false);
@@ -64,16 +80,18 @@ export default function Admin() {
   };
 
   useEffect(() => {
-    loadReports();
-  }, []);
+    if (adminSecret) loadReports();
+  }, [adminSecret]);
 
   const handleReportAction = async (report: UserReportItem, action: "dismiss" | "warn" | "ban") => {
     setActioningId(report.id);
     try {
-      await apiRequest("POST", `/api/admin/reports/${report.id}/action`, {
-        action,
-        reportedUserId: report.reportedUserId,
-      });
+      await apiRequest(
+        "POST",
+        `/api/admin/reports/${report.id}/action`,
+        { action, reportedUserId: report.reportedUserId },
+        adminHeaders()
+      );
       toast({
         title:
           action === "dismiss"
@@ -104,6 +122,7 @@ export default function Admin() {
     try {
       const response = await fetch("/api/admin/reset", {
         method: "POST",
+        headers: adminHeaders(),
       });
       
       if (!response.ok) {
@@ -140,6 +159,7 @@ export default function Admin() {
     try {
       const response = await fetch("/api/admin/seed", {
         method: "POST",
+        headers: adminHeaders(),
       });
       
       if (!response.ok) {
@@ -174,7 +194,9 @@ export default function Admin() {
   const loadDbStatus = async () => {
     setIsLoadingStatus(true);
     try {
-      const response = await fetch("/api/admin/db-status");
+      const response = await fetch("/api/admin/db-status", {
+        headers: adminHeaders(),
+      });
       
       if (!response.ok) {
         throw new Error(`Failed to load status: ${response.statusText}`);
@@ -192,6 +214,37 @@ export default function Admin() {
       setIsLoadingStatus(false);
     }
   };
+
+  if (!adminSecret) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-8">
+        <Card className="w-full max-w-sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Lock className="h-5 w-5" />
+              Admin Access
+            </CardTitle>
+            <CardDescription>
+              Enter the admin secret to access moderation and database tools.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Input
+              type="password"
+              placeholder="Admin secret"
+              value={secretInput}
+              onChange={(e) => setSecretInput(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleUnlock()}
+              data-testid="input-admin-secret"
+            />
+            <Button className="w-full" onClick={handleUnlock} data-testid="button-unlock-admin">
+              Unlock
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen p-8">
@@ -266,9 +319,21 @@ export default function Admin() {
                             "{report.description}"
                           </p>
                         )}
-                        <p className="text-xs text-muted-foreground">
-                          {new Date(report.createdAt).toLocaleString()}
-                        </p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-xs text-muted-foreground">
+                            {new Date(report.createdAt).toLocaleString()}
+                          </p>
+                          {report.conversationId && (
+                            <a
+                              href={`/?conversation=${report.conversationId}`}
+                              className="text-xs text-primary inline-flex items-center gap-1 hover-elevate rounded-md px-1.5 py-0.5"
+                              data-testid={`link-conversation-${report.id}`}
+                            >
+                              <MessageSquare className="h-3 w-3" />
+                              View conversation
+                            </a>
+                          )}
+                        </div>
                       </div>
                       <div className="flex items-center gap-2 flex-wrap">
                         <Button
