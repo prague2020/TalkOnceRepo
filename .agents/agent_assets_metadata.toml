@@ -167,3 +167,39 @@ id = "ZG05NqNSW09pOzsBWgOsw"
 uri = "file://attached_assets/screenshots/screenshot_send_qp.png"
 type = "image"
 title = "screenshot_send_qp.png — 1284×2778"
+
+[[outputs]]
+id = "-89y8sjuFig14KTp0wEIB"
+uri = "file://attached_assets/screenshots/1-conversations.png"
+type = "image"
+title = "1. Conversations"
+
+[[outputs]]
+id = "tDJcRGNFg2uVWuedYYJH4"
+uri = "file://attached_assets/screenshots/2-chat.png"
+type = "image"
+title = "2. Active Chat"
+
+[[outputs]]
+id = "vTbrXAzSxnBvhNxwlIb_z"
+uri = "file://attached_assets/screenshots/3-stories.png"
+type = "image"
+title = "3. Stories Feed"
+
+[[outputs]]
+id = "KRIV9xeZIlaB1qggZI9C1"
+uri = "file://attached_assets/screenshots/4-wallet.png"
+type = "image"
+title = "4. QP Wallet"
+
+[[outputs]]
+id = "jeYO7473EbXRqHjV5a4cw"
+uri = "file://attached_assets/screenshots/5-settings.png"
+type = "image"
+title = "5. Settings"
+
+[[outputs]]
+id = "YeRU3qzaLIahImj2zwX_C"
+uri = "file://attached_assets/screenshots/UPLOAD_INSTRUCTIONS.md"
+type = "text"
+title = "Upload Instructions"
