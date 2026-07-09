@@ -48,6 +48,9 @@ interface AuthModalProps {
 
 export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymous }: AuthModalProps) {
   const [isLoading, setIsLoading] = useState(false);
+  const [signupTermsAccepted, setSignupTermsAccepted] = useState(false);
+  const [loginTermsAccepted, setLoginTermsAccepted] = useState(false);
+  const [anonTermsAccepted, setAnonTermsAccepted] = useState(false);
   const { toast } = useToast();
   const [, setLocation] = useLocation();
 
@@ -227,15 +230,25 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
                     </FormItem>
                   )}
                 />
-                <Button type="submit" className="w-full" disabled={isLoading} data-testid="button-login-submit">
+                <label className="flex items-start gap-2 cursor-pointer" data-testid="label-terms-login">
+                  <input
+                    type="checkbox"
+                    checked={loginTermsAccepted}
+                    onChange={e => setLoginTermsAccepted(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border accent-primary"
+                    data-testid="checkbox-terms-login"
+                  />
+                  <span className="text-xs text-muted-foreground leading-relaxed">
+                    I agree to the{" "}
+                    <a href="/terms" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground" data-testid="link-terms-login">Terms of Service</a>
+                    {" "}and{" "}
+                    <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground" data-testid="link-privacy-login">Privacy Policy</a>.
+                    TalkOnce prohibits illegal content, harassment, and abuse.
+                  </span>
+                </label>
+                <Button type="submit" className="w-full" disabled={isLoading || !loginTermsAccepted} data-testid="button-login-submit">
                   {isLoading ? "Logging in..." : "Login"}
                 </Button>
-                <p className="text-xs text-muted-foreground text-center pt-1">
-                  By continuing you agree to our{" "}
-                  <a href="/terms" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground" data-testid="link-terms-login">Terms of Service</a>
-                  {" "}and{" "}
-                  <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground" data-testid="link-privacy-login">Privacy Policy</a>.
-                </p>
               </form>
             </Form>
           </TabsContent>
@@ -282,27 +295,52 @@ export function AuthModal({ open, onOpenChange, onAuthSuccess, onContinueAnonymo
                     </FormItem>
                   )}
                 />
-                <Button type="submit" className="w-full" disabled={isLoading} data-testid="button-signup-submit">
+                <label className="flex items-start gap-2 cursor-pointer" data-testid="label-terms-signup">
+                  <input
+                    type="checkbox"
+                    checked={signupTermsAccepted}
+                    onChange={e => setSignupTermsAccepted(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border accent-primary"
+                    data-testid="checkbox-terms-signup"
+                  />
+                  <span className="text-xs text-muted-foreground leading-relaxed">
+                    I agree to the{" "}
+                    <a href="/terms" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground" data-testid="link-terms-signup">Terms of Service</a>
+                    {" "}and{" "}
+                    <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground" data-testid="link-privacy-signup">Privacy Policy</a>.
+                    TalkOnce prohibits illegal content, harassment, and abuse.
+                  </span>
+                </label>
+                <Button type="submit" className="w-full" disabled={isLoading || !signupTermsAccepted} data-testid="button-signup-submit">
                   {isLoading ? "Creating account..." : "Sign Up"}
                 </Button>
-                <p className="text-xs text-muted-foreground text-center pt-1">
-                  By creating an account you agree to our{" "}
-                  <a href="/terms" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground" data-testid="link-terms-signup">Terms of Service</a>
-                  {" "}and{" "}
-                  <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground" data-testid="link-privacy-signup">Privacy Policy</a>.
-                  TalkOnce prohibits illegal content, harassment, and abuse.
-                </p>
               </form>
             </Form>
           </TabsContent>
         </Tabs>
 
         {onContinueAnonymous && (
-          <div className="mt-4">
+          <div className="mt-4 space-y-3">
+            <label className="flex items-start gap-2 cursor-pointer" data-testid="label-terms-anon">
+              <input
+                type="checkbox"
+                checked={anonTermsAccepted}
+                onChange={e => setAnonTermsAccepted(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border accent-primary"
+                data-testid="checkbox-terms-anon"
+              />
+              <span className="text-xs text-muted-foreground leading-relaxed">
+                I agree to the{" "}
+                <a href="/terms" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground">Terms of Service</a>
+                {" "}and{" "}
+                <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground">Privacy Policy</a>.
+              </span>
+            </label>
             <Button 
               variant="outline" 
               className="w-full" 
               onClick={onContinueAnonymous}
+              disabled={!anonTermsAccepted}
               data-testid="button-continue-anonymous"
             >
               Continue as Guest

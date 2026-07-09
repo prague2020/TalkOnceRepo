@@ -16,7 +16,16 @@ import { GroupAdminPanel } from "@/components/GroupAdminPanel";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Shield, Settings, X, Search, Radio } from "lucide-react";
+import { Menu, User as UserIcon, LogOut, Video, Phone, DollarSign, Wallet, Users, MessageSquare, UserCircle, Lock, Shield, Settings, X, Search, Radio, Ban, Flag } from "lucide-react";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useLocation } from "wouter";
 import { NetworkSettings } from "@/components/NetworkSettings";
@@ -77,6 +86,10 @@ export default function Home() {
   const [isNetworkSettingsOpen, setIsNetworkSettingsOpen] = useState(false);
   const [forwardMessage, setForwardMessage] = useState<MessageWithSender | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [showBlockDialog, setShowBlockDialog] = useState(false);
+  const [showReportDialog, setShowReportDialog] = useState(false);
+  const [headerReportReason, setHeaderReportReason] = useState("");
+  const [isHeaderActionSubmitting, setIsHeaderActionSubmitting] = useState(false);
   const [livestreamState, setLivestreamState] = useState<{
     open: boolean;
     groupId: string | null;
@@ -427,6 +440,42 @@ export default function Home() {
   const handleConversationDeleted = useCallback(() => {
     setSelectedConversationId(null);
   }, []);
+
+  const handleBlockFromHeader = async () => {
+    const otherUser = selectedConversation?.otherUser;
+    if (!otherUser) return;
+    setIsHeaderActionSubmitting(true);
+    try {
+      await apiRequest("POST", `/api/users/${otherUser.id}/block`);
+      queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/conversations/settings"] });
+      setShowBlockDialog(false);
+      toast({ title: "User blocked", description: `${otherUser.displayName} has been blocked. Their messages are hidden from your feed.` });
+    } catch {
+      toast({ title: "Error", description: "Failed to block user", variant: "destructive" });
+    } finally {
+      setIsHeaderActionSubmitting(false);
+    }
+  };
+
+  const handleReportFromHeader = async () => {
+    const otherUser = selectedConversation?.otherUser;
+    if (!otherUser || !headerReportReason) return;
+    setIsHeaderActionSubmitting(true);
+    try {
+      await apiRequest("POST", `/api/users/${otherUser.id}/report`, {
+        reason: headerReportReason,
+        conversationId: selectedConversationId,
+      });
+      setShowReportDialog(false);
+      setHeaderReportReason("");
+      toast({ title: "Report submitted", description: "Our team will review this within 24 hours." });
+    } catch {
+      toast({ title: "Error", description: "Failed to submit report", variant: "destructive" });
+    } finally {
+      setIsHeaderActionSubmitting(false);
+    }
+  };
 
   const handleStartGroupCall = () => {
     if (!selectedConversation?.isGroup || !selectedConversation.group || !currentUser) return;
@@ -853,6 +902,24 @@ export default function Home() {
                       <DollarSign className="h-5 w-5" />
                     </Button>
                     )}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setShowReportDialog(true)}
+                      title="Report user"
+                      data-testid="button-report-user"
+                    >
+                      <Flag className="h-5 w-5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setShowBlockDialog(true)}
+                      title={conversationSettings[selectedConversation.id]?.isBlocked ? "Unblock user" : "Block user"}
+                      data-testid="button-block-user"
+                    >
+                      <Ban className="h-5 w-5" />
+                    </Button>
                   </>
                 )}
                 <Button
@@ -972,6 +1039,87 @@ export default function Home() {
         onOpenChange={setIsCreateGroupOpen}
         currentUserId={currentUser.id}
       />
+
+      {/* Block user confirmation dialog */}
+      <AlertDialog open={showBlockDialog} onOpenChange={setShowBlockDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {conversationSettings[selectedConversation?.id ?? ""]?.isBlocked
+                ? `Unblock ${selectedConversation?.otherUser?.displayName || "this user"}?`
+                : `Block ${selectedConversation?.otherUser?.displayName || "this user"}?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {conversationSettings[selectedConversation?.id ?? ""]?.isBlocked
+                ? "This user will be able to send you messages again."
+                : "Blocked users cannot message you and their content is removed from your feed instantly. This also sends an automatic report to our moderation team."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isHeaderActionSubmitting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isHeaderActionSubmitting}
+              onClick={async () => {
+                if (conversationSettings[selectedConversation?.id ?? ""]?.isBlocked) {
+                  setIsHeaderActionSubmitting(true);
+                  try {
+                    await apiRequest("DELETE", `/api/users/${selectedConversation!.otherUser!.id}/block`);
+                    queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+                    queryClient.invalidateQueries({ queryKey: ["/api/conversations/settings"] });
+                    setShowBlockDialog(false);
+                    toast({ title: "User unblocked" });
+                  } catch {
+                    toast({ title: "Error", description: "Failed to unblock user", variant: "destructive" });
+                  } finally {
+                    setIsHeaderActionSubmitting(false);
+                  }
+                } else {
+                  handleBlockFromHeader();
+                }
+              }}
+              className={conversationSettings[selectedConversation?.id ?? ""]?.isBlocked ? "" : "bg-destructive text-destructive-foreground"}
+              data-testid="button-confirm-block"
+            >
+              {isHeaderActionSubmitting ? "Please wait..." : conversationSettings[selectedConversation?.id ?? ""]?.isBlocked ? "Unblock" : "Block user"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Report user dialog */}
+      <Dialog open={showReportDialog} onOpenChange={setShowReportDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Report {selectedConversation?.otherUser?.displayName || "user"}</DialogTitle>
+            <DialogDescription>
+              Help us understand what's happening. Our team reviews all reports within 24 hours.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <RadioGroup value={headerReportReason} onValueChange={setHeaderReportReason} className="space-y-2">
+              {[
+                { value: "spam", label: "Spam or scam" },
+                { value: "harassment", label: "Harassment or bullying" },
+                { value: "hate_speech", label: "Hate speech" },
+                { value: "violence", label: "Violence or threats" },
+                { value: "inappropriate", label: "Inappropriate content" },
+                { value: "other", label: "Other" },
+              ].map(r => (
+                <div key={r.value} className="flex items-center gap-2">
+                  <RadioGroupItem value={r.value} id={`header-${r.value}`} data-testid={`report-reason-header-${r.value}`} />
+                  <Label htmlFor={`header-${r.value}`} className="font-normal cursor-pointer">{r.label}</Label>
+                </div>
+              ))}
+            </RadioGroup>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setShowReportDialog(false); setHeaderReportReason(""); }} disabled={isHeaderActionSubmitting}>Cancel</Button>
+            <Button variant="destructive" onClick={handleReportFromHeader} disabled={!headerReportReason || isHeaderActionSubmitting} data-testid="button-submit-header-report">
+              {isHeaderActionSubmitting ? "Submitting..." : "Submit report"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
 
       {selectedConversation && selectedConversation.otherUser && (

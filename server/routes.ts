@@ -849,6 +849,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { userId: blockedUserId } = req.params;
 
       await storage.blockUser(currentUserId, blockedUserId);
+      // Notify all connected clients (admins) that a new moderation report was created
+      wsService.broadcast({ type: "new_report", blockerId: currentUserId, blockedId: blockedUserId });
       res.json({ success: true, message: "User blocked" });
     } catch (error) {
       console.error("Error blocking user:", error);

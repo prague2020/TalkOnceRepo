@@ -3,7 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Loader2, Database, RefreshCw, Trash2, Flag, ShieldOff, ShieldAlert, ShieldCheck, Lock, MessageSquare } from "lucide-react";
+import { Loader2, Database, RefreshCw, Trash2, Flag, ShieldOff, ShieldAlert, ShieldCheck, Lock, MessageSquare, Search } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -48,6 +49,9 @@ export default function Admin() {
   const [reports, setReports] = useState<UserReportItem[]>([]);
   const [isLoadingReports, setIsLoadingReports] = useState(false);
   const [actioningId, setActioningId] = useState<string | null>(null);
+  const [reportSearch, setReportSearch] = useState("");
+  const [reportStatusFilter, setReportStatusFilter] = useState<"all" | "pending" | "resolved">("pending");
+  const [newReportCount, setNewReportCount] = useState(0);
   const [adminSecret, setAdminSecret] = useState<string>(
     () => sessionStorage.getItem(ADMIN_SECRET_STORAGE_KEY) || ""
   );
@@ -81,6 +85,23 @@ export default function Admin() {
 
   useEffect(() => {
     if (adminSecret) loadReports();
+  }, [adminSecret]);
+
+  // Real-time WebSocket notification for new reports
+  useEffect(() => {
+    if (!adminSecret) return;
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data);
+        if (msg.type === "new_report") {
+          setNewReportCount(n => n + 1);
+          toast({ title: "New moderation report", description: "A user was blocked — review the report.", variant: "destructive" });
+        }
+      } catch {}
+    };
+    return () => ws.close();
   }, [adminSecret]);
 
   const handleReportAction = async (report: UserReportItem, action: "dismiss" | "warn" | "ban") => {
@@ -257,18 +278,21 @@ export default function Admin() {
         </div>
 
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 flex-wrap">
             <div>
               <CardTitle className="flex items-center gap-2">
                 <Flag className="h-5 w-5" />
                 Moderation Reports
+                {newReportCount > 0 && (
+                  <Badge variant="destructive" data-testid="badge-new-reports">{newReportCount} new</Badge>
+                )}
               </CardTitle>
               <CardDescription>
-                Review reported users and messages. Dismiss, warn, or ban violators.
+                Review reported users and messages. Dismiss, warn, or ban violators within 24 hours.
               </CardDescription>
             </div>
             <Button
-              onClick={loadReports}
+              onClick={() => { loadReports(); setNewReportCount(0); }}
               disabled={isLoadingReports}
               variant="outline"
               data-testid="button-refresh-reports"
@@ -281,14 +305,47 @@ export default function Admin() {
               Refresh
             </Button>
           </CardHeader>
-          <CardContent>
-            {reports.length === 0 ? (
+          <CardContent className="space-y-4">
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="relative flex-1 min-w-48">
+                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search by name..."
+                  value={reportSearch}
+                  onChange={e => setReportSearch(e.target.value)}
+                  className="pl-8"
+                  data-testid="input-report-search"
+                />
+              </div>
+              <Select value={reportStatusFilter} onValueChange={v => setReportStatusFilter(v as any)} data-testid="select-report-filter">
+                <SelectTrigger className="w-36">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="resolved">Resolved</SelectItem>
+                  <SelectItem value="all">All</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {(() => {
+              const filtered = reports.filter(r => {
+                const matchesSearch = !reportSearch.trim() ||
+                  r.reportedUserName.toLowerCase().includes(reportSearch.toLowerCase()) ||
+                  r.reporterName.toLowerCase().includes(reportSearch.toLowerCase()) ||
+                  r.reason.toLowerCase().includes(reportSearch.toLowerCase());
+                const matchesStatus = reportStatusFilter === "all" ||
+                  (reportStatusFilter === "pending" && r.status === "pending") ||
+                  (reportStatusFilter === "resolved" && r.status !== "pending");
+                return matchesSearch && matchesStatus;
+              });
+              return filtered.length === 0 ? (
               <p className="text-sm text-muted-foreground" data-testid="text-no-reports">
-                No reports have been filed.
+                {reports.length === 0 ? "No reports have been filed." : "No reports match your filter."}
               </p>
             ) : (
               <div className="space-y-3" data-testid="list-reports">
-                {reports.map((report) => (
+                {filtered.map((report) => (
                   <div
                     key={report.id}
                     className="rounded-md border p-4 space-y-3"
@@ -371,7 +428,8 @@ export default function Admin() {
                   </div>
                 ))}
               </div>
-            )}
+            );
+            })()}
           </CardContent>
         </Card>
 
